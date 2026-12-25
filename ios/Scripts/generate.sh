@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Writes PhoneAgent.xcodeproj from project.yml. Needs XcodeGen: brew install xcodegen
+# Writes Tappir.xcodeproj from project.yml. Needs XcodeGen: brew install xcodegen
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -93,7 +93,7 @@ test('trouble with the phone gets one more try, a failure of the agent does not'
 
 test('an app that crashes when the task starts has failed, an app that is silent for another reason is trouble', async () => {
   const run = (log) => paper(() => {}, async (r) => { r.emu.shell = async (c) => (/crash/.test(c) ? log : ''); r.door.start = async () => { throw new Error('the app does not answer'); }; return r.run({ id: 'T', say: 'x', expect: { night: 'yes' } }); });
-  const crash = await run('E/AndroidRuntime( 99): Process: dev.phoneagent.app, PID: 99'); assert.equal(crash.broken, undefined); assert.equal(crash.pass, false); assert.equal(crash.crashed, true);
+  const crash = await run('E/AndroidRuntime( 99): Process: app.tappir, PID: 99'); assert.equal(crash.broken, undefined); assert.equal(crash.pass, false); assert.equal(crash.crashed, true);
   assert.equal((await run('E/AndroidRuntime( 99): Process: com.other, PID: 99')).broken, 'the app does not answer');
 });
 

@@ -21,7 +21,7 @@
 1. 在应用里点捷径的“分享”，得到一个 `.json`。名字、号码、你写过的内容会自动去掉，变成要填的空。
 2. **自己打开文件读一遍。** 自动去除认得出常见的写法，认不出你给朋友起的外号。`sentence`、`name`、`about` 三处最值得看。
 3. 放进 `zh/`（英文的放 `en/`），文件名用小写英文和短横线，比如 `call-someone.json`。
-4. 运行检查：`./gradlew :core:jvmTest --tests "dev.phoneagent.core.shortcut.GalleryTest"`
+4. 运行检查：`./gradlew :core:jvmTest --tests "app.tappir.core.shortcut.GalleryTest"`
 5. 提一个 pull request，写上在哪台手机、哪个系统版本上跑通过。
 
 ### 文件长什么样
@@ -71,7 +71,7 @@ These files come without steps. The model does the task the first time, your pho
 1. Tap Share on a shortcut in the app. You get a `.json`. Names, numbers and what you wrote are taken out and turned into blanks.
 2. **Open the file and read it yourself.** The clean-up knows the usual patterns. It doesn't know the nickname you gave a friend. Look at `sentence`, `name` and `about` first.
 3. Put it into `en/` (Chinese ones into `zh/`). File names are lower case with hyphens, like `call-someone.json`.
-4. Run the check: `./gradlew :core:jvmTest --tests "dev.phoneagent.core.shortcut.GalleryTest"`
+4. Run the check: `./gradlew :core:jvmTest --tests "app.tappir.core.shortcut.GalleryTest"`
 5. Open a pull request and say which phone and which system version it worked on.
 
 ### What a file looks like

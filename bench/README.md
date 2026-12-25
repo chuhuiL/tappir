@@ -66,7 +66,7 @@ Three runs prove little, so the report also gives the range in which the true ra
 Debug builds listen to one broadcast and answer in logcat. Release builds must not contain this.
 
 ```
-adb shell am broadcast -a dev.phoneagent.DEBUG -p dev.phoneagent.app --es cmd say --es text '打开深色模式'
+adb shell am broadcast -a app.tappir.DEBUG -p app.tappir --es cmd say --es text '打开深色模式'
 ```
 
 | cmd | Extras, all strings | |
@@ -136,9 +136,9 @@ The key passes through and is not written down. What was typed is, so read the f
 | Variable | Default |
 |---|---|
 | `ANDROID_HOME`, `ANDROID_AVD_HOME`, `JAVA_HOME` | the usual places |
-| `BENCH_AVD`, `BENCH_PORT`, `BENCH_SNAPSHOT` | `phoneagent_bench`, `5580`, `clean_zh` |
+| `BENCH_AVD`, `BENCH_PORT`, `BENCH_SNAPSHOT` | `tappir_bench`, `5580`, `clean_zh` |
 | `BENCH_IMAGE` | Android 16 with Google APIs, for this computer's processor. Images with the Play Store don't work, the checks need `adb root` |
-| `BENCH_APP`, `BENCH_APP_SERVICE` | `dev.phoneagent.app`, and its only accessibility service |
+| `BENCH_APP`, `BENCH_APP_SERVICE` | `app.tappir`, and its only accessibility service |
 | `BENCH_APP_COMMIT` | the end of the version name, as in `0.1+4f2a9c1`, or else the commit of this repository |
 | `BENCH_KEY` | key of the real model |
 | `BENCH_FAST_RESET` | `1` resets the running phone in place, in half the time. Not the default: on Windows it sometimes crashes the phone |

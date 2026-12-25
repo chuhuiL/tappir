@@ -1,4 +1,4 @@
-import PhoneAgentShared
+import TappirShared
 
 /// The loop of the shared core with a brain from Swift, for the test that crosses the border in both directions.
 @MainActor enum SharedLoop {

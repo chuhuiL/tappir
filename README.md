@@ -1,5 +1,4 @@
-<!-- The name is not decided. Phone Agent is a working title. -->
-# Phone Agent
+# Tappir
 
 **Say one sentence and the phone does it by itself. What worked once can be saved, and one tap does it again.**
 

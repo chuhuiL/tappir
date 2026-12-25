@@ -1,5 +1,5 @@
 import Foundation
-import PhoneAgentShared
+import TappirShared
 import PhoneKit
 
 /// The one way from Siri, Apple Shortcuts, the Action button, Control Center and the Live Activity to the agent.

@@ -12,7 +12,7 @@ kotlin {
     }
 
     android {
-        namespace = "dev.phoneagent.core"
+        namespace = "app.tappir.core"
         compileSdk { version = release(36) { minorApiLevel = 1 } }
         minSdk = 30
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }

@@ -1,4 +1,4 @@
-import PhoneAgentShared
+import TappirShared
 import UIKit
 
 /// The one file that names the Kotlin classes behind the interfaces. The rest of the app knows only the interfaces.

@@ -6,7 +6,7 @@ import { Emu } from './emu.mjs';
 const CLOCK = '/data/user_de/0/com.google.android.deskclock';
 const HOME = '$(ls -t /data/data/com.google.android.apps.nexuslauncher/databases/launcher*.db | head -1)';   // one file per grid size
 const CHAT = '/data/data/com.google.android.apps.messaging/databases/bugle_db';
-const LEDGER = '/data/data/dev.phoneagent.bench.ledger/files/entries.json';
+const LEDGER = '/data/data/app.tappir.bench.ledger/files/entries.json';
 const STREAMS = { alarm: 4, call: 0, music: 3, notification: 5, ring: 2 };
 const ROLES = ['SMS', 'DIALER', 'BROWSER', 'HOME', 'ASSISTANT'];
 const SMS_BOX = { 1: 'inbox', 2: 'sent', 3: 'draft', 4: 'outbox', 5: 'failed', 6: 'queued' };

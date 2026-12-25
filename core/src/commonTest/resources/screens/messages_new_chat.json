@@ -1,4 +1,4 @@
-{"look":20,"takenAtMs":1798185780545,"app":"com.google.android.apps.messaging","appName":"信息","page":"信息","locked":false,"windows":[{"id":144,"kind":"Ours","app":"dev.phoneagent.app","title":"dev.phoneagent.app pill"},{"id":138,"kind":"System","app":"com.android.systemui","title":""},{"id":146,"kind":"App","app":"com.google.android.apps.messaging","title":"信息"}],"nodes":[
+{"look":20,"takenAtMs":1798185780545,"app":"com.google.android.apps.messaging","appName":"信息","page":"信息","locked":false,"windows":[{"id":144,"kind":"Ours","app":"app.tappir","title":"app.tappir pill"},{"id":138,"kind":"System","app":"com.android.systemui","title":""},{"id":146,"kind":"App","app":"com.google.android.apps.messaging","title":"信息"}],"nodes":[
 {"ref":0,"window":146,"kind":"Other","box":[0.0,0.0,1.0,1.0]},
 {"ref":1,"parent":0,"window":146,"kind":"Other","box":[0.0,0.0,1.0,1.0]},
 {"ref":2,"parent":1,"window":146,"kind":"Other","box":[0.0,0.0,1.0,1.0]},

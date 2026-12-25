@@ -1,5 +1,5 @@
 {
-  "name": "phone-agent-bench",
+  "name": "tappir-bench",
   "private": true,
   "type": "module",
   "engines": { "node": ">=20" },

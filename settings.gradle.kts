@@ -1,4 +1,4 @@
-rootProject.name = "phone-agent"
+rootProject.name = "tappir"
 
 pluginManagement {
     repositories {

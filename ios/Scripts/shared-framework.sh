@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds PhoneAgentShared.framework, the shared Kotlin code.
+# Builds TappirShared.framework, the shared Kotlin code.
 #
 #   ios/Scripts/shared-framework.sh             for the simulator, Debug
 #   ios/Scripts/shared-framework.sh device      for an iPhone, Release
@@ -19,4 +19,4 @@ else
 fi
 sh gradlew ":ui:$task" --console=plain
 # Gradle ends green where it can't link, on every system but macOS. Only the file proves it.
-test -f "ui/build/bin/$made/PhoneAgentShared.framework/PhoneAgentShared" || { echo "No framework in ui/build/bin/$made" >&2; exit 1; }
+test -f "ui/build/bin/$made/TappirShared.framework/TappirShared" || { echo "No framework in ui/build/bin/$made" >&2; exit 1; }

@@ -1,5 +1,5 @@
 // The one place for the bundle id. The widgets, the tunnel and every identifier in the code are derived from it.
-BUNDLE_ID = dev.phoneagent.app
+BUNDLE_ID = app.tappir
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
 

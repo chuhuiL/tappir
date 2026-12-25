@@ -14,27 +14,27 @@ The task loop, the safety rules and the screens are shared Kotlin code (`core`, 
 
 ## Two apps
 
-**PhoneAgent** works on a *practice phone*: four small apps inside our own app. It runs in the Simulator and on any iPhone with iOS 27, and it touches nothing real. Use it to work on the loop, the screens and the shortcuts.
+**Tappir** works on a *practice phone*: four small apps inside our own app. It runs in the Simulator and on any iPhone with iOS 27, and it touches nothing real. Use it to work on the loop, the screens and the shortcuts.
 
-**PhoneAgentDevice** controls the iPhone it is installed on, through the developer services of iOS 27. **Nobody has tried it on a phone yet.** It needs Developer Mode, a pairing that you confirm in Settings, Apple's developer files (see the message in the app) and a paid Apple account for its local VPN. These services are not public API, so it can't go to the App Store, and an iOS update can break it. It can't feel your finger either: on a real iPhone, press Stop before you touch the screen yourself.
+**TappirDevice** controls the iPhone it is installed on, through the developer services of iOS 27. **Nobody has tried it on a phone yet.** It needs Developer Mode, a pairing that you confirm in Settings, Apple's developer files (see the message in the app) and a paid Apple account for its local VPN. These services are not public API, so it can't go to the App Store, and an iOS update can break it. It can't feel your finger either: on a real iPhone, press Stop before you touch the screen yourself.
 
 ## Build
 
 You need a Mac with Xcode 27, JDK 17 and XcodeGen (`brew install xcodegen`).
 
 ```sh
-ios/Scripts/generate.sh          # writes ios/PhoneAgent.xcodeproj
-open ios/PhoneAgent.xcodeproj    # scheme PhoneAgent, any iPhone simulator
+ios/Scripts/generate.sh          # writes ios/Tappir.xcodeproj
+open ios/Tappir.xcodeproj    # scheme Tappir, any iPhone simulator
 ```
 
 For an iPhone, put your own settings into `ios/Config/Local.xcconfig`, which git ignores:
 
 ```
 DEVELOPMENT_TEAM = ABCDE12345
-BUNDLE_ID = com.example.phoneagent
+BUNDLE_ID = com.example.tappir
 ```
 
-For PhoneAgentDevice, build its native library first: `ios/Native/build.sh`. It fetches [mobile-dive](https://github.com/PallavAg/mobile-dive) at a fixed commit and needs Rust.
+For TappirDevice, build its native library first: `ios/Native/build.sh`. It fetches [mobile-dive](https://github.com/PallavAg/mobile-dive) at a fixed commit and needs Rust.
 
 Without a Mac: `swift test --package-path ios/PhoneKit` on Linux, `ios/Native/build.sh --test` for the native library, and `./gradlew :ui:compileKotlinIosArm64` on any system.
 

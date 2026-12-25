@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "dev.phoneagent.app"
+    namespace = "app.tappir"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
 
     defaultConfig {
-        applicationId = "dev.phoneagent.app"
+        applicationId = "app.tappir"
         minSdk = 30
         targetSdk = 36
         versionCode = 1

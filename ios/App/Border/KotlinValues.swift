@@ -1,5 +1,5 @@
 import Foundation
-import PhoneAgentShared
+import TappirShared
 import PhoneKit
 
 /// Kotlin catches its own exceptions, not Swift errors. The words reach the owner.

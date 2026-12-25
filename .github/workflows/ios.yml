@@ -105,7 +105,7 @@ jobs:
       - name: Build the app and its tests
         timeout-minutes: 20
         run: |
-          xcodebuild build-for-testing -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Debug \
+          xcodebuild build-for-testing -project ios/Tappir.xcodeproj -scheme Tappir -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath out/xcode CODE_SIGN_IDENTITY=- \
             2>&1 | tee out/logs/build.log | xcbeautify --renderer github-actions
       - name: Tests in the simulator
@@ -113,7 +113,7 @@ jobs:
         run: |
           id=$(xcrun simctl create ci "$SIMULATOR" "$RUNTIME")
           xcrun simctl bootstatus "$id" -b
-          xcodebuild test-without-building -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Debug \
+          xcodebuild test-without-building -project ios/Tappir.xcodeproj -scheme Tappir -configuration Debug \
             -destination "platform=iOS Simulator,id=$id" -derivedDataPath out/xcode -resultBundlePath out/tests.xcresult \
             2>&1 | tee out/logs/tests.log | xcbeautify --renderer github-actions
       - name: Tests have run
@@ -125,7 +125,7 @@ jobs:
         timeout-minutes: 5
         run: |
           id=$(xcrun simctl list devices -j | jq -r '[.devices[][] | select(.name == "ci")][0].udid')
-          xcrun simctl install "$id" out/xcode/Build/Products/Debug-iphonesimulator/PhoneAgent.app
+          xcrun simctl install "$id" out/xcode/Build/Products/Debug-iphonesimulator/Tappir.app
           bundle=$(sed -n 's/^BUNDLE_ID = //p' ios/Config/App.xcconfig)
           xcrun simctl launch "$id" "$bundle" -AppleLanguages '(zh-Hans)'
           sleep 8
@@ -138,10 +138,10 @@ jobs:
       - name: Build for an iPhone, unsigned
         timeout-minutes: 25
         run: |
-          xcodebuild build -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Release \
+          xcodebuild build -project ios/Tappir.xcodeproj -scheme Tappir -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath out/xcode CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee out/logs/device.log | xcbeautify --renderer github-actions
-          test -x out/xcode/Build/Products/Release-iphoneos/PhoneAgent.app/PhoneAgent
+          test -x out/xcode/Build/Products/Release-iphoneos/Tappir.app/Tappir
 
       - name: Restore the native library
         if: env.WITH_DEVICE_LINK == 'true'
@@ -158,14 +158,14 @@ jobs:
         if: env.WITH_DEVICE_LINK == 'true'
         timeout-minutes: 25
         run: |
-          xcodebuild build -project ios/PhoneAgent.xcodeproj -scheme PhoneAgentDevice -configuration Release \
+          xcodebuild build -project ios/Tappir.xcodeproj -scheme TappirDevice -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath out/xcode CODE_SIGNING_ALLOWED=NO \
             2>&1 | tee out/logs/device-link.log | xcbeautify --renderer github-actions
-          test -x out/xcode/Build/Products/Release-iphoneos/PhoneAgentDevice.app/PhoneAgentDevice
+          test -x out/xcode/Build/Products/Release-iphoneos/TappirDevice.app/TappirDevice
       - name: Pack the apps
         run: |
           # An unsigned IPA can't be installed as it is: Sideloadly or Xcode has to sign it with your Apple account.
-          for name in PhoneAgent PhoneAgentDevice; do
+          for name in Tappir TappirDevice; do
             app=out/xcode/Build/Products/Release-iphoneos/$name.app
             [ -d "$app" ] || continue
             mkdir -p "out/$name/Payload"

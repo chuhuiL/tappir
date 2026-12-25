@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- English, and the fallback for every other language. Words in braces are filled in by code: keep them. -->
 <resources>
-    <string name="app_name">Phone Agent</string>
+    <string name="app_name">Tappir</string>
 
     <string name="back">Back</string>
     <string name="close">Close</string>

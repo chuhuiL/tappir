@@ -20,7 +20,7 @@ export const ADB = path.join(SDK, 'platform-tools', 'adb' + EXE);
 export const EMULATOR = path.join(SDK, 'emulator', 'emulator' + EXE);
 export const AVD_HOME = env.ANDROID_AVD_HOME || path.join(env.ANDROID_USER_HOME || path.join(home, '.android'), 'avd');
 
-export const AVD = env.BENCH_AVD || 'phoneagent_bench';
+export const AVD = env.BENCH_AVD || 'tappir_bench';
 /** The bench keeps away from 5554, where a developer's own emulator usually runs. */
 export const PORT = Number(env.BENCH_PORT || 5580);
 export const SNAPSHOT = env.BENCH_SNAPSHOT || 'clean_zh';
@@ -30,8 +30,8 @@ export const IMAGE = env.BENCH_IMAGE ||
 
 /** The app under test and its debug-only door. */
 export const APP = {
-  pkg: env.BENCH_APP || 'dev.phoneagent.app',
+  pkg: env.BENCH_APP || 'app.tappir',
   service: env.BENCH_APP_SERVICE || '',      // package/class; empty: the only accessibility service of the package
-  action: 'dev.phoneagent.DEBUG',
+  action: 'app.tappir.DEBUG',
   tag: 'PADEBUG',
 };

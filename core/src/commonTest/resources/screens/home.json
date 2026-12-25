@@ -26,7 +26,7 @@
 {"ref":24,"parent":23,"window":140,"kind":"Button","text":"电话","description":"电话","box":[0.0657,0.7938,0.2259,0.875],"tappable":true,"holdable":true},
 {"ref":25,"parent":23,"window":140,"kind":"Button","text":"信息","description":"“信息”有 1 条通知","box":[0.3019,0.7938,0.462,0.875],"tappable":true,"holdable":true},
 {"ref":26,"parent":23,"window":140,"kind":"Button","text":"Chrome","description":"Chrome","box":[0.538,0.7938,0.6981,0.875],"tappable":true,"holdable":true},
-{"ref":27,"parent":23,"window":140,"kind":"Button","text":"Phone Agent","description":"预测的应用：Phone Agent","box":[0.7741,0.7938,0.9343,0.875],"tappable":true,"holdable":true},
+{"ref":27,"parent":23,"window":140,"kind":"Button","text":"Tappir","description":"预测的应用：Tappir","box":[0.7741,0.7938,0.9343,0.875],"tappable":true,"holdable":true},
 {"ref":28,"parent":22,"window":140,"kind":"Item","description":"Google 搜索","viewId":"com.google.android.apps.nexuslauncher:id/search_container_hotseat","box":[0.0722,0.8854,0.9278,0.9542],"tappable":true,"holdable":true},
 {"ref":29,"parent":28,"window":140,"kind":"Image","description":"Google 应用","viewId":"com.google.android.apps.nexuslauncher:id/g_icon","box":[0.0824,0.8933,0.1991,0.9458],"tappable":true},
 {"ref":30,"parent":28,"window":140,"kind":"Other","viewId":"com.google.android.apps.nexuslauncher:id/end_part","box":[0.6843,0.8854,0.9176,0.9542]},

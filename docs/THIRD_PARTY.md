@@ -28,7 +28,7 @@ All of them were changed.
 
 `FlightOpening.swift` and `RecoveryRoute.swift` are unchanged, the others were changed.
 
-The build of `PhoneAgentDevice` also fetches these; they are not in this repository:
+The build of `TappirDevice` also fetches these; they are not in this repository:
 
 | Project | Revision | Licence |
 |---|---|---|

@@ -14,7 +14,7 @@ picture of the same moment. The people, numbers and messages in them are made up
 
 A new one, with a debug build installed and its accessibility service switched on:
 
-    adb shell am broadcast -n dev.phoneagent.app/.control.ControlProbe --es do dump --es name my_screen
-    adb pull /sdcard/Android/data/dev.phoneagent.app/files/screens
+    adb shell am broadcast -n app.tappir/.control.ControlProbe --es do dump --es name my_screen
+    adb pull /sdcard/Android/data/app.tappir/files/screens
 
 Don't add screens from a phone that somebody uses.

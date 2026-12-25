@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 花括号里的词由代码填进去，翻译时原样保留。 -->
 <resources>
-    <string name="app_name">Phone Agent</string>
+    <string name="app_name">小貘</string>
 
     <string name="back">返回</string>
     <string name="close">关闭</string>

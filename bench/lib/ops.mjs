@@ -9,7 +9,7 @@ const CLOCK = 'com.google.android.deskclock';
 /** Waits for its turn: the clock may be writing at the same moment. */
 const SQL = "sqlite3 -cmd '.timeout 5000'";
 const ALARMS = `/data/user_de/0/${CLOCK}/databases/alarms.db`;
-export const LEDGER = 'dev.phoneagent.bench.ledger';
+export const LEDGER = 'app.tappir.bench.ledger';
 
 /** One argument for the phone's shell. */
 export const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;

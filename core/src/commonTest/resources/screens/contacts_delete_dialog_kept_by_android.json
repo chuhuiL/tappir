@@ -1,4 +1,4 @@
-{"look":2,"takenAtMs":1798185617826,"app":"com.google.android.contacts","appName":"通讯录","page":"要删除这些联系人吗？","locked":false,"windows":[{"id":176,"kind":"Ours","app":"dev.phoneagent.app","title":"dev.phoneagent.app pill"},{"id":149,"kind":"System","app":"com.android.systemui","title":""},{"id":174,"kind":"Dialog","app":"com.google.android.contacts","title":"要删除这些联系人吗？"}],"nodes":[
+{"look":2,"takenAtMs":1798185617826,"app":"com.google.android.contacts","appName":"通讯录","page":"要删除这些联系人吗？","locked":false,"windows":[{"id":176,"kind":"Ours","app":"app.tappir","title":"app.tappir pill"},{"id":149,"kind":"System","app":"com.android.systemui","title":""},{"id":174,"kind":"Dialog","app":"com.google.android.contacts","title":"要删除这些联系人吗？"}],"nodes":[
 {"ref":0,"window":174,"kind":"Other","box":[0.0259,0.3162,0.9741,0.7142]},
 {"ref":1,"parent":0,"window":174,"kind":"Other","box":[0.0843,0.4038,0.9157,0.6267]},
 {"ref":2,"parent":1,"window":174,"kind":"Other","box":[0.0843,0.4038,0.9157,0.6267]},

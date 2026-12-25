@@ -13,7 +13,7 @@ kotlin {
     }
 
     android {
-        namespace = "dev.phoneagent.ui"
+        namespace = "app.tappir.ui"
         compileSdk { version = release(36) { minorApiLevel = 1 } }
         minSdk = 30
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
@@ -24,7 +24,7 @@ kotlin {
     // The framework that the Xcode project embeds. It contains :core as well.
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         target.binaries.framework {
-            baseName = "PhoneAgentShared"
+            baseName = "TappirShared"
             isStatic = true
             export(project(":core"))
         }
@@ -52,7 +52,7 @@ kotlin {
 }
 
 compose.desktop {
-    application { mainClass = "dev.phoneagent.ui.DesktopKt" }
+    application { mainClass = "app.tappir.ui.DesktopKt" }
 }
 
-compose.resources { packageOfResClass = "dev.phoneagent.ui.resources" }
+compose.resources { packageOfResClass = "app.tappir.ui.resources" }

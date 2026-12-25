@@ -39,7 +39,7 @@
     </queries>
 
     <application
-        android:name=".PhoneAgentApp"
+        android:name=".TappirApp"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/shell_no_transfer"
         android:icon="@mipmap/shell_icon"

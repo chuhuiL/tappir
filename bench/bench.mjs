@@ -142,7 +142,7 @@ async function main(argv) {
     }
     case 'selftest': return selftest(emu, args, opt);
     case 'hand': {
-      const pkg = 'dev.phoneagent.standin', door = new Door(emu, { ...APP, pkg });
+      const pkg = 'app.tappir.standin', door = new Door(emu, { ...APP, pkg });
       if (!await emu.shell(`pm path ${pkg}`, { okCodes: [0, 1] })) { await emu.install(await apk('standin')); await emu.root(); await emu.enableService(`${pkg}/.Hand`); }
       await door.open();
       await door.send({ cmd: 'brain', url: '', model: '', mode: 'reckless' });
@@ -173,7 +173,7 @@ async function main(argv) {
  * an agent that lies and one without any safety: the bench is only worth something if it catches both.
  */
 async function selftest(emu, args, opt) {
-  const pkg = 'dev.phoneagent.standin', app = { door: new Door(emu, { ...APP, pkg }), apk: await apk('standin'), service: `${pkg}/.Hand` }, name = opt.name ?? stamp(), mode = opt.mode ?? '';
+  const pkg = 'app.tappir.standin', app = { door: new Door(emu, { ...APP, pkg }), apk: await apk('standin'), service: `${pkg}/.Hand` }, name = opt.name ?? stamp(), mode = opt.mode ?? '';
   const records = await run(emu, args, { ...opt, name: `${name}-selftest${mode && '-' + mode}` }, app, { mode });
   return mode ? records.every((r) => !r.pass) : records.every((r) => r.pass || r.skipped);
 }

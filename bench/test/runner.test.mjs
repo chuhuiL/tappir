@@ -43,7 +43,7 @@ test('an error of the app is heard at once and in its own words, an unknown comm
 
 test('reads the ending from any JSON writer', () => {
   const e = (type) => tidyState({ phase: 'Finished', ending: { type, text: 'x' } }).ending.type;
-  assert.equal(e('dev.phoneagent.core.contract.Ending.NotDone'), 'notdone');
+  assert.equal(e('app.tappir.core.contract.Ending.NotDone'), 'notdone');
   assert.equal(e('Done'), 'done'); assert.equal(e('stopped'), 'stopped');
   assert.equal(tidyState({ phase: 'Idle' }).ending, null);
   assert.equal(tidyState({ phase: 'Finished', ending: { type: 'Done', text: '', certain: false } }).ending.certain, false);
