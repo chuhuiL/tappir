@@ -33,6 +33,10 @@ internal data class Area(val left: Int, val top: Int, val right: Int, val bottom
         abs(centerX - o.centerX) <= o.width / 2 && abs(centerY - o.centerY) <= o.height / 2 &&
             abs(width - o.width) <= o.width / 2 && abs(height - o.height) <= o.height / 2
 
+    /** The same but for a few pixels: "9:57" is not quite as wide as "10:00". */
+    fun almost(o: Area): Boolean =
+        maxOf(abs(left - o.left), abs(top - o.top), abs(right - o.right), abs(bottom - o.bottom)) <= 16
+
     private companion object {
         val SPOTS = listOf(
             0.5 to 0.5, 0.5 to 0.25, 0.5 to 0.75, 0.25 to 0.5, 0.75 to 0.5,

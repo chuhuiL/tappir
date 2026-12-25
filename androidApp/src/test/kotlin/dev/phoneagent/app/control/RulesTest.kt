@@ -105,6 +105,13 @@ class OutlineTest {
         assertTrue(page(0).sameAround(page(0) { x, y -> x == 45 && y in 98..102 }, 0.5, 0.5))
     }
 
+    @Test fun `nothing but black proves nothing`() {
+        val forbidden = Outline(90, 200, ByteArray(90 * 200) { i -> (if (i / 90 < 10) 200 else 0).toByte() })
+        assertTrue(forbidden.black)
+        assertFalse(forbidden.sameAround(forbidden, 0.5, 0.5))
+        assertFalse(page(0).black)
+    }
+
     @Test fun `corners work and a turned phone is another page`() {
         assertTrue(page(0).sameAround(page(0), 0.0, 1.0))
         assertFalse(page(0).sameAround(Outline(200, 90, ByteArray(90 * 200)), 0.5, 0.5))

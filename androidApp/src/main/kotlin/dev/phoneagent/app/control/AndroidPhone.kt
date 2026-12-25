@@ -51,7 +51,10 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private val turn = Mutex()
 
     /** What the driver has to remember of a look, to touch something in it later. */
-    private class Look(val number: Long, val app: String, val tree: Tree, val outline: Outline?)
+    private class Look(val number: Long, val app: String, val tree: Tree, val outline: Outline?) {
+        private val at = SystemClock.uptimeMillis()
+        val secondsAgo: Int get() = ((SystemClock.uptimeMillis() - at) / 1000).toInt() + 1
+    }
 
     private val looks = ArrayDeque<Look>()
     private var lastNumber = 0L
@@ -62,8 +65,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     // Seeing
 
     override suspend fun look(withPicture: Boolean): RawScreen = withContext(Dispatchers.Default) {
-        val front = reader.display().front?.raw?.app.orEmpty()
-        if (locked()) return@withContext RawScreen(number(), System.currentTimeMillis(), front, installed.name(front), locked = true)
+        if (locked()) return@withContext RawScreen(number(), System.currentTimeMillis(), app = "", appName = "", locked = true)
+        // One page has gone and the next one isn't there yet.
+        if (reader.display().front == null && connected) awaitRest(100, 2000)
         var shot: Bitmap?
         var display: Display
         var tree: Tree
@@ -85,7 +89,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
             shot?.recycle()
             awaitRest(150, 600)
         }
+        // A black picture of a page that has something on it would only confuse the model. Better none.
         val seen = shot?.let { shots.encode(it, secrets(tree)) }
+            ?.takeUnless { it.outline.black && display.front?.let { page -> shots.isForbidden(page.raw.id) } == true }
         val look = number()
         synchronized(looks) {
             looks.addFirst(Look(look, display.app, tree, seen?.outline))
@@ -114,6 +120,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         if (Build.VERSION.SDK_INT >= 33) service.clearCache()
     }
 
+    /** False for good once the owner has switched the service off. */
+    private val connected: Boolean get() = PhoneControl.instance === service
+
     fun locked(): Boolean = service.getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
         !service.getSystemService(PowerManager::class.java).isInteractive
 
@@ -140,7 +149,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     override suspend fun act(approved: Approved): Touch {
         val generation = approved.generation
         if (!generations.enter(generation)) return Touch.Refused
-        val go = { generations.alive(generation) }
+        val go = { connected && generations.alive(generation) }
         return turn.withLock {
             withContext(Dispatchers.Default) {
                 if (!go() || locked()) return@withContext Touch.Refused
@@ -194,7 +203,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         if (display.app != look.app) return null
         val tree = reader.tree(display, only = before.raw.window)
         // Covered nodes are not visible ones, so this also answers whether something lies on top.
-        val node = tree.again(before) { it.info == before.info } ?: return null
+        val node = tree.again(before, look.secondsAgo) { it.info == before.info }
+            ?.takeIf { tree.sameRow(before, look.tree, it, look.secondsAgo) } ?: return null
         return Found(node, tree, display, display.above(before.raw.window))
     }
 
@@ -394,6 +404,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private companion object {
         const val LOOK_TRIES = 3
         const val LOOKS_KEPT = 3
-        const val START_MS = 5000L
+        const val START_MS = 8000L
     }
 }

@@ -3,6 +3,7 @@ package dev.phoneagent.app.control
 
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.phoneagent.core.contract.Direction
+import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.RawNode
 
 /** One node of one look, with what the driver needs to find and touch it later. */
@@ -74,28 +75,61 @@ internal class Tree(val nodes: List<Seen>) {
     }
 
     /**
-     * The node that was [before] in an earlier look. [sameView] is true for the very same view of the app. Lists reuse
-     * a view for another row, so its words must match too. Null when it is gone, changed, or when two nodes fit.
+     * The node that was [before] in an earlier look, [seconds] ago. [sameView] is true for the very same view of the
+     * app. Lists reuse a view for another row, so its words must match too. Null when it is gone, changed or moved, or
+     * when two nodes fit.
      */
-    fun again(before: Seen, sameView: (Seen) -> Boolean): Seen? {
-        val sameWords = nodes.filter { it.raw.visible && saysTheSame(before, it) }
-        val found = sameWords.firstOrNull(sameView) ?: sameWords.singleOrNull { it.area.staysAt(before.area) } ?: return null
+    fun again(before: Seen, seconds: Int = 0, sameView: (Seen) -> Boolean): Seen? {
+        val same: (String, String) -> Boolean = { a, b -> a == b || ticked(a, b, seconds) }
+        val fits = nodes.filter { it.raw.visible && saysTheSame(before, it, same) }
+        val found = fits.firstOrNull(sameView) ?: fits.singleOrNull { it.area.staysAt(before.area) } ?: return null
         return found.takeIf { it.area.staysAt(before.area) }
     }
 
-    /** The same things in the same places, whatever their clocks say. */
-    fun sameAs(o: Tree): Boolean =
-        nodes.size == o.nodes.size && nodes.indices.all { nodes[it].area == o.nodes[it].area && saysTheSame(nodes[it], o.nodes[it]) }
+    /**
+     * Everything the row of [n] says, with its switches. A row often has no words of its own, and every row has the same
+     * "delete" button: only the whole row tells which one it is. A list itself says nothing here, it may change. So may
+     * what is typed into fields, by the agent's own last move. Something as high as a form is not a row.
+     */
+    fun row(n: Seen): List<String> {
+        if (n.raw.scrollable) return emptyList()
+        val line = listOf(n) + ancestors(n)
+        val top = line.firstOrNull { part ->
+            val list = nodes.getOrNull(part.raw.parent)
+            list != null && (list.raw.scrollable || list.raw.kind == NodeKind.List) && part.area.height * 3 <= list.area.height
+        } ?: n
+        val inside = hashSetOf(top.raw.ref)
+        // Parents come before their children, and a whole branch before the next one.
+        val branch = nodes.drop(top.raw.ref + 1).takeWhile { it.raw.parent in inside && inside.add(it.raw.ref) }
+        return (listOf(top) + branch).filter { !it.raw.editable }.map { "${it.raw.text}|${it.raw.description}|${it.raw.checked}" }
+    }
 
-    private fun saysTheSame(a: Seen, b: Seen): Boolean =
+    /** [before] is from tree [then]. */
+    fun sameRow(before: Seen, then: Tree, now: Seen, seconds: Int = 0): Boolean {
+        val a = then.row(before)
+        val b = row(now)
+        return a.size == b.size && a.indices.all { a[it] == b[it] || ticked(a[it], b[it], seconds) }
+    }
+
+    /** The same things in the same places. Numbers may differ, because clocks and counters never stand still. */
+    fun sameAs(o: Tree): Boolean = nodes.size == o.nodes.size && nodes.indices.all { i ->
+        nodes[i].area.almost(o.nodes[i].area) && saysTheSame(nodes[i], o.nodes[i]) { a, b -> a == b || a.replace(NUMBER, "0") == b.replace(NUMBER, "0") }
+    }
+
+    private fun saysTheSame(a: Seen, b: Seen, same: (String, String) -> Boolean): Boolean =
         a.className == b.className && a.raw.viewId == b.raw.viewId && a.raw.kind == b.raw.kind &&
             a.raw.checked == b.raw.checked && a.raw.secret == b.raw.secret &&
-            sameText(a.raw.text, b.raw.text) && sameText(a.raw.description, b.raw.description)
+            same(a.raw.text, b.raw.text) && same(a.raw.description, b.raw.description)
 
-    private fun sameText(a: String, b: String) = a == b || a.replace(TIME, "0:00") == b.replace(TIME, "0:00")
+    companion object {
+        private val NUMBER = Regex("""\d+""")
+        private val TIME = Regex("""(?:(\d{1,2})[:：])?(\d{1,2})[:：](\d{2})""")
 
-    private companion object {
-        /** A running clock is still the same clock. */
-        val TIME = Regex("""\d{1,2}([:：]\d{2}){1,2}""")
+        /** A running clock: the words are the same and the time differs by no more than has passed. An alarm at 9:00 is not the one at 8:30. */
+        internal fun ticked(a: String, b: String, seconds: Int): Boolean {
+            if (a.replace(TIME, "0:00") != b.replace(TIME, "0:00")) return false
+            fun times(s: String) = TIME.findAll(s).map { m -> m.groupValues.drop(1).fold(0) { sum, part -> sum * 60 + (part.toIntOrNull() ?: 0) } }.toList()
+            return times(a).zip(times(b)).all { (x, y) -> kotlin.math.abs(x - y) <= seconds + 1 }
+        }
     }
 }

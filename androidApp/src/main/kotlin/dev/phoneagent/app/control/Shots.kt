@@ -55,6 +55,13 @@ internal class Shots(private val service: AccessibilityService) {
         return null
     }
 
+    /** The app doesn't allow pictures of this window: a bank, a payment, a password page. */
+    suspend fun isForbidden(window: Int): Boolean = Build.VERSION.SDK_INT >= 34 &&
+        ask { service.takeScreenshotOfWindow(window, EXECUTOR, it) }.let { answer ->
+            answer.bitmap?.recycle()
+            answer.error == AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
+        }
+
     /** Puts what is behind our windows in their place; grey where Android won't show it. */
     private suspend fun cover(whole: Bitmap, ours: List<Area>, display: Display) {
         val areas = ours.map { it.cutTo(display.area) }.filter { it.size > 1 }

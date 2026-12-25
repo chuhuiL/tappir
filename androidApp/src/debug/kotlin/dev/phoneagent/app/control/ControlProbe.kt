@@ -3,8 +3,13 @@ package dev.phoneagent.app.control
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.os.SystemClock
 import android.util.Base64
+import android.view.View
+import android.view.WindowManager
 import dev.phoneagent.core.contract.Approved
 import dev.phoneagent.core.contract.Direction
 import dev.phoneagent.core.contract.Element
@@ -20,6 +25,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -82,6 +88,7 @@ class ControlProbe : BroadcastReceiver() {
             }
             "pages" -> putJsonArray("pages") { phone.pages().forEach { add(JsonPrimitive("${it.name} ${it.values} ${it.risk}")) } }
             "stop" -> phone.stop()
+            "pill" -> pill(phone, i.getBooleanExtra("on", true), i.getBooleanExtra("helps", false))
             "listen" -> {
                 events.clear()
                 phone.listen(object : PhoneListener {
@@ -130,6 +137,45 @@ class ControlProbe : BroadcastReceiver() {
         put("rested", timed("restMs") { phone.awaitRest(250, 5000) })
     }
 
+    /** A red bar over the middle of the page, as a stand-in for the windows of the app. */
+    private suspend fun pill(phone: PhoneControlService, on: Boolean, helps: Boolean) = withContext(Dispatchers.Main) {
+        val windows = phone.getSystemService(WindowManager::class.java)
+        pill?.let(windows::removeViewImmediate)
+        pill = null
+        PhoneControl.ownWindows = null
+        if (!on) return@withContext
+        val view = View(phone).apply { setBackgroundColor(Color.RED) }
+        val size = phone.resources.displayMetrics
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        val params = WindowManager.LayoutParams(size.widthPixels / 2, size.heightPixels / 2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT)
+        windows.addView(view, params)
+        pill = view
+        if (helps) PhoneControl.ownWindows = object : OwnWindows {
+            override fun areas(): List<Rect> {
+                val at = IntArray(2).also(view::getLocationOnScreen)
+                return listOf(Rect(at[0], at[1], at[0] + view.width, at[1] + view.height))
+            }
+
+            override suspend fun <T> outOfTheWay(block: suspend () -> T): T {
+                show(false)
+                try {
+                    return block()
+                } finally {
+                    show(true)
+                }
+            }
+
+            private suspend fun show(yes: Boolean) {
+                withContext(Dispatchers.Main) {
+                    params.alpha = if (yes) 1f else 0f
+                    params.flags = if (yes) flags else flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    windows.updateViewLayout(view, params)
+                }
+                delay(50)
+            }
+        }
+    }
+
     private fun screen(raw: RawScreen) = Screen(raw, raw.page, emptyList(), fingerprint = "")
 
     private fun element(n: RawNode) = Element(1, n.ref, Role.Item, n.text.ifEmpty { n.description }, box = n.box)
@@ -146,6 +192,7 @@ class ControlProbe : BroadcastReceiver() {
         )
         val events: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         var newest = System.currentTimeMillis()
+        var pill: View? = null
     }
 }
 
