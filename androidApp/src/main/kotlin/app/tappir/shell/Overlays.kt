@@ -203,7 +203,7 @@ class Overlays(
         if (ownScreen.value || (sheet.value && !state.phase.working)) return close()
         showCard(host, state)
         showPill(host, state)
-        val mood = if (headsUp.value != null) GlowMood.Waiting else glowOf(state)
+        val mood = if (headsUp.value != null) GlowMood.Waiting else glowOf(state, hearing = own.value == Card.Hearing)
         if (settings.value.glow) (glow ?: Glow(host).also { glow = it }).show(mood) else glow?.close()
     }
 
@@ -410,6 +410,7 @@ class Overlays(
         if (on && own.value != Card.Hearing) closeCard()
         if (on != (own.value == Card.Hearing)) own.value = if (on) Card.Hearing else null
         hearing?.show(now)
+        glow?.level = (now as? Hearing.Listening)?.level ?: 0f
     }
 
     private fun showCard(host: AccessibilityService, state: AgentState) {
@@ -488,7 +489,7 @@ class Overlays(
             openApp = { closeCard(); starter.openApp() },
             close = ::closeCard,
         )
-        Card.Hearing -> cards.hearing { voice?.cancel() }.also { hearing = it; voice?.hearing?.value?.let(it::show) }.view
+        Card.Hearing -> cards.hearing({ voice?.go() }, { voice?.cancel() }).also { hearing = it; voice?.hearing?.value?.let(it::show) }.view
         Card.Reading -> cards.wait(R.string.shell_reading)
         is Card.Pages -> cards.suggestions(card.found.pages, { page ->
             closeCard()

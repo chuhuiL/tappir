@@ -322,7 +322,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
             )
         }
     }
-    if (voice != null) HearingDesk(hearing, voice::cancel)
+    if (voice != null) HearingDesk(hearing, voice::go, voice::cancel)
 }
 
 /** [taskId] is null when the agent had not said yet which task it is. */

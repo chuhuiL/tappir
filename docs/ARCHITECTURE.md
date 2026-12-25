@@ -18,6 +18,7 @@ Everything runs on the phone: no computer, no server of ours. The brain is the o
 | UI | `ui` | Compose screens for both phones |
 | Android control | `androidApp/…/control` | `PhoneDriver` over an AccessibilityService |
 | Android shell | `androidApp/…/shell` | Foreground service, floating pill, question card, icons, tile, share sheet, schedule, key storage |
+| Voice | `androidApp/…/voice` | Wake word, one spoken sentence, a spoken stop. Only in builds with `-Ptappir.voice=true` |
 | iPhone app | `ios` | `PhoneDriver` in Swift, App Intents, Live Activity |
 | Bench | `bench` | Emulator control, one-sentence tasks, checks by program |
 
@@ -74,6 +75,25 @@ After the model has finished, the route is replaced by the new one. That is the 
 | Every day at a time | Android runs it when the phone is unlocked, otherwise it leaves a notification. The iPhone uses an automation in Apple Shortcuts |
 
 Left out on purpose: reading notifications (one more sensitive permission, and a malware signal for some phones), automatic payment, WeChat as a promise.
+
+## Voice
+
+Android only, and only with the models in the APK. Everything is recognised on the phone.
+
+```
+microphone ─► loudness gate ─► keyword model, 5 MB ─► "Hey Tappir" ─► sentence model, 169 MB ─► card for 1.5 s ─► Starter.say
+```
+
+1. **A quiet room costs next to nothing.** The keyword model only runs while something is louder than the room.
+2. **Nothing after the wake word is lost.** The last two seconds of sound are kept in memory and go to the sentence model first, also when that model is still being loaded.
+3. **Two witnesses.** The sentence model writes the wake word down as well. If it is not in the text, a television may have fooled the keyword model: then the card asks "Was that for me?" and nothing starts without a press.
+4. **Speech starts a task or stops one, and that is all.** While a task runs only "stop" counts, and only when it stands alone. Words never answer a question.
+5. **It gives way.** During a call, while another app records, while the owner types into the card, and with the control permission off, the microphone is closed. On a locked phone it only says that the phone has to be unlocked.
+6. No sound and no transcript is stored, logged or sent. Debug builds log what they hear, for the bench.
+
+Android 14 and later let a microphone service start from the background only in a few cases. An accessibility service with its binding is one of them; that is why listening comes back by itself after a restart. Where a phone does not allow it, the notification says so and a tap brings it back.
+
+`androidApp/src/voiceTest` runs the same code and models over WAV files on a PC.
 
 ## Safety
 

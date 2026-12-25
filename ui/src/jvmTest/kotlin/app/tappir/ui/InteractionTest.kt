@@ -96,22 +96,22 @@ class InteractionTest {
     fun theMicrophoneIsExplainedBeforeItOpens() = onStage(ports) {
         fun wake() = ports.settings.settings.value.wake
         tapIcon("设置")
-        onNodeWithText("关").performScrollTo().performClick()
+        onNodeWithText("关").reach().performClick()
         tap("亮屏时")
         assertEquals(Wake.Off, wake())
-        onNodeWithText("先不开").performScrollTo().performClick()
+        onNodeWithText("先不开").reach().performClick()
         assertEquals(Wake.Off, wake())
         gone("好，打开")
 
-        onNodeWithText("关").performScrollTo().performClick()
+        onNodeWithText("关").reach().performClick()
         tap("一直")
-        onNodeWithText("好，打开").performScrollTo().performClick()
+        onNodeWithText("好，打开").reach().performClick()
         waitForIdle()
         assertEquals(Wake.Always, wake())
         assertEquals("allow", ports.asked.single())
 
         // Off needs no question, and Android's permission is not asked for again.
-        onNodeWithText("一直").performScrollTo().performClick()
+        onNodeWithText("一直").reach().performClick()
         tap("关")
         assertEquals(Wake.Off, wake())
         assertEquals("allow", ports.asked.single())
@@ -121,9 +121,9 @@ class InteractionTest {
     fun withoutTheMicrophoneItStaysOff() = onStage(ports) {
         ports.canHear = false
         tapIcon("设置")
-        onNodeWithText("关").performScrollTo().performClick()
+        onNodeWithText("关").reach().performClick()
         tap("一直")
-        onNodeWithText("好，打开").performScrollTo().performClick()
+        onNodeWithText("好，打开").reach().performClick()
         waitForIdle()
         assertEquals(Wake.Off, ports.settings.settings.value.wake)
         onNodeWithText("还没让它用麦克风", substring = true).assertExists()
@@ -133,8 +133,8 @@ class InteractionTest {
     fun theIphoneOffersNoEarOfItsOwn() = onStage(FakePorts(platform = Platform.IPhone)) {
         onNodeWithContentDescription("用说的").assertDoesNotExist()
         tapIcon("设置")
-        onNodeWithText("等我喊", substring = true).assertDoesNotExist()
-        onNodeWithText("人声快捷指令", substring = true).performScrollTo().assertExists()
+        onNodeWithText("叫醒", substring = true).assertDoesNotExist()
+        onNodeWithText("人声快捷指令", substring = true).reach().assertExists()
     }
 
     @Test

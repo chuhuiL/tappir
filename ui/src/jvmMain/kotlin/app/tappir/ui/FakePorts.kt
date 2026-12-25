@@ -160,6 +160,13 @@ class FakePorts(
             }
         }
 
+        override fun go() {
+            val said = (hearing.value as? Hearing.Heard)?.said ?: return
+            job?.cancel()
+            hearing.value = Hearing.Off
+            agent.start(said)
+        }
+
         override fun cancel() {
             asked += "cancel"
             job?.cancel()

@@ -32,6 +32,13 @@ class ManifestTest {
         assertTrue(parts.all { it.hasAttribute("android:exported") })
     }
 
+    @Test fun theMicrophoneBelongsToBuildsWithVoiceOnly() {
+        assertFalse("RECORD_AUDIO" in text)
+        val voice = File("src/voice/AndroidManifest.xml").readText()
+        assertTrue("RECORD_AUDIO" in voice)
+        assertFalse("android:exported=\"true\"" in voice, "nobody else may start or stop the listening")
+    }
+
     @Test fun theDebugDoorIsNotInHere() {
         assertFalse("app.tappir.DEBUG" in text)
         assertFalse("StandIn" in text)

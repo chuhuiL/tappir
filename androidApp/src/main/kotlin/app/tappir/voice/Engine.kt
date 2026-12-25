@@ -24,10 +24,15 @@ enum class Word { Name, Stop }
 /** Writes one sentence down. */
 interface Scribe : AutoCloseable {
     /** Everything understood so far. */
-    fun hear(sound: FloatArray): String
+    fun hear(sound: FloatArray): Written
 
     /** No more sound will come. The whole sentence, with its last words. */
-    fun end(): String
+    fun end(): Written
+}
+
+/** [pieces] are parts of words. [times] says when each was spoken, in seconds from the first sound. */
+class Written(val text: String, private val pieces: List<String> = listOf(text), private val times: List<Float> = listOf(0f)) {
+    fun after(second: Float): String = pieces.zip(times).filter { it.second > second }.joinToString("") { it.first }
 }
 
 /** Loaded once and used for many sentences. */

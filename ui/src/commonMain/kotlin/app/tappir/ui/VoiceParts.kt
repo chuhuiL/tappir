@@ -58,7 +58,7 @@ import org.jetbrains.compose.resources.stringResource
 /** What is being heard, over whatever page is open. Other apps get the same from the shell of the phone, as a small card. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
+fun HearingDesk(hearing: Hearing, onGo: () -> Unit, onCancel: () -> Unit) {
     val on = hearing is Hearing.Listening || hearing is Hearing.Heard
     // On its way out it still shows the last words.
     var shown by remember { mutableStateOf<Hearing?>(null) }
@@ -141,9 +141,10 @@ fun WakeSetting(wake: Wake, hearing: Hearing, onWake: (Wake) -> Unit) {
         }
     }
     val trouble = (hearing as? Hearing.NoMicrophone)?.why
-    if (wake != Wake.Off && trouble != null) Note(
+    if (wake != Wake.Off) Note(
         stringResource(
             when (trouble) {
+                null -> Res.string.wake_stop
                 Deaf.NotAllowed -> Res.string.wake_not_allowed
                 Deaf.Taken -> Res.string.wake_taken
                 Deaf.NeedsTap, Deaf.Failed -> Res.string.wake_failed

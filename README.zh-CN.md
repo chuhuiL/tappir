@@ -60,6 +60,20 @@ adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
 打开 App，按提示打开无障碍开关，选一个模型，填上 key。
 
+### 用嘴说
+
+「小貘小貘，打开手电筒」，英文是 "Hey Tappir, turn on the flashlight"。全部在手机上识别，不留录音，不留文字，也不上传。说完的那句话，和你自己打的字一样，用来开始一件事。
+
+语音模型太大，没放进 git，所以要在编译时打开：
+
+```
+./gradlew :androidApp:assembleDebug -Ptappir.voice=true
+```
+
+第一次会从 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 的发布页下载 207 MB，逐个校验，存在 Gradle 的缓存里。App 会大 180 MB 左右。不加这个开关，App 就没有麦克风权限，界面上也不会提到语音。
+
+唤醒默认是关的，在设置里可以选「亮屏时」或「一直」。打开以后麦克风一直开着，安卓会一直亮着绿点；选「一直」很费电，因为手机锁着也睡不沉。
+
 ## 它做不到什么
 
 - **有些按钮安卓只许你本人按**，比如谷歌通讯录里删除联系人的确认。它会停下来请你按。

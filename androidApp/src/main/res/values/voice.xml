@@ -6,6 +6,9 @@
     <string name="voice_say">Go ahead. What should I do?</string>
     <string name="voice_heard">I heard:</string>
     <string name="voice_taken">A call or another app is using the microphone</string>
+    <!-- It may have been the television -->
+    <string name="voice_unsure">Was that for me?</string>
+    <string name="voice_not_you">No</string>
     <string name="voice_cancel">Cancel</string>
 
     <!-- Before Android asks for the microphone -->

@@ -193,6 +193,7 @@
     <string name="wake_battery_screen">会多用一些电。</string>
     <string name="wake_battery_always">很费电：手机锁着也睡不沉。只想在用手机的时候喊它，选「亮屏时」就够了。</string>
     <string name="wake_anyone">谁喊它都会答应。但手机锁着时它不做事，要你点头的事，还是得用手指点。</string>
+    <string name="wake_stop">它做事的时候，喊「停下」就停。</string>
     <string name="wake_no">先不开</string>
     <string name="wake_yes">好，打开</string>
     <string name="wake_not_allowed">还没让它用麦克风。到手机的设置里给它打开，再回来选。</string>
@@ -201,6 +202,9 @@
     <string name="voice_listening">在听</string>
     <string name="voice_go_ahead">说吧，要做什么？</string>
     <string name="voice_heard">我听到：</string>
+    <string name="voice_unsure">是在叫我吗？</string>
+    <string name="voice_not_you">不是</string>
+    <string name="voice_go">去做</string>
     <string name="voice_cancel">取消</string>
     <string name="iphone_voice">喊一声就开始</string>
     <string name="iphone_voice_siri">对 iPhone 说「嘿 Siri，让小貘帮我」，它会问你要做什么。</string>

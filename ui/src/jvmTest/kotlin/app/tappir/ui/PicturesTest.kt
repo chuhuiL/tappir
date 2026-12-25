@@ -131,16 +131,17 @@ class PicturesTest {
         Shot("50-listening") { onNodeWithContentDescription(it.t("用说的", "Say it")).performClick() },
         Shot("51-listening-words") { hear(it, Hearing.Listening(it.demo.said, 0.7f)) },
         Shot("52-heard") { hear(it, Hearing.Heard(it.demo.said)) },
-        Shot("53-wake") { settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick() },
+        Shot("57-heard-unsure") { hear(it, Hearing.Heard(it.demo.said, sure = false)) },
+        Shot("53-wake") { settings(it); onNodeWithText(it.t("关", "Off")).reach().performClick() },
         Shot("54-wake-explained") {
-            settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick()
-            onNodeWithText(it.t("一直", "always")).performClick()
-            onNodeWithText(it.t("好，打开", "Turn it on")).performScrollTo()
+            settings(it); onNodeWithText(it.t("关", "Off")).reach().performClick()
+            onNodeWithText(it.t("一直", "Always")).performClick()
+            onNodeWithText(it.t("好，打开", "Turn it on")).reach()
         },
         Shot("55-wake-deaf", ports = { FakePorts(it, settings = Settings(lang = it, brains = Demo.brains.take(1), brainId = Demo.brains.first().id, setupDone = true, wake = Wake.Always)) }) {
-            settings(it); hear(it, Hearing.NoMicrophone(Deaf.Taken)); onNodeWithText(it.t("现在听不到", "I can’t hear"), substring = true).performScrollTo()
+            settings(it); hear(it, Hearing.NoMicrophone(Deaf.Taken)); onNodeWithText(it.t("现在听不到", "I can’t hear"), substring = true).reach()
         },
-        Shot("56-settings-iphone", ports = { FakePorts(it, Platform.IPhone) }) { settings(it); onNodeWithText(it.t("喊一声就开始", "Start it with your voice")).performScrollTo() },
+        Shot("56-settings-iphone", ports = { FakePorts(it, Platform.IPhone) }) { settings(it); onNodeWithText(it.t("喊一声就开始", "Start it with your voice")).reach() },
 
         // What strangers, screens and models can put in: far too long, without spaces, with line breaks.
         Shot("30-long-home", ports = { lang ->

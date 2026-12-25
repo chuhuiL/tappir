@@ -68,7 +68,7 @@ class Cards(private val look: Look) {
     )
 
     /** What is being heard. The same views stay while the words change, see [HearingCard]. */
-    fun hearing(cancel: () -> Unit): HearingCard = HearingCard(look, ::card, cancel)
+    fun hearing(go: () -> Unit, cancel: () -> Unit): HearingCard = HearingCard(look, ::card, go, cancel)
 
     /** One sentence, or one of the newest shortcuts. */
     fun ask(
