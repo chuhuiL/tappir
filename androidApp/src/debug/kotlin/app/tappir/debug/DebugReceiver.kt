@@ -12,6 +12,7 @@ import app.tappir.core.contract.BrainSetup
 import app.tappir.core.contract.Coordinates
 import app.tappir.core.contract.Detail
 import app.tappir.core.contract.Ending
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.ImportCheck
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.LogLine
@@ -20,9 +21,14 @@ import app.tappir.core.contract.Reply
 import app.tappir.core.contract.SetupStepId
 import app.tappir.core.contract.Shortcut
 import app.tappir.core.contract.Usage
+import app.tappir.core.contract.Wake
 import app.tappir.core.contract.Wire
+import app.tappir.voice.WavSound
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -55,6 +61,9 @@ import kotlinx.serialization.json.putJsonArray
  * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
+ * | hear    | path: a WAV file (16 kHz, mono, 16 bit) that takes the place of the microphone; /data/local/tmp can be read. Its text is logged as {"hearing": …}, in debug builds only |
+ * | wake    | value: Off, ScreenOn or Always |
+ * | listen  | none: the microphone button |
  * | stop, dismiss, state, shortcuts | none |
  *
  * Every extra is a string. Any text can be given as base64 of UTF-8 instead, with "64" after the name: --es text64 5L2g5aW9.
@@ -170,6 +179,20 @@ class DebugReceiver : BroadcastReceiver() {
                 } catch (e: BrainFailure) {
                     "${e.kind}: ${e.message}"
                 }
+                "hear" -> {
+                    val voice = shell.voice
+                    val path = text("path")
+                    if (voice == null) "this build has no voice, see tappir.voice in gradle.properties"
+                    else if (path == null) "hear needs path"
+                    else try {
+                        val sound = withContext(Dispatchers.IO) { WavSound(File(path)) }
+                        null.also { watchVoice(context); voice.hearFrom(sound) }
+                    } catch (e: Exception) {
+                        "can't play $path: ${e.message}"
+                    }
+                }
+                "wake" -> null.also { watchVoice(context); shell.settings.update { s -> s.copy(wake = Wake.valueOf(text("value").orEmpty())) } }
+                "listen" -> null.also { watchVoice(context); shell.voice?.listen() }
                 "stop" -> null.also { agent.stop() }
                 "dismiss" -> null.also { agent.dismiss() }
                 "state" -> null
@@ -190,7 +213,16 @@ class DebugReceiver : BroadcastReceiver() {
         }
     }
 
+    /** Also without loudness, or there would be ten lines a second. */
+    private fun watchVoice(context: Context) {
+        val voice = context.shell.voice ?: return
+        if (watchingVoice == null) watchingVoice = context.shell.scope.launch {
+            voice.hearing.map { if (it is Hearing.Listening) it.copy(level = 0f) else it }.distinctUntilChanged().collect { log(buildJsonObject { put("hearing", it.toString()) }) }
+        }
+    }
+
     companion object {
+        private var watchingVoice: Job? = null
         private const val TAG = "PADEBUG"
         /** Logcat cuts a line at about 4000 bytes, and one Chinese letter takes three. */
         private const val PART = 1_000
