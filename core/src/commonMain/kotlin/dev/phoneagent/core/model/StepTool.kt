@@ -11,6 +11,7 @@ import dev.phoneagent.core.contract.StepAnswer
 import dev.phoneagent.core.contract.StepInput
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -61,7 +62,7 @@ internal class StepReader(
             (if (call != null) objectIn(call.arguments) else objectIn(reply.text)?.unwrapped())?.takeIf { "moves" in it }
                 ?: bad(if (call != null) "step 的内容不是完整的 JSON，或者没有 moves。" else "没有调用 step。", if (call != null) "The arguments of step were not complete JSON, or had no moves." else "step was not called.")
         } else {
-            objectIn(reply.text)?.takeIf { "action" in it } ?: bad("回答不是要求的 JSON。", "The answer was not the JSON that was asked for.")
+            objectIn(reply.text)?.takeIf { "action" in it } ?: bad("回答不是要求的 JSON，或者前后还有别的话。", "The answer was not the JSON that was asked for, or there were other words around it.")
         }
         val goals = if (input.task.goals.isNotEmpty()) emptyList() else
             answer.list("goals").mapNotNull { it.string()?.let(Briefing::oneLine)?.ifBlank { null } }.take(4)
@@ -104,7 +105,7 @@ internal class StepReader(
         val kind = SmallStep.NAMES[name] ?: MoveKind.entries.firstOrNull { it.wire == name }
             ?: bad("没有「$name」这个动作。", "There is no move called \"$name\".")
         if (kind !in input.allowed) bad("现在不能用 $name。", "$name can't be used now.")
-        val id = o.int("id") ?: 0
+        val id = number(o)
         val target = o.text("target").orEmpty()
         val text = o.text("text")
         fun needed() = text?.ifBlank { null } ?: bad("$name 缺少 text。", "$name needs text.")
@@ -128,6 +129,14 @@ internal class StepReader(
             MoveKind.Done -> Move.Done(needed())
             MoveKind.GiveUp -> Move.GiveUp(needed())
         }
+    }
+
+    /** 0 when there is none. Something unreadable is not the same: the text would go into whatever field has the cursor. */
+    private fun number(o: JsonObject): Int {
+        val given = o["id"]
+        if (given == null || given is JsonNull || given.string()?.isBlank() == true) return 0
+        val short = given.toString().take(40)
+        return o.int("id") ?: bad("id 要写一个编号，不能是 $short。", "id must be one number, not $short.")
     }
 
     private fun element(id: Int): Int {
@@ -170,8 +179,10 @@ internal class StepReader(
     }
 
     private fun open(name: String, o: JsonObject): Move {
-        if (name.isBlank()) bad("没有写应用的名字。", "The name of the app is missing.")
-        val app = input.apps.firstOrNull { app -> (app.otherNames + app.name + app.id).any { it.equals(name, ignoreCase = true) } }
+        // Compared as the model read them: some names begin with an invisible mark, and long ones are cut.
+        val wanted = Briefing.appName(name)
+        if (wanted.isEmpty()) bad("没有写应用的名字。", "The name of the app is missing.")
+        val app = input.apps.firstOrNull { app -> (app.otherNames + app.name + app.id).any { Briefing.appName(it).equals(wanted, ignoreCase = true) } }
         if (app != null) return Move.OpenApp(app.name)
         // Pages stand in the same list for a small model, and big ones mix the two up as well.
         if (input.pages.any { it.name == name } && MoveKind.OpenPage in input.allowed) return page(name, o)
@@ -200,21 +211,34 @@ internal fun endedWell(reply: Reply, lang: Lang) {
     if (reply.end == End.Broken) throw Unusable(lang.say("回答中途出错了。", "The answer broke off with an error."))
 }
 
-private val THOUGHTS = Regex("<think>[\\s\\S]*?</think>")
+private val WRAPPING = Regex("```[A-Za-z]*|</?[A-Za-z_|]+>")
 
-/** The first complete JSON object in a text. Models put words, code fences or tags around it. */
-internal fun objectIn(text: String): JsonObject? {
+private fun String.isWrapping() = replace(WRAPPING, "").isBlank()
+
+/**
+ * The JSON object that is the answer in a text. Code fences, tags and the model's thinking around it don't matter,
+ * other words do: a page can show an order in our own format, and a model that quotes it only to say that it won't
+ * obey must not set it off. With [loose], for answers that move nothing, words on other lines are allowed.
+ */
+internal fun objectIn(text: String, loose: Boolean = false): JsonObject? {
     parseObject(text)?.let { return it }
-    val said = text.replace(THOUGHTS, "")
-    var start = said.indexOf('{')
-    while (start >= 0) {
+    // Some servers send only the closing mark. A thought without an end means that the answer never came.
+    val said = text.substringAfterLast("</think>").substringBefore("<think>")
+    val found = mutableSetOf<JsonObject>()
+    var next = 0
+    while (true) {
+        val start = said.indexOf('{', next)
+        if (start < 0) break
         val end = closing(said, start)
-        if (end > 0) parseObject(said.substring(start, end + 1))?.let { return it }
         // An object that never closes was cut off. What is inside it would be only a part of the answer.
         if (end < 0) return null
-        start = said.indexOf('{', end + 1)
+        val before = said.substring(if (loose) said.lastIndexOf('\n', start) + 1 else next, start)
+        val after = said.substring(end + 1).substringBefore('\n')
+        if (before.isWrapping() && after.isWrapping()) parseObject(said.substring(start, end + 1))?.let(found::add)
+        else if (!loose) return null
+        next = end + 1
     }
-    return null
+    return if (loose || said.substring(next).isWrapping()) found.singleOrNull() else null
 }
 
 private fun closing(text: String, start: Int): Int {
