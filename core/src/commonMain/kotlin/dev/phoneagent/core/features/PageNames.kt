@@ -31,6 +31,8 @@ object PageNames {
     /** The panel with the switches for Wi-Fi, Do Not Disturb, torch and so on. Not on the iPhone. */
     const val QUICK_SETTINGS = "系统/快捷开关"
     const val NOTIFICATIONS = "系统/通知栏"
+    /** Not a page: [DetailsGate] fills the form in front with the owner's saved details. Offered only when there are any. */
+    const val FILL_DETAILS = "我的资料/填进眼前的表单"
 
     val all: List<Entry> = listOf(
         form(NEW_EVENT, "新建日程，内容先填好", "A new calendar entry, already filled in", "title", "start", "end", "place", "note"),

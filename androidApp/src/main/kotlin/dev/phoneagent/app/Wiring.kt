@@ -15,14 +15,20 @@ import dev.phoneagent.app.shell.Shell
 import dev.phoneagent.core.contract.AppPorts
 import dev.phoneagent.core.contract.Brain
 import dev.phoneagent.core.contract.BrainSetup
+import dev.phoneagent.core.contract.DetailsStore
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.PageInfo
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Screen
 import dev.phoneagent.core.contract.ScreenActions
 import dev.phoneagent.core.contract.SystemClock
+import dev.phoneagent.core.features.DetailsGate
 import dev.phoneagent.core.features.MyDetails
+import dev.phoneagent.core.features.PageNames
 import dev.phoneagent.core.features.PageSuggester
+import dev.phoneagent.core.features.PrivateBrain
 import dev.phoneagent.core.loop.AgentRunner
 import dev.phoneagent.core.model.ApiBrain
 import dev.phoneagent.core.model.BrainTester
@@ -75,10 +81,10 @@ object Wiring {
         work.launch { details.load() }
         work.launch { shell.lang.collect { shortcuts.load() } }
 
-        val brains = Brains(shell)
+        val brains = Brains(shell, details)
         val agent = AgentRunner(
             scope = work,
-            gate = { owner -> DefaultGate(driver, reader, policy, owner, SystemClock) },
+            gate = { owner -> DetailsGate(DefaultGate(driver, reader, policy, owner, SystemClock), reader, details.all::value) { withContext(Dispatchers.IO) { brains.now() } } },
             reader = reader,
             brain = { withContext(Dispatchers.IO) { brains.now() } },
             walker = SavedRouteWalker(reader, closePopUp = { s -> JunkWindows.closeButton(s)?.let { Move.Tap(it.number, target = it.text) } }),
@@ -90,7 +96,7 @@ object Wiring {
             settings = { shell.settings.settings.value },
             lang = lang,
             apps = driver::apps,
-            pages = driver::pages,
+            pages = { if (details.all.value.isEmpty()) driver.pages() else driver.pages() + PageInfo(PageNames.FILL_DETAILS, risk = Risk.Edit) },
             appVersion = { id -> versionOf(app, id) },
             hints = AppHints::of,
         )
@@ -127,7 +133,7 @@ object Wiring {
 }
 
 /** The chosen model. Kept between steps, because a brain remembers what it was billed for. */
-private class Brains(private val shell: Shell) {
+private class Brains(private val shell: Shell, private val details: DetailsStore) {
     val http = brainClient()
     private var last: Triple<BrainSetup, String?, Brain>? = null
 
@@ -138,6 +144,7 @@ private class Brains(private val shell: Shell) {
         val key = shell.settings.keyFor(setup)
         if (setup.needsKey && key == null) return null
         last?.let { (s, k, brain) -> if (s == setup && k == key) return brain }
-        return ApiBrain(setup, key, http, ::render) { shell.lang.value }.also { last = Triple(setup, key, it) }
+        val brain = PrivateBrain(ApiBrain(setup, key, http, ::render) { shell.lang.value }, details.all::value)
+        return brain.also { last = Triple(setup, key, it) }
     }
 }
