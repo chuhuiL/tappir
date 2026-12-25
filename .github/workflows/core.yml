@@ -1,0 +1,60 @@
+# Every change: tests, the Android app and the promises in its manifest. Linux only, a few minutes.
+name: core
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', 'ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths-ignore: ['**/*.md', 'ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: Tests and Android app
+    # Has JDK 17 and Android platform 36.1 already.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Without this a failing command in front of a pipe would not fail its step.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Tests
+        run: sh gradlew :core:jvmTest :ui:jvmTest :androidApp:testDebugUnitTest --console=plain
+      - name: Tests have run
+        run: |
+          for module in core ui; do
+            ls "$module"/build/test-results/jvmTest/*.xml >/dev/null || { echo "::error::No test report in $module"; exit 1; }
+          done
+
+      - name: Android app
+        run: sh gradlew :androidApp:assembleDebug :androidApp:processReleaseMainManifest --console=plain
+      - name: The release manifest keeps its promises
+        run: python3 .github/workflows/check_manifest.py androidApp
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-debug
+          path: androidApp/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Keep the reports of failed tests
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: '*/build/reports'
+          retention-days: 7

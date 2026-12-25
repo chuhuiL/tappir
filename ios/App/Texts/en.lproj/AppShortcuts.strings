@@ -1,0 +1,6 @@
+"Run ${shortcut} with ${applicationName}" = "Run ${shortcut} with ${applicationName}";
+"${shortcut} with ${applicationName}" = "${shortcut} with ${applicationName}";
+"Run a shortcut with ${applicationName}" = "Run a shortcut with ${applicationName}";
+"Ask ${applicationName}" = "Ask ${applicationName}";
+"Start a task with ${applicationName}" = "Start a task with ${applicationName}";
+"Stop ${applicationName}" = "Stop ${applicationName}";

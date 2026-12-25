@@ -1,0 +1,6 @@
+"Run ${shortcut} with ${applicationName}" = "用${applicationName}运行${shortcut}";
+"${shortcut} with ${applicationName}" = "用${applicationName}${shortcut}";
+"Run a shortcut with ${applicationName}" = "用${applicationName}运行快捷指令";
+"Ask ${applicationName}" = "让${applicationName}帮我";
+"Start a task with ${applicationName}" = "用${applicationName}开始任务";
+"Stop ${applicationName}" = "停止${applicationName}";
