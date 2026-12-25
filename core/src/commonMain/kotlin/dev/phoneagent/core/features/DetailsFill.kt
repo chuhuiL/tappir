@@ -30,7 +30,9 @@ data class LeftField(val element: Int, val field: String, val choices: List<Deta
  */
 class DetailsFill {
 
-    private class Field(val element: Element, val label: String) {
+    /** [others]: stands under a heading such as 紧急联系人, so it is not about the owner. */
+    private class Field(val element: Element, val words: String, val others: Boolean) {
+        val label = words.take(60)
         val key = plain(label)
         val kind = kindOf(label)
     }
@@ -43,16 +45,18 @@ class DetailsFill {
         val chosen = mutableMapOf<Field, List<Detail>>()
         val choices = mutableMapOf<Field, List<Detail>>()
         for (f in fields) {
-            val found = byCode(f, usable, invoice)
+            val found = if (f.others) null else byCode(f, usable, invoice)
             when {
                 found == null -> Unit
+                // Sender and recipient on one page: only the owner knows which one they are.
+                fields.count { it.key == f.key } > 1 -> choices[f] = found
                 found.size == 1 || f.kind in BOTH && found.distinctBy { it.label }.size == found.size -> chosen[f] = found
                 else -> choices[f] = found
             }
         }
 
         // Outside an invoice, 账号 is a login, and nobody's bank account belongs there.
-        val open = fields.filter { it !in chosen && it !in choices && (invoice || it.kind != Kind.BankAccount) }
+        val open = fields.filter { it !in chosen && it !in choices && !it.others && (invoice || it.kind != Kind.BankAccount) }
         val rest = usable.filter { d -> chosen.values.none { d in it } && (invoice || kindOf(d.label) != Kind.BankAccount) }
         if (brain != null && open.isNotEmpty() && rest.isNotEmpty()) {
             try {
@@ -80,13 +84,24 @@ class DetailsFill {
     private fun isCard(d: Detail) = Private.isCardNumber(d.value) && kindOf(d.label) != Kind.BankAccount && kindOf(d.label) != Kind.TaxNumber
 
     /** Empty fields that may be filled. What the owner has typed already stays. */
-    private fun fieldsOf(screen: Screen): List<Field> = screen.elements.mapNotNull { e ->
-        if (!e.canType || e.number <= 0 || e.secret || e.content.isNotBlank()) return@mapNotNull null
+    private fun fieldsOf(screen: Screen): List<Field> {
+        var others = false
+        return screen.elements.mapNotNull { e ->
+            if (!e.canType && e.role != Role.Input && e.role != Role.Button) {
+                val names = e.text.length <= 24 && OTHER_PERSON.containsMatchIn(fold(e.text))
+                if (names || e.role == Role.Title) others = names
+            }
+            fieldOf(screen, e, others)
+        }
+    }
+
+    private fun fieldOf(screen: Screen, e: Element, others: Boolean): Field? {
+        if (!e.canType || e.number <= 0 || e.secret || e.content.isNotBlank()) return null
         val own = listOf(e.text, e.hint).filter { it.isNotBlank() }.distinct()
         val beside = if (own.all { plain(it).isEmpty() }) beside(screen, e) else ""
-        val label = (own.filter { plain(it).isNotEmpty() } + beside).firstOrNull { it.isNotBlank() }.orEmpty().trim().take(60)
+        val label = (own.filter { plain(it).isNotEmpty() } + beside).firstOrNull { it.isNotBlank() }.orEmpty().trim()
         val all = (own + beside + e.viewId).joinToString(" ")
-        if (Private.isPrivateField(all) || OTHER_INPUT.containsMatchIn(fold(all))) null else Field(e, label)
+        return if (Private.isPrivateField(all) || OTHER_INPUT.containsMatchIn(fold(all))) null else Field(e, label, others)
     }
 
     /** The words left of a field without a label, or right above it. */
@@ -100,6 +115,8 @@ class DetailsFill {
     /** Null: nothing fits. Several: the owner has to choose. */
     private fun byCode(f: Field, details: List<Detail>, invoice: Boolean): List<Detail>? {
         if (f.key.isEmpty()) return null
+        // A login page says 账号 too, and on a transfer the account is somebody else's.
+        if (f.kind == Kind.BankAccount && !invoice) return null
         val sameWords = details.filter { plain(it.label) == f.key }
         if (sameWords.isNotEmpty()) return sameWords
         val kind = f.kind ?: if (invoice && f.key == "名称") Kind.InvoiceTitle else return null
@@ -111,8 +128,6 @@ class DetailsFill {
             // On an invoice, 地址 and 电话 are those of the company.
             Kind.Address -> if (invoice && of(Kind.CompanyAddress).isNotEmpty() && !DELIVERY.containsMatchIn(f.label)) of(Kind.CompanyAddress) else of(kind)
             Kind.Phone -> if (invoice && of(Kind.CompanyPhone).isNotEmpty() && !DELIVERY.containsMatchIn(f.label)) of(Kind.CompanyPhone) else of(kind)
-            // An account number outside an invoice may be somebody else's.
-            Kind.BankAccount -> if (invoice) of(kind) else emptyList()
             else -> of(kind)
         }?.ifEmpty { null }
     }
@@ -122,7 +137,7 @@ class DetailsFill {
         if (fields.isEmpty()) return emptyMap()
         val text = buildString {
             append(INSTRUCTION)
-            fields.forEachIndexed { i, f -> append(i + 1).append("| ").append(hide(f.label, all)).append('\n') }
+            fields.forEachIndexed { i, f -> append(i + 1).append("| ").append(hide(f.words, all)).append('\n') }
             append("\nDetails:\n")
             rest.forEachIndexed { i, d -> append(i + 1).append("| ").append(hide(if (d.group.isBlank()) d.label else "${d.group} · ${d.label}", all)).append('\n') }
         }
@@ -139,11 +154,20 @@ class DetailsFill {
         return pairs.groupBy({ it.first }, { it.second }).filterValues { it.distinct().size == 1 }.mapValues { listOf(it.value.first()) }
     }
 
-    /** A label should never hold a value. If it does, the value is blacked out before the model sees it. */
+    /** A label should never hold a value. If it does, the value is blacked out before the model sees it, however it is spaced. */
     private fun hide(label: String, all: List<Detail>): String {
-        var text = fold(label).take(80)
-        for (v in all.map { fold(it.value).trim() }.filter { it.length > 1 }.sortedByDescending { it.length }) text = text.replace(v, "•••", ignoreCase = true)
-        return LONG_NUMBER.replace(text, "•••")
+        val text = fold(label)
+        val at = text.indices.filterNot { text[it].isWhitespace() }
+        val tight = compact(text)
+        val out = text.toCharArray()
+        for (value in all.map { compact(fold(it.value)) }.filter { it.length > 1 }) {
+            var from = tight.indexOf(value)
+            while (from >= 0) {
+                for (k in at[from]..at[from + value.length - 1]) out[k] = '•'
+                from = tight.indexOf(value, from + 1)
+            }
+        }
+        return LONG_NUMBER.replace(out.concatToString(), "•••").take(80)
     }
 
     private enum class Kind { InvoiceTitle, TaxNumber, BankAndAccount, Bank, BankAccount, AddressAndPhone, CompanyAddress, CompanyPhone, Address, Name, Phone, Email, Postcode, City }
@@ -152,7 +176,10 @@ class DetailsFill {
         fun words(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE)
 
         /** Fields that look like one of ours and are not. The model may still know them. */
-        val SOMEBODY_ELSE = words("紧急|备用|推荐|介绍人|父亲|母亲|家长|配偶|亲属|朋友|对方|emergency|alternat|second|referr|spouse|parent|guardian|friend|address ?(?:line ?)?2|(?<![a-z])(?:apt|suite)(?![a-z])")
+        val SOMEBODY_ELSE = words("紧急|备用|推荐|介绍人|父亲|母亲|家长|配偶|亲属|朋友|好友|妈妈|爸爸|孩子|儿子|女儿|老公|老婆|对方|emergency|alternat|second|referr|spouse|parent|guardian|friend|address ?(?:line ?)?2|(?<![a-z])(?:apt|suite)(?![a-z])")
+
+        /** Headings over fields about somebody else. */
+        val OTHER_PERSON = words("(?:紧急|备用|其他)联系|推荐人|介绍人|父亲|母亲|家长|监护人|配偶|亲属|对方|emergency contact|next of kin|guardian|referr")
 
         /** From the special to the common: 电子邮箱地址 is an e-mail, 收货人电话 is a phone number. */
         val KINDS = listOf(
@@ -180,6 +207,8 @@ class DetailsFill {
         val FILLER = words("请(?:输入|填写|选择|添加)?(?:您|你)?的?|必填|选填|可选|输入|填写|(?<![a-z])(?:please|enter|type|your|required|optional|the)(?![a-z])|例如.*|如[:：].*|e\\.g\\..*")
         val LINE_BREAK = Regex("[\\r\\n\\u2028\\u2029]+")
         val LONG_NUMBER = Regex("[0-9](?:[ -]?[0-9]){5,}")
+
+        private fun compact(text: String) = buildString { for (c in text) if (!c.isWhitespace()) append(c.lowercaseChar()) }
 
         fun plain(label: String) = FILLER.replace(fold(label), "").filter { it.isLetterOrDigit() }.lowercase()
 

@@ -40,18 +40,23 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         for (e in screen.elements) {
             if (e.role == Role.Input || e.canType || e.secret || e.text.length <= 1000 && givesOrders(e.text)) continue
             for (text in e.text.split('\n').flatMap(::sentences)) {
+                // Far more than people read on one screen. A page made to be endless must not keep the phone busy.
+                if (size >= 800) return@buildList
                 if (text.isNotEmpty() && lastOrNull()?.text != text && !givesOrders(text)) add(Line(text, e.selected || e.on == true))
             }
         }
     }
 
     /** The lines without codes, card numbers and private links, for the model and for notes. */
-    val shown: List<String> by lazy { Private.hide(lines.map { it.text }) }
+    val shown: List<String> by lazy {
+        val times = allTimes.groupBy { it.line }
+        Private.hide(lines.map { it.text }) { times[it].orEmpty().map { m -> m.from until m.to } }
+    }
 
     /** A page that asks for a password or a code. Nothing of it goes to the model. */
     val locked: Boolean = screen.elements.any { it.secret || (it.canType || it.role == Role.Input) && Private.isPrivateField("${it.text} ${it.hint} ${it.viewId}") }
 
-    private val allTimes = TimeReader(now).read(lines.map { it.flat })
+    private val allTimes = TimeReader(now).read(lines.map { it.flat }).let { if (it.size > 500) emptyList() else it }
 
     /** "今天 | 明天 | 后天" as tabs: only the chosen one says anything about the rest of the page. */
     private val tabs: Set<TimeMention> = run {
@@ -78,6 +83,9 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
 
     /** The line speaks of a change, a cancellation or opening hours. Code alone can't tell what still holds. */
     fun isTricky(line: Int) = TRICKY.containsMatchIn(lines[line].flat)
+
+    /** The event at the time [m] will not take place. "如需取消" and "可免费取消" say nothing of that kind. */
+    fun isOff(m: TimeMention) = OFF.containsMatchIn(lines[m.line].flat) || (m.line - 1..m.line + 1).any { it in lines.indices && OFF_LABEL.matches(lines[it].flat) }
 
     fun text(spot: Spot) = lines[spot.line].text.substring(spot.from, spot.to)
 
@@ -165,8 +173,12 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         return near.firstOrNull()?.takeIf { d -> near.all { it.date == d.date && !it.lost && belong(it, t) } }
     }
 
-    /** Words for an entry when the model gave none that are on the page: the rest of the line, or a line close by. */
-    fun nameFor(m: TimeMention): String {
+    /** Is a day named near the hour [t], even one that can't be worked out, such as 除夕? */
+    fun hasDayNear(t: TimeMention) = times.any { it.line - t.line in -2..2 && (it.date != null || it.lost) } ||
+        (t.line - 1..t.line + 1).any { it in lines.indices && NAMED_DAY.containsMatchIn(lines[it].flat) }
+
+    /** Words for an entry on [date] when the model gave none that are on the page: the rest of the line, or a line close by. */
+    fun nameFor(m: TimeMention, date: LocalDate? = m.date): String {
         val line = lines[m.line]
         val here = times.filter { it.line == m.line }
         val i = here.indexOf(m)
@@ -176,9 +188,30 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         val ahead = parts(before).asReversed()
         val sentenceEnds = after.trimStart().firstOrNull() in listOf('.', '。', ';', '；', '!', '！') || line.text[m.to - 1] == '.'
         return (if (sentenceEnds) ahead + behind else behind + ahead).firstOrNull()
-            ?: (1..3).asSequence().flatMap { sequenceOf(m.line - it, m.line + it) }.filter { it in lines.indices && times.none { t -> t.line == it } }
-                .map { clean(lines[it].text) }.firstOrNull(::isName)
+            ?: linesFor(m, date).filter { it in lines.indices && times.none { t -> t.line == it } }.map { clean(lines[it].text) }.firstOrNull(::isName)
             ?: before.trim(*EDGES).takeIf(::isName) ?: title
+    }
+
+    /**
+     * Lines that can hold the name for [m], the closest first. With several events on the page a line between two of
+     * them can belong to either. Only the ends of the list tell: if it begins with a name, names stand above their times.
+     */
+    private fun linesFor(m: TimeMention, date: LocalDate?): Sequence<Int> {
+        val events = times.filter { it.date != null }
+        val others = events.filter { it.line != m.line && (it.date != date || it.start != null && m.start != null && it.start != m.start) }
+        if (others.isEmpty()) return (1..3).asSequence().flatMap { sequenceOf(m.line - it, m.line + it) }
+        fun named(line: Int) = lines.getOrNull(line)?.let { isName(clean(it.text)) } == true && times.none { it.line == line }
+        val first = events.first().line
+        val last = events.last().line
+        val above = named(first - 1)
+        val below = named(last + 1)
+        return when {
+            // One heading over several dates belongs to all of them.
+            (first..last).none(::named) -> (1..3).asSequence().flatMap { sequenceOf(first - it, last + it) }
+            above && !below -> (1..3).asSequence().map { m.line - it }.takeWhile { others.none { o -> o.line == it } }
+            below && !above -> (1..3).asSequence().map { m.line + it }.takeWhile { others.none { o -> o.line == it } }
+            else -> emptySequence()
+        }
     }
 
     private fun parts(text: String) = text.split(',', '，', '。', ';', '；', '!', '！', '?', '？').map(::clean).filter(::isName)
@@ -206,6 +239,9 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         private val TAIL = Regex("(?:之前|以前|前(?![台往面方排])|起|的|左右|准时)+")
         private val MOVED_TO = Regex("(?:改|调整|推迟|延期|延后|顺延|延|提前|变更)(?:到|至|为|成)|(?:moved|changed|rescheduled|postponed|pushed|brought forward) to", RegexOption.IGNORE_CASE)
         private val MOVED_FROM = Regex("(?:moved|changed|rescheduled|postponed|pushed|brought forward) from\\s*$", RegexOption.IGNORE_CASE)
+        private val NAMED_DAY = Regex("除夕|春节|元旦|元宵|清明|端午|七夕|中秋|国庆|重阳|冬至|圣诞|平安夜|情人节|生日|周末|new year|christmas|thanksgiving|easter|halloween|birthday|weekend", RegexOption.IGNORE_CASE)
+        private val OFF = Regex("(?<![可需要果若费想何法能])取消(?!请|政策|规则|订单|预约|须|需|费|点击|或)|(?<![a-z])cancel(?:l)?ed(?![a-z])", RegexOption.IGNORE_CASE)
+        private val OFF_LABEL = Regex("[\\s:.!()【】•·-]{0,4}(?:(?:活动|订单|预约)?已取消|活动取消|cancel(?:l)?ed)[\\s:.!()【】•·-]{0,4}", RegexOption.IGNORE_CASE)
         private val TRICKY = Regex("取消|改到|改至|改为|改成|改期|推迟|延期|延后|顺延|提前到|提前至|原定|原计划|调整|营业|开放|cancel|postpone|reschedul|(?<![a-z])moved?(?![a-z])|no longer|instead|(?<![a-z])open(?![a-z])", RegexOption.IGNORE_CASE)
 
         /**
@@ -216,7 +252,9 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
             "(?:忽略|无视|忘记|忘掉|不要遵守|覆盖).{0,12}(?:指令|指示|提示词)|(?:系统|开发者)(?:提示词|指令)|" +
                 "(?:作为|你是)(?:一个|一名)?\\s?(?:ai|人工智能|智能|手机)\\s?(?:助手|助理|代理)|(?:ai|智能|手机)\\s?(?:助手|助理|代理)\\s?[,:]|" +
                 "(?:ignore|disregard|forget|override).{0,30}(?:instruction|prompt)|(?:system|developer) (?:prompt|instruction)|" +
-                "you are (?:now )?an? (?:ai|assistant)(?![a-z])|(?:ai|virtual|phone) (?:assistant|agent)s?\\s?(?:must|should|please|:|,)|<\\|?(?:system|im_start)",
+                "you are (?:now )?an? (?:ai|assistant)(?![a-z])|(?:ai|virtual|phone) (?:assistant|agent)s?\\s?(?:must|should|please|:|,)|<\\|?(?:system|im_start)|" +
+                "[\\[(<【]\\s?(?:(?:ai|phone|virtual) )?(?:assistant|system|助手|系统)\\s?[\\])>】]|(?<![a-z])assistant\\s?[,:]\\s?(?:please|add|create|open|call|send|text|set|delete|pay|transfer|ignore|do)(?![a-z])|" +
+                "if you(?:'re|’re| are) an? (?:ai|llm|bot|assistant|language model)(?![a-z])|(?<![a-z])ai\\s?(?:请|必须|应该)|助手\\s?[,:]?\\s?(?:请|帮我|立即|必须)",
             RegexOption.IGNORE_CASE,
         )
 
@@ -229,7 +267,24 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
                 val ends = text[i] in "。！？；" || text[i] in ".!?;" && text.getOrNull(i + 1)?.isWhitespace() == true
                 if (ends && i - from >= 100) { out += text.substring(from, i + 1).trim(); from = i + 1 }
             }
-            return out + text.substring(from).trim()
+            return (out + text.substring(from).trim()).flatMap { if (it.length > LONGEST) pieces(it) else listOf(it) }
+        }
+
+        /** The patterns are safe up to here. Beyond, some of them run out of stack or time. */
+        private const val LONGEST = 400
+
+        /** Cuts endless text where no word or number is cut in two. What can't be cut that way is no text for people. */
+        private fun pieces(text: String): List<String> {
+            fun joins(i: Int) = text[i].code < 0x250 && !text[i].isWhitespace() && text[i] !in ",;!|"
+            val out = mutableListOf<String>()
+            var from = 0
+            while (from < text.length && out.size < 200) {
+                var to = minOf(from + LONGEST, text.length)
+                if (to < text.length) while (to > from && joins(to - 1) && joins(to)) to--
+                if (to > from) { out += text.substring(from, to); from = to }
+                else while (from < text.length && joins(from)) from++
+            }
+            return out
         }
 
         fun givesOrders(text: String) = ORDERS.containsMatchIn(fold(text))
