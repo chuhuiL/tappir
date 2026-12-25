@@ -112,10 +112,26 @@ internal fun isPage(screen: Screen, mark: PageMark): Boolean {
     val titleProvesNothing = mark.title.isEmpty() || fold(mark.title) == fold(screen.raw.appName) || expected.any { it.startsWith("row:") }
     // Nothing to compare but the title. Rows are here only when the title proves nothing.
     if (expected.isEmpty()) return lower || present.none { if (titleProvesNothing) it != DIALOG else it.startsWith("row:") }
+    fun share(of: List<String>) = of.count { it in present }.toDouble() / of.size
     // Buttons come and go, and a keyboard may cover half of a form, so a title needs little support.
-    val share = expected.count { it in present }.toDouble() / expected.size
-    return if (!titleProvesNothing) expected.size < 3 || share >= 0.25 else share >= 0.5
+    if (!titleProvesNothing) return expected.size < 3 || share(expected) >= 0.25
+    // Without a title neither a back button nor the id that all rows of an app share may decide.
+    val telling = expected.filterNot { EVERYWHERE.matches(it.substringAfter(':')) }
+    val rows = telling.any { it.startsWith("row:") }
+    return share(telling.filterNot { rows && it.startsWith("id:") }.ifEmpty { expected }) >= 0.5 ||
+        mark.title.isNotEmpty() && hasSameFrame(screen, expected, present)
 }
+
+/** The first page of the settings shows other rows after scrolling, but the search bar above them is the same. */
+private fun hasSameFrame(screen: Screen, expected: List<String>, present: Set<String>): Boolean {
+    val lists = Lists(screen.raw)
+    val frame = screen.elements.filter { it.number > 0 && it.ref !in lists }
+        .mapNotNull { if (it.role == Role.Item) rowLandmark(it) else landmark(it) }.filterNot { EVERYWHERE.matches(it.substringAfter(':')) }
+    return frame.isNotEmpty() && frame.all { it in expected } && expected.all { it in present || it.startsWith("row:") }
+}
+
+/** These stand on every page and prove nothing. */
+private val EVERYWHERE = Regex("返回|后退|向上导航|转到上一层级|更多|更多选项|关闭|back|up|navigateup|more|moreoptions|close")
 
 /** On a shorter phone the heading [wanted] sits a little lower than where a heading is looked for. */
 private fun isLower(screen: Screen, title: String, wanted: String): Boolean =

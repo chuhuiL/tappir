@@ -423,4 +423,11 @@ class ReadTest {
         val loading = reader.read(raw(windows = listOf(RawWindow(2, WindowKind.Dialog, "app")), sketches = arrayOf(Sketch(2).apply { at(0.4); text("正在加载") })), Lang.Zh)
         assertTrue(loading.dialogOpen)
     }
+
+    @Test
+    fun loosePunctuationIsNotWorthALine() {
+        // A page of an encyclopedia is cut into pieces at every link.
+        val s = screen { row("宝安县"); text("“"); text("，请见“"); text("、"); text("¥"); text("✓") }
+        assertEquals(listOf("宝安县", "，请见“", "¥", "✓"), s.texts)
+    }
 }

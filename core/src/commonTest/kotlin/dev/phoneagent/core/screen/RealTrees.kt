@@ -58,6 +58,19 @@ object RealTrees {
             RawNode(70, 0, kind = NodeKind.Input, text = "10.0.2.2/form", hint = "搜索或输入网址", viewId = "com.android.chrome:id/url_bar", box = Box(0.33, 0.06, 0.4, 0.11), tappable = true, editable = true))
     }
 
+    /** The first page of the settings. The search bar stands above the list, and the title is only the name of the app. */
+    fun settings(vararg rows: String): RawScreen = app("com.android.settings", "设置", "设置", listOf(
+        RawNode(0, box = Box(0.0, 0.0, 1.0, 1.0)),
+        RawNode(1, 0, kind = NodeKind.Item, viewId = "com.android.settings:id/search_action_bar", box = Box(0.0389, 0.0654, 0.9611, 0.1442), tappable = true),
+        RawNode(2, 1, kind = NodeKind.Text, text = "搜索设置", viewId = "com.android.settings:id/search_bar_title", box = Box(0.175, 0.0883, 0.3907, 0.1208)),
+        RawNode(3, 0, kind = NodeKind.List, viewId = "com.android.settings:id/recycler_view", box = Box(0.0, 0.1529, 1.0, 0.9738), scrollable = true),
+    ) + rows.flatMapIndexed { i, s ->
+        listOf(
+            RawNode(10 + 2 * i, 3, kind = NodeKind.Item, box = Box(0.0389, 0.16 + i * 0.08, 0.9611, 0.24 + i * 0.08), tappable = true),
+            RawNode(11 + 2 * i, 10 + 2 * i, kind = NodeKind.Text, text = s, viewId = "android:id/title", box = Box(0.2, 0.17 + i * 0.08, 0.6, 0.2 + i * 0.08)),
+        )
+    })
+
     /** The sound page of the settings. The name stands above its slider and outside its frame, and the slider is only the thumb. */
     fun volumes(vararg volumes: Pair<String, String>): RawScreen {
         val nodes = mutableListOf(RawNode(0, box = Box(0.0, 0.0, 1.0, 1.0)), RawNode(1, 0, kind = NodeKind.List, box = Box(0.0, 0.1179, 1.0, 0.9738), scrollable = true))

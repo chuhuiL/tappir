@@ -46,6 +46,13 @@ class CompareTest {
     }
 
     @Test
+    fun theNewMessageIsQuotedAndNotAnOlderOneThatSaysTheSame() {
+        val before = chat("我晚十分钟到", "你好，我晚十分钟到，先吃别等我")
+        val c = did(before, chat("", "你好，我晚十分钟到，先吃别等我", "我晚十分钟到"), tap(before, "发送"), mapOf("短信内容" to "我晚十分钟到"))
+        assertEquals("输入框里的字已经提交，页面上出现了「我晚十分钟到」", c.line)
+    }
+
+    @Test
     fun aMessageThatIsNotShownYetIsStillReportedAsSubmitted() {
         val before = chat("我晚十分钟到", "你到哪了", send = "")
         val button = before.elements.last()

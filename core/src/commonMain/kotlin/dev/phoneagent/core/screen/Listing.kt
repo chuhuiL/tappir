@@ -53,7 +53,7 @@ internal class Listing(raw: RawScreen) {
         val texts = inner.filter { it.text.isNotEmpty() }
         // An unread badge often comes before the name.
         val badge = texts.size > 1 && BADGE.matches(texts[0].text) && texts[0].box.height < texts[1].box.height
-        val seen = (if (badge) texts.drop(1) + texts[0] else texts).map { it.text }.filterNot { it in BULLETS }
+        val seen = (if (badge) texts.drop(1) + texts[0] else texts).map { it.text }.filterNot(::isMark)
         val own = c.text
         val all = when {
             own.isEmpty() -> seen
@@ -182,7 +182,7 @@ internal class Listing(raw: RawScreen) {
         if (n in controls || n in used || n.ancestors().any { it in controls || it.raw.kind == NodeKind.Item && !it.isPage }) return@mapNotNull null
         val words = when {
             group -> words(n)
-            n.text.isNotEmpty() -> listOf(n.text).filterNot { it in BULLETS }
+            n.text.isNotEmpty() -> listOf(n.text).filterNot(::isMark)
             kind == NodeKind.List || kind == NodeKind.Web || inside(n).any { it.shown && it.text.isNotEmpty() } -> emptyList()
             else -> listOf(n.description, n.state).filter { it.isNotEmpty() }
         }
@@ -215,7 +215,9 @@ internal class Listing(raw: RawScreen) {
 
     private companion object {
         val BADGE = Regex("""\d{1,3}\+?""")
-        val BULLETS = setOf("•", "·", "●", "○", "◦", "▪", "|")
+
+        /** A bullet, or the comma between two links. It costs a line and says nothing. */
+        fun isMark(s: String) = s.length < 4 && s.all { it.category.code.startsWith("P") || it in "●○◦▪|" }
     }
 }
 

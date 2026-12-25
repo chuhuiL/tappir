@@ -47,7 +47,9 @@ internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Scr
 
     val visible = fields.values.any { text -> before.elements.any { holds(it, text) } }
     val seen = fields.values.filter { places(after, it).size > places(before, it).size }
-    val yes = TypedText.Submitted(fields, seen.firstOrNull()?.let { places(after, it).first() })
+    // An older message may contain the same words.
+    fun quote(text: String) = places(after, text).let { now -> (now - places(before, text).toSet()).firstOrNull() ?: now.last() }
+    val yes = TypedText.Submitted(fields, seen.firstOrNull()?.let(::quote))
     val no = if (visible) TypedText.OutOfSight else TypedText.Untouched
 
     // In a chat the field stays and is empty again.

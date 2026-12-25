@@ -164,4 +164,16 @@ class PagesTest {
         assertEquals("设置 · 显示", page("显示").title)
         assertFalse(same(page("显示"), page("声音")))
     }
+
+    @Test
+    fun theSettingsScrolledDownAreStillTheSettings() {
+        fun page(vararg rows: String) = reader.read(RealTrees.settings(*rows), Lang.Zh)
+        val top = page("网络和互联网", "应用", "通知", "模式")
+        assertTrue(same(top, page("存储空间", "电池", "系统", "位置信息")))
+        // Many phones call every page of the settings "设置". A back button proves nothing.
+        fun inner(vararg rows: String) = screen("com.android.settings", "设置", "设置") { button("返回", 0.02, 0.12, 0.05, "back"); at(0.2); list { rows.forEach { row(it) } } }
+        assertFalse(same(top, inner("亮度", "深色主题")))
+        assertFalse(same(inner("亮度", "深色主题"), inner("媒体音量", "铃声")))
+        assertFalse(same(inner("亮度", "深色主题"), top))
+    }
 }
