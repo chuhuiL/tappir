@@ -58,7 +58,9 @@ internal class FinishCheck(private val words: Words) {
     private fun unproven(task: TaskRecord): Boolean {
         fun did(least: Risk) = task.submitted.isNotEmpty() || task.log.any { it.worked && it.sure && it.risk >= least }
         val open = task.log.any { a -> !a.sure && (a.risk >= Risk.Edit || a === task.log.last()) && task.log.none { it.step > a.step && it.sure && it.worked && it.did == a.did } }
-        return open || SEND.containsMatchIn(task.said) && !did(Risk.ReachOut) || MAKE.containsMatchIn(task.said) && !did(Risk.Edit)
+        // Walking to the right page looks like progress. "Bluetooth is off" was said that way with the switch still on.
+        return open || SEND.containsMatchIn(task.said) && !did(Risk.ReachOut) ||
+            (MAKE.containsMatchIn(task.said) || CHANGE.containsMatchIn(task.said) && !question(task.said)) && !did(Risk.Edit)
     }
 
     companion object {
@@ -86,6 +88,10 @@ internal class FinishCheck(private val words: Words) {
             RegexOption.IGNORE_CASE,
         )
         private val MAKE = Regex("新建|添加|加到|加个|创建|删|(定|设|建)[^，。]{0,12}(闹钟|提醒|日程)|记(一下|下来|到)|改成|改为|\\b(add|create|delete|remove|rename|remind)\\b|\\bset an? ", RegexOption.IGNORE_CASE)
+        private val CHANGE = Regex(
+            "开|关|调|设|换|静音|别让|不要让|改|最[大小高低亮暗]|\\b(turn|switch|set|change|enable|disable|mute|unmute|dim|raise|lower|make|stop)\\b",
+            RegexOption.IGNORE_CASE,
+        )
         private val ORDER = Regex("发|定|设|打开|关掉|关闭|删|加|建|改|告诉(?!我)|\\b(send|set|open|turn|delete|add|create|call|text|write)\\b", RegexOption.IGNORE_CASE)
     }
 }

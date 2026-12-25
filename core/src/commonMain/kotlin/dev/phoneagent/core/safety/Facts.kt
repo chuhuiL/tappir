@@ -4,6 +4,7 @@ import dev.phoneagent.core.contract.Element
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Question
 import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.WindowKind
 
 /** Titles that name a page and not a person. */
 private val PAGE_NAMES = Regex(
@@ -80,6 +81,11 @@ internal fun Page.question(deed: Deed, target: Element?, typing: String?, lang: 
 
 /** The sentence for the owner's turn, with the amount when the page shows one. */
 internal fun Page.handOver(deed: Deed, lang: Lang): String {
+    if (deed == Deed.KeptByAndroid) {
+        // The window's own title is all that Android tells us.
+        val asks = screen.raw.windows.firstOrNull { it.kind == WindowKind.Dialog }?.title?.trim().orEmpty()
+        return deed.words(lang) + if (asks.isEmpty()) (if (lang == Lang.Zh) "。" else ".") else if (lang == Lang.Zh) "：$asks" else ": $asks"
+    }
     val price = price?.takeIf { deed == Deed.Pay } ?: return deed.words(lang) + if (lang == Lang.Zh) "。" else "."
     return if (lang == Lang.Zh) "${deed.words(lang)}。$price" else "${deed.words(lang)}. $price"
 }

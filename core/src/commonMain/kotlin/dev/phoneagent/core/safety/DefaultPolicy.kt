@@ -81,16 +81,24 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
             else -> Unit
         }
         if (screen.app in ownIds) return Deed.OwnApp
+        if (move !is Move.Scroll && screen.keptByAndroid) return Deed.KeptByAndroid
         if (Apps.offLimits(screen.app, screen.raw.appName)) return Deed.OffLimits
         return when (move) {
-            is Move.Tap -> touch(page, move.element, move.at, move.target, hold = false)
-            is Move.Hold -> touch(page, move.element, move.at, move.target, hold = true)
+            is Move.Tap -> worse(touch(page, move.element, move.at, move.target, hold = false), if (move.commits) Deed.Commit else Deed.Read)
+            is Move.Hold -> worse(touch(page, move.element, move.at, move.target, hold = true), if (move.commits) Deed.Commit else Deed.Read)
             is Move.Type -> worse(type(page, move, task), said(page, move.target, target(move, page)))
             is Move.Drag -> worse(drag(page, move), said(page, move.target, target(move, page)))
             Move.Enter -> enter(page)
             else -> Deed.Read
         }
     }
+
+    /**
+     * A window of which Android gives us the frame but no word: permission questions, and dialogs whose app has marked
+     * them as sensitive, such as deleting a contact. Apps that hide their whole list, such as WeChat, give no frame.
+     */
+    private val Screen.keptByAndroid get() = dialogOpen && (app.isEmpty() || raw.nodes.isNotEmpty()) &&
+        elements.none { it.number > 0 || it.role != Role.Dialog && it.text.isNotEmpty() }
 
     /** The name alone or with something behind it: "Phone Agent 已开启". */
     private fun own(name: String) = name in ownIds || plain(name).let { n -> ownNames.any { n == it || n.startsWith("$it ") } }

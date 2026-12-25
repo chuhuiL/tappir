@@ -81,6 +81,7 @@ done、give_up：结束，text 是给主人的回答。
 
 {look}
 每次都写 target：你碰的是什么，用人说话的方式写。
+点下去就会发出去、公开、下单、付款、删除、取消，或者收不回来的那一下，把 commits 写成 true。只是打开、选择、拨开关、保存在这台手机上，写 false。
 只有都在这一屏上、你也已经确定的动作才放在一起，比如填一张表。会离开这一页的动作放最后。done 要单独用：先看到结果，再说完成。
 
 怎么选
@@ -123,6 +124,7 @@ done, give_up: end, with the answer for the owner in text.
 
 {look}
 Always fill in target: what you are touching, as a person would say it.
+Set commits to true for the one touch that sends, posts, orders, pays, deletes, cancels, or can't be taken back. Set it to false for opening, choosing, flipping a switch, and saving on this phone.
 Put moves together only when they are all on this screen and you are already sure of them, for example to fill in a form. A move that leaves the page comes last. Use done on its own: see the result first, then say it is done.
 
 CHOOSING A MOVE

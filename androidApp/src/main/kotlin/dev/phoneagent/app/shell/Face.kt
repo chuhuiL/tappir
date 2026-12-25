@@ -23,6 +23,9 @@ data class Face(val title: String, val detail: String? = null, val buttons: List
 
 val Phase.working: Boolean get() = this != Phase.Idle && this != Phase.Finished
 
+/** We operate the phone right now, and the owner does not. */
+val Phase.handsOn: Boolean get() = this == Phase.Thinking || this == Phase.Acting || this == Phase.Checking
+
 /** One line for the pill, the notification and the tile, so that they never disagree. */
 fun statusLine(state: AgentState, words: Words): String = when (state.phase) {
     Phase.Idle -> words(R.string.shell_ready)

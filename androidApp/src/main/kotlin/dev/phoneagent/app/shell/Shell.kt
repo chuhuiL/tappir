@@ -1,5 +1,6 @@
 package dev.phoneagent.app.shell
 
+import android.accessibilityservice.AccessibilityService
 import android.app.Application
 import android.app.StatusBarManager
 import android.content.ComponentCallbacks
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -79,6 +81,7 @@ class Shell(val app: Application) {
         scope.launch { merge(settings.settings, settings.keyChanges).collect { setup.refresh() } }
         scope.launch { shortcuts.all.collect { shortcutsChanged(it) } }
         scope.launch { agent.state.distinctUntilChangedBy { it.phase }.collect { phaseChanged(it.phase) } }
+        scope.launch { combine(agent.state, Wiring.controlService) { s, service -> service to s.phase.handsOn }.distinctUntilChanged().collect { (service, on) -> keyboard(service, on) } }
     }
 
     private fun shortcutsChanged(all: List<Shortcut>) {
@@ -101,6 +104,14 @@ class Shell(val app: Application) {
         // The pill shows the result, unless it can't be seen.
         if (phase == Phase.Finished && worked && !overlays.ownScreen.value && (!overlays.canShow || overlays.locked)) notices.result(state)
         worked = phase.working
+    }
+
+    /**
+     * We type without the keyboard. When it slides up a second after a page has opened, it covers the very row that was
+     * just chosen. The owner gets it back with every question, and Android brings it back when the service ends.
+     */
+    private fun keyboard(service: AccessibilityService?, handsOn: Boolean) {
+        service?.softKeyboardController?.showMode = if (handsOn) AccessibilityService.SHOW_MODE_HIDDEN else AccessibilityService.SHOW_MODE_AUTO
     }
 
     /** A notification takes the place of the card when that can't be shown. */

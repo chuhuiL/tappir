@@ -31,6 +31,7 @@ internal val STEP = Tool(
             "id":{"type":"integer","description":"Element number. Leave it out if the thing is not in the list."},
             "x":{"type":"integer"},"y":{"type":"integer"},"to_x":{"type":"integer"},"to_y":{"type":"integer"},
             "target":{"type":"string","description":"What you are touching, as a person would say it."},
+            "commits":{"type":"boolean","description":"For tap and press_and_hold: true when this very touch sends, posts, calls, orders, pays, deletes, cancels, shares or gives something to somebody else, or can't be undone. False for opening, choosing, switching a setting, and saving on this phone."},
             "text":{"type":"string","description":"For type_text, ask, hand_over, done and give_up."},
             "choices":{"type":"array","items":{"type":"string"},"description":"For ask: the possible answers."},
             "direction":{"type":"string","enum":["down","up","left","right"]},
@@ -108,10 +109,11 @@ internal class StepReader(
         val id = number(o)
         val target = o.text("target").orEmpty()
         val text = o.text("text")
+        val commits = o.text("commits") == "true"
         fun needed() = text?.ifBlank { null } ?: bad("$name 缺少 text。", "$name needs text.")
         return when (kind) {
-            MoveKind.Tap -> if (id != 0) Move.Tap(element(id), target = target) else Move.Tap(at = point(o, "x", "y"), target = target)
-            MoveKind.Hold -> if (id != 0) Move.Hold(element(id), target = target) else Move.Hold(at = point(o, "x", "y"), target = target)
+            MoveKind.Tap -> if (id != 0) Move.Tap(element(id), target = target, commits = commits) else Move.Tap(at = point(o, "x", "y"), target = target, commits = commits)
+            MoveKind.Hold -> if (id != 0) Move.Hold(element(id), target = target, commits = commits) else Move.Hold(at = point(o, "x", "y"), target = target, commits = commits)
             MoveKind.Type -> Move.Type(field(id), text ?: bad("$name 缺少 text。", "$name needs text."), target)
             MoveKind.Scroll -> Move.Scroll(direction(name, o), if (id != 0) element(id) else 0)
             MoveKind.Drag -> Move.Drag(

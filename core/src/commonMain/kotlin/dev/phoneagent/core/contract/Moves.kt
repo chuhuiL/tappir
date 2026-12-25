@@ -15,12 +15,15 @@ sealed interface Move {
     /** What it touches, as a person would say it. Empty for moves that touch nothing. */
     val target: String get() = ""
 
-    /** [element] is a number from [Screen.elements]; 0 means "use [at]". */
+    /**
+     * [element] is a number from [Screen.elements]; 0 means "use [at]". [commits] is the model's own warning that this
+     * touch sends, orders, deletes or can't be taken back. It can only raise the class of the move, never lower it.
+     */
     @Serializable @SerialName("tap")
-    data class Tap(val element: Int = 0, val at: Point? = null, override val target: String = "") : Move
+    data class Tap(val element: Int = 0, val at: Point? = null, override val target: String = "", val commits: Boolean = false) : Move
 
     @Serializable @SerialName("press_and_hold")
-    data class Hold(val element: Int = 0, val at: Point? = null, override val target: String = "") : Move
+    data class Hold(val element: Int = 0, val at: Point? = null, override val target: String = "", val commits: Boolean = false) : Move
 
     /** Replaces the whole content of the field. */
     @Serializable @SerialName("type_text")

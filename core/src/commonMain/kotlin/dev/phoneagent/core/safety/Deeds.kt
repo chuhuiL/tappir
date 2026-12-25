@@ -25,6 +25,7 @@ internal enum class Deed(val risk: Risk, private val zh: String = "", private va
     Accept(Risk.ReachOut, "接受", "Accept"),
     Delete(Risk.ReachOut, "删除", "Delete"),
     DeleteAlarm(Risk.ReachOut, "删除闹钟", "Delete an alarm"),
+    Commit(Risk.ReachOut, "做一件可能收不回来的事", "Do something that may be hard to undo"),
     BlindTap(Risk.ReachOut, "点一个我看不清的地方", "Tap something I can't read"),
 
     SendToMany(Risk.Serious, "发给一群人", "Send to a group"),
@@ -42,6 +43,8 @@ internal enum class Deed(val risk: Risk, private val zh: String = "", private va
     Code(Risk.OwnerOnly, "这里要验证码，请你自己填", "This asks for a one-time code. Please enter it yourself"),
     Captcha(Risk.OwnerOnly, "这里要确认是真人在操作，请你来完成", "This checks that you're human. Please do it yourself"),
     Install(Risk.OwnerOnly, "这一步会安装或卸载软件，请你自己决定", "This installs or removes software. Please decide yourself"),
+    /** Android shows such a window to people only: we see an empty frame, and it drops our touches. */
+    KeptByAndroid(Risk.OwnerOnly, "安卓只让你本人按这个窗口，请你来按", "Android lets only you press this one. Please do it yourself"),
     Permission(Risk.OwnerOnly, "手机在问要不要给权限，请你自己选", "The phone is asking about a permission. Please choose yourself"),
 
     Lock(Risk.Never, "锁屏密码、指纹和面容的设置，我不碰", "I don't touch screen lock settings"),
