@@ -31,6 +31,7 @@ abstract class Sheet : Activity() {
     protected val scope = MainScope()
     protected val cards by lazy { Cards(Look(speaking(shell.lang.value))) }
     private lateinit var frame: FingerOnly
+    private val edge get() = (12 * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -43,7 +44,6 @@ abstract class Sheet : Activity() {
             setOnClickListener { finish() }
             setOnApplyWindowInsetsListener { view, insets ->
                 val room = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime() or WindowInsets.Type.displayCutout())
-                val edge = (12 * resources.displayMetrics.density).toInt()
                 view.setPadding(room.left + edge, room.top + edge, room.right + edge, room.bottom + edge)
                 WindowInsets.CONSUMED
             }
@@ -55,11 +55,12 @@ abstract class Sheet : Activity() {
 
     protected fun show(content: View) {
         val widest = (560 * resources.displayMetrics.density).toInt()
+        val room = resources.displayMetrics.widthPixels - 2 * edge
         frame.removeAllViews()
         content.isClickable = true // Keeps presses on the card from closing it.
         frame.addView(
             content,
-            FrameLayout.LayoutParams(minOf(resources.displayMetrics.widthPixels, widest), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
+            FrameLayout.LayoutParams(minOf(room, widest), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
         )
     }
 

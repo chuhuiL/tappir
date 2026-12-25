@@ -32,7 +32,10 @@ class StandInService : AccessibilityService() {
 /** Touches for real, so that the pill's manners can be tested. */
 class FakeDriver(private val service: AccessibilityService, private val overlays: Overlays) : PhoneDriver {
     override val platform = Platform.Android
-    override suspend fun look(withPicture: Boolean) = RawScreen(1, SystemClock.nowMs(), "com.example", "Example")
+    override suspend fun look(withPicture: Boolean): RawScreen {
+        if (withPicture) overlays.outOfTheWay { delay(800) }
+        return RawScreen(1, SystemClock.nowMs(), "com.example", "Example")
+    }
     override suspend fun act(approved: Approved): Touch {
         val display = service.getSystemService(WindowManager::class.java).maximumWindowMetrics.bounds
         val (from, to) = when (val move = approved.move) {
@@ -131,7 +134,7 @@ object FakeShortcutFiles : ShortcutFiles {
     }.getOrElse { ImportCheck.Bad("?") }
 }
 
-/** Plays every phase. Words in the sentence choose the scene: ask, serious, open, hand, pause, long, fail, unsure, tap x y, drag. */
+/** Plays every phase. Words in the sentence choose the scene: ask, serious, open, hand, pause, long, fail, unsure, tap x y, drag, peek. */
 class FakeAgent(private val scope: CoroutineScope, private val gate: FakeGate) : Agent {
     override val state = MutableStateFlow(AgentState())
     private var job: Job? = null
@@ -153,6 +156,7 @@ class FakeAgent(private val scope: CoroutineScope, private val gate: FakeGate) :
             Regex("tap ([0-9.]+) ([0-9.]+)").find(said)?.let { m ->
                 gate.pass(Move.Tap(at = Point(m.groupValues[1].toDouble(), m.groupValues[2].toDouble())), screen(), record(said), Lang.Zh)
             }
+            if ("peek" in said) gate.look(withPicture = true)
             if ("drag" in said) gate.pass(Move.Drag(Point(0.05, 0.6), Point(0.95, 0.3)), screen(), record(said), Lang.Zh)
             answer = CompletableDeferred()
             var end: Ending = Ending.Done("明早七点的闹钟设好了", certain = "unsure" !in said)

@@ -75,6 +75,7 @@ class Overlays(
 
     /** A card the owner opened. Cards of the agent come first. */
     private val own = MutableStateFlow<Card?>(null)
+    private var reading: Job? = null
     private val headsUp = MutableStateFlow<HeadsUp?>(null)
     /** The result that was already read. */
     private var read: AgentState? = null
@@ -218,11 +219,13 @@ class Overlays(
 
     private fun newPill(host: AccessibilityService, look: Look): Window<PillView> {
         val root = PillView(look).apply {
-            prepare(look, 6)
+            prepare(look, 8)
             onButton = ::press
             onTap = ::tapped
+            onRefused = { caught++ }
         }
         val place = params(LayoutParams.WRAP_CONTENT, LayoutParams.FLAG_NOT_FOCUSABLE, "pill")
+        if (Build.VERSION.SDK_INT >= 34) place.setCanPlayMoveAnimation(false)
         val window = Window(host.getSystemService(WindowManager::class.java), root, place)
         root.onDrag = { dx, dy ->
             val (x, y) = dragFrom ?: (place.x to place.y).also { dragFrom = it }
@@ -297,16 +300,23 @@ class Overlays(
 
     // --- staying out of the way of the agent. These may be called from any thread.
 
-    /** Moves the pill if it covers [region]. Stop stays where a finger can reach it. */
-    suspend fun stepAside(region: Box?) {
-        if (region == null) return
-        withContext(NonCancellable + Dispatchers.Main) {
-            val window = pill ?: return@withContext
+    /** Touches that landed on the pill although no finger made them. They went no further. */
+    @Volatile var caught = 0
+        private set
+
+    /** Moves the pill if it covers [region], and says whether it did. Stop stays where a finger can reach it. */
+    suspend fun stepAside(region: Box?): Boolean {
+        if (region == null) return false
+        return withContext(NonCancellable + Dispatchers.Main) {
+            val window = pill ?: return@withContext false
             val free = room(window)?.let { freeSpot(spot, region, it) }
-            if (free == null || free == spot) return@withContext
+            if (free == null || free == spot) return@withContext false
             spot = free
             settle()
             window.root.nextFrame()
+            // Before Android 14 the system lets the window glide to its new place.
+            delay(if (Build.VERSION.SDK_INT < 34) 300 else 50)
+            true
         }
     }
 
@@ -443,12 +453,15 @@ class Overlays(
     }
 
     /** Only cards the owner opened. A question stays until it is answered. */
-    private fun closeCard() { own.value = null }
+    private fun closeCard() {
+        reading?.cancel()
+        own.value = null
+    }
 
     private fun readScreen() {
         // Our own card must be gone before the look, or it would be all the model sees.
-        own.value = null
-        scope.launch {
+        closeCard()
+        reading = scope.launch {
             own.value = try {
                 val found = lookAndDo.here(looked = { own.value = Card.Reading })
                 Card.Pages(found)

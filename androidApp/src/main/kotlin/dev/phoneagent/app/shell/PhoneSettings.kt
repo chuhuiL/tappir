@@ -8,6 +8,7 @@ import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -33,12 +34,22 @@ class PhoneSettings(private val files: TextFiles, private val keys: KeyBox) : Se
         withContext(Dispatchers.IO) { gone.forEach { keys.write(it, null) } }
     }
 
-    override suspend fun setKey(brainId: String, key: String?) = withContext(Dispatchers.IO) { keys.write(brainId, key) }
+    /** Counts up with every change of a key. The settings themselves don't show it. */
+    val keyChanges = MutableStateFlow(0)
+
+    override suspend fun setKey(brainId: String, key: String?) {
+        withContext(Dispatchers.IO) { keys.write(brainId, key) }
+        keyChanges.update { it + 1 }
+    }
 
     override fun hasKey(brainId: String): Boolean = keys.has(brainId)
 
     /** For the model part only. Null too when the key would cross the internet unencrypted. */
-    fun keyFor(setup: BrainSetup): String? = if (safeToSendKey(setup.baseUrl)) keys.read(setup.id) else null
+    fun keyFor(setup: BrainSetup): String? {
+        if (!safeToSendKey(setup.baseUrl)) return null
+        val had = keys.has(setup.id)
+        return keys.read(setup.id) ?: null.also { if (had) keyChanges.update { it + 1 } }
+    }
 
     private suspend fun load(): Settings {
         val text = files.read(FILE) ?: return Settings()

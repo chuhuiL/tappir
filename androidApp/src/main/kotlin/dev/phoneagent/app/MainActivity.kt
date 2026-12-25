@@ -22,7 +22,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private val picker = registerForActivityResult(OpenDocument()) { shell.exchange.picked(it) }
     private var askedAt = 0L
+    /** Android's dialog lies over this screen; the pill must not appear on top of it. */
+    private var asking = false
     private val notifications = registerForActivityResult(RequestPermission()) { granted ->
+        asking = false
         // After the second no Android answers at once and shows nothing. Then only the settings page helps.
         if (!granted && SystemClock.uptimeMillis() - askedAt < 400) shell.setup.openNotificationSettings()
         shell.setup.refresh()
@@ -45,8 +48,11 @@ class MainActivity : ComponentActivity() {
         // Any file type: many file managers and chat apps don't know what a .json file is.
         shell.exchange.openPicker = { picker.launch(arrayOf("*/*")) }
         shell.setup.askNotifications = {
-            askedAt = SystemClock.uptimeMillis()
-            if (Build.VERSION.SDK_INT >= 33) notifications.launch(POST_NOTIFICATIONS)
+            if (Build.VERSION.SDK_INT >= 33) {
+                askedAt = SystemClock.uptimeMillis()
+                asking = true
+                notifications.launch(POST_NOTIFICATIONS)
+            }
         }
         shell.setup.refresh()
         shell.overlays.ownScreen.value = true
@@ -54,8 +60,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
-        shell.overlays.ownScreen.value = false
+        if (!asking) shell.overlays.ownScreen.value = false
         super.onPause()
+    }
+
+    override fun onStop() {
+        shell.overlays.ownScreen.value = false
+        super.onStop()
     }
 
     override fun onDestroy() {

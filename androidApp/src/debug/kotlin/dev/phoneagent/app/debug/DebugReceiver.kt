@@ -10,17 +10,21 @@ import dev.phoneagent.core.contract.AgentState
 import dev.phoneagent.core.contract.BrainSetup
 import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Ending
+import dev.phoneagent.core.contract.ImportCheck
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.LogLine
 import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Question
 import dev.phoneagent.core.contract.Reply
+import dev.phoneagent.core.contract.SetupStepId
 import dev.phoneagent.core.contract.Shortcut
 import dev.phoneagent.core.contract.Usage
 import dev.phoneagent.core.contract.Wire
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -44,6 +48,10 @@ import kotlinx.serialization.json.putJsonArray
  * | run     | id or name; optional: values, a JSON object |
  * | reply   | yes (true or false, to a question), text (to an open question) or finished (true or false, to a hand-over) |
  * | save    | none: saves the finished task as a shortcut and answers {"saved": …} |
+ * | put     | json: saves a shortcut as it is |
+ * | pin, share | id: the same as the buttons in the app; the app must be in front |
+ * | import  | none: opens the file picker and logs what came out |
+ * | setup   | optional: open (Control, Notifications, Background); logs what is done and whether each key can be read |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | stop, dismiss, state, shortcuts | none |
  *
@@ -111,6 +119,35 @@ class DebugReceiver : BroadcastReceiver() {
                         shell.shortcuts.save(draft)
                         log(buildJsonObject { put("saved", Json.encodeToJsonElement(Shortcut.serializer(), draft)) })
                     }
+                }
+                "put" -> null.also { shell.shortcuts.save(Json.decodeFromString(Shortcut.serializer(), text("json").orEmpty())) }
+                "pin", "share" -> {
+                    val shortcut = shell.shortcuts.get(text("id").orEmpty())
+                    when {
+                        shortcut == null -> "no such shortcut"
+                        cmd == "share" -> null.also { shell.ports.share(shortcut) }
+                        shell.ports.pin(shortcut) -> null
+                        else -> "the home screen takes no icons"
+                    }
+                }
+                "import" -> null.also {
+                    val found = shell.ports.pickImport()
+                    log(buildJsonObject {
+                        put("import", when (found) {
+                            null -> "nothing chosen"
+                            is ImportCheck.Bad -> "bad: ${found.why}"
+                            is ImportCheck.Ok -> "ok: ${found.shortcut.name}"
+                        })
+                    })
+                }
+                "setup" -> null.also {
+                    text("open")?.let { shell.ports.openSetup(SetupStepId.valueOf(it)) }
+                    val brains = shell.settings.settings.value.brains
+                    val readable = withContext(Dispatchers.IO) { brains.associate { it.id to (shell.settings.keyFor(it) != null) } }
+                    log(buildJsonObject {
+                        putJsonArray("setup") { shell.ports.setup.value.forEach { add("${it.id}=${it.done}") } }
+                        putJsonArray("keys") { readable.forEach { (id, ok) -> add("$id=$ok") } }
+                    })
                 }
                 "lang" -> null.also { shell.settings.update { s -> s.copy(lang = Lang.entries.firstOrNull { it.name == text("value") }) } }
                 "stop" -> null.also { agent.stop() }

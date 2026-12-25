@@ -76,7 +76,7 @@ class Schedule(
         when {
             atMs == null -> alarms.cancel(ring)
             Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms() -> alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, ring)
-            // Without the "alarms and reminders" switch Android allows itself ten minutes.
+            // Without the permission for exact alarms Android allows itself ten minutes.
             else -> alarms.setWindow(AlarmManager.RTC_WAKEUP, atMs, 10.minutes.inWholeMilliseconds, ring)
         }
     }

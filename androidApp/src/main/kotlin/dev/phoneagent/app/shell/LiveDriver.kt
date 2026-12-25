@@ -7,9 +7,10 @@ import dev.phoneagent.core.contract.PhoneListener
 import dev.phoneagent.core.contract.Platform
 import dev.phoneagent.core.contract.Touch
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,8 +38,14 @@ class LiveDriver(
 
     override suspend fun act(approved: Approved): Touch {
         val phone = now ?: return Touch.Refused
-        overlays.stepAside(touched(approved.move, approved.element, approved.point))
-        return phone.act(approved)
+        val moved = overlays.stepAside(touched(approved.move, approved.element, approved.point))
+        val caught = overlays.caught
+        val touch = phone.act(approved)
+        if (!moved) return touch
+        // Now and then Android still sends the touch to where the pill has just been. The pill swallows it, so nothing
+        // has happened yet and the same touch can be made once more.
+        delay(50)
+        return if (overlays.caught == caught) touch else phone.act(approved)
     }
 
     override suspend fun awaitRest(quietMs: Long, limitMs: Long) = now?.awaitRest(quietMs, limitMs) ?: false

@@ -1,6 +1,7 @@
 // From DSH-Android, app/src/main/java/io/github/jackwener/dsh/feature/settings/RomKeepAlive.kt, revision f826020a4c927929e5b93594d925d886f879c418, Apache-2.0. Shortened to the settings pages and changed.
 package dev.phoneagent.app.shell
 
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -62,8 +63,15 @@ fun openKeepAlive(context: Context, maker: Maker?) {
 fun appInfo(context: Context): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
 
 fun Context.openFirst(pages: List<Intent>): Boolean = pages.any { page ->
-    // ActivityNotFoundException, or SecurityException when the maker keeps the page to itself.
-    runCatching { startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    try {
+        // Without CLEAR_TASK an open settings app may only come to the front, on whatever page it was.
+        startActivity(page.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: SecurityException) {
+        false // The maker keeps this page to itself.
+    }
 }
 
 fun thisMaker(): Maker? = Maker.of(Build.MANUFACTURER.orEmpty(), Build.BRAND.orEmpty())

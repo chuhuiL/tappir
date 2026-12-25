@@ -57,6 +57,7 @@ open class FingerOnly(context: Context) : FrameLayout(context) {
 /** A click that a service without the owner can't make. */
 fun View.onPress(action: () -> Unit) {
     setOnClickListener { action() }
+    defaultFocusHighlightEnabled = false // A grey square around round things.
     accessibilityDelegate = object : View.AccessibilityDelegate() {
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean =
             if (action == AccessibilityNodeInfo.ACTION_CLICK && !host.context.assistedOwner()) false

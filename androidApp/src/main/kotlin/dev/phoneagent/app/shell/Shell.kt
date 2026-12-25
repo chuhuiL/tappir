@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -70,7 +71,7 @@ class Shell(val app: Application) {
             override fun onLowMemory() = Unit
         })
         scope.launch { Wiring.controlService.collect { setup.refresh() } }
-        scope.launch { settings.settings.collect { setup.refresh() } }
+        scope.launch { merge(settings.settings, settings.keyChanges).collect { setup.refresh() } }
         scope.launch { shortcuts.all.collect { shortcutsChanged(it) } }
         scope.launch { agent.state.distinctUntilChangedBy { it.phase }.collect { phaseChanged(it.phase) } }
     }
