@@ -11,11 +11,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -25,9 +28,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tappir.core.contract.Blank
 import app.tappir.core.contract.Platform
@@ -72,6 +79,7 @@ private fun ShortcutForm(
 ) {
     var form by remember(start.id) { mutableStateOf(start) }
     var raw by remember(start.id) { mutableStateOf<String?>(null) }
+    var stepsOpen by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) } // A quick second tap must not save, or ask for an icon, again.
     val notices = LocalNotices.current
@@ -80,7 +88,7 @@ private fun ShortcutForm(
     Page(
         title = stringResource(if (isNew) Res.string.save_title else Res.string.edit_title),
         onBack = onBack, backIcon = Icons.Close,
-        desk = {
+        bottom = {
             BigKey(stringResource(Res.string.save), Modifier.fillMaxWidth()) {
                 if (form.name.isBlank()) notices.show(Notice(needsName))
                 else if (raw?.isBlank() == true) notices.show(Notice(needsSentence))
@@ -91,20 +99,22 @@ private fun ShortcutForm(
             }
         },
     ) {
-        Row(verticalAlignment = Alignment.Bottom) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             val change = stringResource(Res.string.save_icon, form.icon)
+            val tile = Icons.tile(form, palette.dark)
             Box(
-                Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(tone.card).tap { picking = !picking }.semantics { contentDescription = change },
+                Modifier.size(60.dp).clip(RoundedCornerShape(18.dp)).background(tile?.fill ?: tone.card)
+                    .then(if (tile == null) Modifier.tap { picking = !picking }.semantics { contentDescription = change } else Modifier),
                 Alignment.Center,
-            ) { ShortcutIcon(form.icon, 34.dp) }
+            ) { if (tile == null) ShortcutIcon(form.icon, 32.dp) else Icon(tile.symbol, null, tint = tile.ink) }
             Spacer(Modifier.width(14.dp))
-            Field(stringResource(Res.string.save_name), form.name, Modifier.weight(1f), style = type.title) { form = form.copy(name = it.cut(maxOf(24, form.name.length))) }
+            Field(stringResource(Res.string.save_name), form.name, Modifier.weight(1f), style = type.line, showLabel = false) { form = form.copy(name = it.cut(maxOf(24, form.name.length))) }
         }
         AnimatedVisibility(picking) { IconPicker { form = form.copy(icon = it); picking = false } }
 
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(24.dp))
         val sentence = raw
-        if (sentence == null) SentenceWithSwitches(form) { form = it }
+        if (sentence == null) SentenceWithSwitches(form, isNew) { form = it }
         else {
             Field(stringResource(Res.string.edit_sentence), sentence, style = type.line, singleLine = false) { raw = it.replace('\n', ' ') }
             Note(stringResource(Res.string.edit_sentence_note), Modifier.padding(top = 8.dp))
@@ -125,31 +135,59 @@ private fun ShortcutForm(
 
         val steps = form.route(platform)?.steps.orEmpty().map { stepText(it) }
         if (steps.isNotEmpty() && raw == null) {
-            SectionTitle(stringResource(Res.string.save_steps))
-            Card { NumberedSteps(steps) }
-            if (dropped > 0) Note(pluralStringResource(Res.plurals.save_dropped, dropped, dropped), Modifier.padding(top = 10.dp))
+            Spacer(Modifier.height(16.dp))
+            Group {
+                Fold(stringResource(Res.string.save_steps), stepsOpen, { stepsOpen = it }, stepsText(steps.size)) {
+                    NumberedSteps(steps)
+                    if (dropped > 0) Note(pluralStringResource(Res.plurals.save_dropped, dropped, dropped), Modifier.padding(vertical = 10.dp))
+                }
+            }
         }
 
         SectionTitle(stringResource(Res.string.start_title))
-        Card { StartRows(platform, form.blanks, form.triggers) { form = form.copy(triggers = it) } }
+        Group { StartRows(platform, form.blanks, form.triggers) { form = form.copy(triggers = it) } }
     }
 }
 
 private fun Shortcut.withBlank(blank: Blank) = copy(blanks = blanks.map { if (it.name == blank.name) blank else it })
 
 @Composable
-private fun SentenceWithSwitches(form: Shortcut, onChange: (Shortcut) -> Unit) {
+private fun SentenceWithSwitches(form: Shortcut, isNew: Boolean, onChange: (Shortcut) -> Unit) {
     val asked = stringResource(Res.string.blank_asked)
     val fixed = stringResource(Res.string.blank_fixed)
     val notices = LocalNotices.current
+    val missing = form.blanks.associate { it.name to stringResource(Res.string.start_missing, quoted(listOf(it.name))) }
+    fun update(blank: Blank, on: Boolean) {
+        if (!on && blank.usual.isBlank()) notices.show(Notice(missing[blank.name].orEmpty()))
+        else onChange(form.withBlank(blank.copy(ask = on)))
+    }
     Sentence(form.sentence, spoken = fill(form.sentence, form.blanks.associate { it.name to it.usual })) { name ->
         val blank = form.blanks.firstOrNull { it.name == name } ?: Blank(name)
-        val missing = stringResource(Res.string.start_missing, quoted(listOf(name)))
-        SlotToggle(blank.usual.ifEmpty { name }, name, if (blank.asked) asked else fixed, blank.asked) { on ->
-            if (!on && blank.usual.isBlank()) notices.show(Notice(missing)) else onChange(form.withBlank(blank.copy(ask = on)))
+        SlotToggle(blank.usual.ifEmpty { name }, name, if (blank.asked) asked else fixed, blank.asked,
+            empty = blank.usual.isBlank(), reveal = if (isNew) form.blanks.indexOf(blank) else null) { update(blank, it) }
+    }
+    Note(stringResource(if (form.blanks.isEmpty()) Res.string.save_no_blanks else Res.string.save_blanks), Modifier.padding(top = 12.dp))
+    if (form.blanks.isNotEmpty()) {
+        SectionTitle(asked)
+        Group {
+            for ((i, blank) in form.blanks.withIndex()) {
+                if (i > 0) Rule()
+                Row(Modifier.bleed(16.dp).fillMaxWidth().heightIn(min = 56.dp)
+                    .toggleable(blank.asked, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Switch) { update(blank, it) }.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (LocalDensity.current.fontScale > 1.3f) Column(Modifier.weight(1f)) {
+                        Text(blank.name, color = tone.text, style = type.body)
+                        if (blank.usual.isNotEmpty()) Note(blank.usual)
+                    } else {
+                        Text(blank.name, Modifier.weight(1f), tone.text, style = type.body)
+                        Text(blank.usual, Modifier.padding(start = 12.dp).widthIn(max = 170.dp), tone.soft, style = type.body, textAlign = TextAlign.End, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Knob(blank.asked)
+                }
+            }
         }
     }
-    Note(stringResource(if (form.blanks.isEmpty()) Res.string.save_no_blanks else Res.string.save_blanks), Modifier.padding(top = 14.dp))
 }
 
 @Composable

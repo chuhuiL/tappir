@@ -1,5 +1,6 @@
 package app.tappir.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
@@ -14,6 +15,8 @@ import app.tappir.core.contract.Lang
 import app.tappir.core.contract.TextFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import dev.chrisbanes.haze.glass.GlassAccessibilitySettings
+import dev.chrisbanes.haze.glass.LocalGlassAccessibilitySettings
 import java.io.File
 
 class MemoryFiles(val files: MutableMap<String, String> = mutableMapOf()) : TextFiles {
@@ -32,7 +35,7 @@ private fun pictureFont(lang: Lang): FontFamily {
         else listOf("Regular" to 400, "Medium" to 500, "Bold" to 600).map { (n, w) -> File("/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-$n.ttf") to w }
         return linux.filter { it.first.exists() }.map { (f, w) -> Font(f, FontWeight(w)) }.ifEmpty { return FontFamily.Default }.let(::FontFamily)
     }
-    return FontFamily(listOf(400, 500, 600).map { Font(file, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
+    return FontFamily(listOf(400, 500, 600, 700).map { Font(file, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 }
 
 class HandClock(var now: Long = 0) : Clock { override fun nowMs() = now }
@@ -46,12 +49,15 @@ fun onStage(
     height: Int = 892,
     fontScale: Float = 1f,
     dark: Boolean = false,
+    glass: Boolean = false,
     act: suspend SkikoComposeUiTest.() -> Unit,
 ) = runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f, fontScale)) {
     val files = MemoryFiles(mutableMapOf(PastTasks.FILE to PastTasks.encode(past)))
     val tasks = PastTasks(ports.agent, CoroutineScope(Dispatchers.Unconfined), files, clock)
     val font = pictureFont(ports.lang.value)
-    setContent { AppScreens(ports, tasks, dark, font) }
+    setContent {
+        CompositionLocalProvider(LocalGlassAccessibilitySettings provides GlassAccessibilitySettings(reduceTransparency = !glass)) { AppScreens(ports, tasks, dark, font) }
+    }
     waitForIdle()
     act()
 }

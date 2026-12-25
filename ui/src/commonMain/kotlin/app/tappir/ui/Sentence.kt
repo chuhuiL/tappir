@@ -1,6 +1,14 @@
 package app.tappir.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -170,88 +177,78 @@ val SlotShape = RoundedCornerShape(10.dp)
 
 /** Highlighted words that do something when tapped. */
 @Composable
-fun SlotButton(text: String, label: String, style: TextStyle = type.sentence, onClick: () -> Unit) = Text(
-    text,
-    Modifier.clip(SlotShape).background(palette.mark).tap(label, onClick = onClick).padding(horizontal = 9.dp),
-    palette.onMark, style = style,
-)
-
-/** Highlighted words that are only shown. */
-@Composable
-fun SlotText(text: String, style: TextStyle = type.sentence) =
-    Text(text, Modifier.clip(SlotShape).background(palette.mark).padding(horizontal = 9.dp), palette.onMark, style = style)
-
-/** On: highlighted, asked for each time. Off: part of the sentence, with a dotted line that says it can come back. */
-@Composable
-fun SlotToggle(text: String, label: String, state: String, on: Boolean, style: TextStyle = type.sentence, onChange: (Boolean) -> Unit) {
-    val line = tone.soft
-    Text(
-        text,
-        Modifier.clip(SlotShape)
-            .then(if (on) Modifier.background(palette.mark) else Modifier)
-            .toggleable(on, remember { MutableInteractionSource() }, ripple(), role = Role.Switch, onValueChange = onChange)
-            .semantics { contentDescription = "$label: $text"; stateDescription = state }
-            .padding(horizontal = if (on) 9.dp else 3.dp)
-            .drawBehind {
-                if (!on) drawLine(
-                    line, Offset(0f, size.height - 3.dp.toPx()), Offset(size.width, size.height - 3.dp.toPx()), 2.dp.toPx(), StrokeCap.Round,
-                    PathEffect.dashPathEffect(floatArrayOf(1f, 6.dp.toPx())),
-                )
-            },
-        if (on) palette.onMark else tone.text, style = style,
-    )
+fun SlotButton(text: String, label: String, style: TextStyle = type.sentence, onClick: () -> Unit) {
+    Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(SlotShape).background(palette.tokenFill)
+        .tap(label, onClick = onClick).padding(horizontal = 8.dp, vertical = 4.dp), Alignment.Center) {
+        Text(text, color = palette.tokenText, style = style)
+    }
 }
 
-/** "输入「{内容}」" as running text, with the blank highlighted instead of in braces and quotes. */
+@Composable
+fun SlotText(text: String, style: TextStyle = type.sentence) =
+    Text(text, color = palette.tokenText, style = style.copy(fontWeight = FontWeight.Medium))
+
+/** Let blue travel across the values once, without moving any of their touch targets. */
+@Composable
+fun SlotToggle(
+    text: String, label: String, state: String, on: Boolean, empty: Boolean = false, reveal: Int? = null,
+    onChange: (Boolean) -> Unit,
+) {
+    val progress = remember { Animatable(if (reveal == null) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (reveal != null) progress.animateTo(1f, tween(260, delayMillis = reveal.coerceIn(0, 2) * 80))
+    }
+    val line = tone.soft
+    val fill = palette.tokenFill
+    val focus = palette.primary
+    Box(
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(SlotShape)
+            .toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Switch, onValueChange = onChange)
+            .semantics { contentDescription = "$label: $text"; stateDescription = state }
+            .then(if (empty) Modifier.border(1.dp, focus, SlotShape) else Modifier)
+            .drawBehind {
+                if (on) {
+                    drawRect(fill, alpha = progress.value)
+                    drawRect(focus, alpha = .18f * kotlin.math.sin(progress.value * 3.14159f))
+                } else drawLine(
+                    line, Offset(6.dp.toPx(), size.height - 4.dp.toPx()), Offset(size.width - 6.dp.toPx(), size.height - 4.dp.toPx()),
+                    1.5.dp.toPx(), StrokeCap.Round, PathEffect.dashPathEffect(floatArrayOf(1f, 5.dp.toPx())),
+                )
+            }.padding(horizontal = 8.dp, vertical = 4.dp), Alignment.Center,
+    ) {
+        Text(text, color = if (on) lerp(tone.text, palette.tokenText, progress.value) else tone.text, style = type.sentence)
+    }
+}
+
+/** The route refers to values, but only the sentence is editable. */
 @Composable
 fun MarkedText(text: String, style: TextStyle = type.body) {
-    val onMark = palette.onMark
-    val mark = palette.mark
-    val words = remember(text, onMark) {
-        val pieces = pieces(text.replace("「{", "{").replace("}」", "}").replace("“{", "{").replace("}”", "}"))
+    val ink = palette.tokenText
+    val words = remember(text, ink) {
+        val parts = pieces(text.replace("「{", "{").replace("}」", "}").replace("“{", "{").replace("}”", "}"))
         buildAnnotatedString {
-            for (piece in pieces) when (piece) {
+            for (piece in parts) when (piece) {
                 is Piece.Words -> append(piece.text)
-                is Piece.Slot -> {
-                    // Thin spaces: one outside, so that the colour keeps off the word before, and one inside on each side.
-                    append('\u2009')
-                    pushStringAnnotation("slot", piece.name)
-                    withStyle(SpanStyle(onMark)) { append("\u2009${piece.name}\u2009") }
-                    pop()
-                    append('\u2009')
-                }
+                is Piece.Slot -> withStyle(SpanStyle(ink, fontWeight = FontWeight.Medium)) { append(piece.name) }
             }
         }
     }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(
-        words,
-        Modifier.drawBehind {
-            val l = layout ?: return@drawBehind
-            for (slot in words.getStringAnnotations("slot", 0, words.length)) for (line in l.getLineForOffset(slot.start)..l.getLineForOffset(slot.end - 1)) {
-                val from = maxOf(slot.start, l.getLineStart(line))
-                val to = minOf(slot.end, l.getLineEnd(line))
-                if (words.substring(from, to).isBlank()) continue // the thin space in front, left behind by a line break
-                val left = l.getBoundingBox(from).left - 1.dp.toPx()
-                val right = l.getBoundingBox(to - 1).right + 1.dp.toPx()
-                val top = l.getLineTop(line) + 1.dp.toPx()
-                drawRoundRect(mark, Offset(left, top), Size(right - left, l.getLineBottom(line) - 1.dp.toPx() - top), CornerRadius(5.dp.toPx()))
-            }
-        },
-        tone.text, style = style, onTextLayout = { layout = it },
-    )
+    Text(words, color = tone.text, style = style)
 }
 
 /** A blank to type into, in the middle of the sentence. It grows with its text. */
 @Composable
 fun SlotField(value: String, label: String, style: TextStyle = type.sentence, options: KeyboardOptions = KeyboardOptions.Default, onChange: (String) -> Unit) {
+    var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value, { onChange(it.replace('\n', ' ')) },
-        Modifier.width(IntrinsicSize.Max).widthIn(min = 44.dp).semantics { contentDescription = label },
-        textStyle = style.copy(color = palette.onMark), cursorBrush = SolidColor(palette.onMark), keyboardOptions = options,
+        Modifier.width(IntrinsicSize.Max).sizeIn(minWidth = 48.dp, minHeight = 48.dp).onFocusChanged { focused = it.isFocused }.semantics { contentDescription = label },
+        textStyle = style.copy(color = palette.tokenText), cursorBrush = SolidColor(palette.tokenText), keyboardOptions = options,
         decorationBox = { inner ->
-            Box(Modifier.clip(SlotShape).background(palette.mark).padding(horizontal = 9.dp)) {
-                if (value.isEmpty()) Text(label, Modifier.clearAndSetSemantics {}, palette.onMark.copy(alpha = 0.62f), style = style)
+            Box(Modifier.clip(SlotShape).background(palette.tokenFill)
+                .then(if (focused || value.isEmpty()) Modifier.border(if (focused) 2.dp else 1.dp, palette.primary, SlotShape) else Modifier)
+                .padding(horizontal = 8.dp, vertical = 4.dp), Alignment.CenterStart) {
+                if (value.isEmpty()) Text(label, Modifier.clearAndSetSemantics {}, palette.tokenText, style = style)
                 inner()
             }
         },

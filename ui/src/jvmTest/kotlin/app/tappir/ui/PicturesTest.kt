@@ -70,7 +70,7 @@ class PicturesTest {
     private val shots = listOf(
         Shot("01-home"),
         Shot("02-home-first-time", past = { emptyList() }),
-        Shot("03-home-typed") { onNodeWithContentDescription(it.t("说一句话，手机自己做", "Say it. Your phone does it.")).performTextInput(it.demo.said) },
+        Shot("03-home-typed") { onNodeWithContentDescription(it.t("想让手机做什么？", "What should your phone do?")).performTextInput(it.demo.said) },
         Shot("04-home-not-ready", ports = { FakePorts(it, settings = Settings(lang = it, setupDone = true), shortcuts = Demo(it).shortcuts.take(2)) }),
         Shot("05-running") { show(it, it.state(Phase.Acting).copy(now = it.t("正在点「发送」", "Tapping “Send”"))) },
         Shot("06-question") { show(it, it.state(Phase.Asking).copy(question = it.demo.question)) },
@@ -85,11 +85,11 @@ class PicturesTest {
         Shot("12-stopped") { show(it, it.state(Phase.Finished).copy(ending = it.demo.stopped)) },
         Shot("13-save") {
             show(it, it.state(Phase.Finished).copy(ending = it.demo.done, canSave = true))
-            onNodeWithText(it.t("存成快捷", "Save as shortcut")).performClick()
+            onNodeWithText(it.t("存成快捷指令", "Save as shortcut")).performClick()
         },
         Shot("14-save-every-day") {
             show(it, it.state(Phase.Finished).copy(ending = it.demo.done, canSave = true))
-            onNodeWithText(it.t("存成快捷", "Save as shortcut")).performClick()
+            onNodeWithText(it.t("存成快捷指令", "Save as shortcut")).performClick()
             onNodeWithContentDescription(it.t("谁: 妈妈", "who: Mom")).performClick()
             onNodeWithText(it.t("到点自己开始", "At a set time")).performScrollTo().performClick()
             onNodeWithText("07:30").performScrollTo().performClick()
@@ -132,7 +132,7 @@ class PicturesTest {
             val s = Demo(lang).shortcuts.first()
             FakePorts(lang, shortcuts = listOf(s.copy(id = "a", name = LONG, icon = "SMS SMS SMS"), s.copy(id = "b", name = WORD, blanks = List(7) { Blank("blank $it $WORD".take(20 + it)) }), s.copy(id = "c", name = "Night train tickets", blanks = listOf("from", "to", "departure day", "seat", "how many").map { Blank(it) }), s.copy(id = "d", name = "订高铁票", blanks = listOf("出发地", "目的地", "哪天", "几点以后").map { Blank(it) })))
         }, past = { listOf(PastTask(LONG, LONG, Outcome.Done, 0, 4000, 80, 1_234_567, true)) }, dots = true) {
-            onNodeWithContentDescription(it.t("说一句话，手机自己做", "Say it. Your phone does it.")).performTextInput(LONG)
+            onNodeWithContentDescription(it.t("想让手机做什么？", "What should your phone do?")).performTextInput(LONG)
         },
         Shot("31-long-question", dots = true) {
             show(it, it.state(Phase.Asking).copy(question = it.demo.question.copy(action = LONG, app = WORD, recipient = LONG.take(200), content = LONG + "\n\n\n\n" + LONG)))
@@ -172,6 +172,10 @@ class PicturesTest {
     private fun SkikoComposeUiTest.open(ports: FakePorts, zh: String, en: String) =
         onNodeWithContentDescription(if (ports.lang.value == Lang.Zh) "看看「$zh」" else "More about “$en”").performScrollTo().performClick()
 
+    // Bent light takes a computer without a graphics card seconds for each picture. So most are drawn as for owners who
+    // asked their phone for less transparency, and the glass itself only on the screens that show most of it.
+    @Test fun glassLight() = draw(Lang.Zh, "glass-light", glass = true)
+    @Test fun glassDark() = draw(Lang.Zh, "glass-dark", dark = true, glass = true)
     @Test fun chineseLight() = draw(Lang.Zh, "light")
     @Test fun chineseDark() = draw(Lang.Zh, "dark", dark = true)
     @Test fun chineseLarge() = draw(Lang.Zh, "large", scale = 2f)
@@ -182,12 +186,14 @@ class PicturesTest {
     @Test fun lyingPhone() = draw(Lang.Zh, "lying", width = 844, height = 390)
     @Test fun tablet() = draw(Lang.En, "tablet", width = 1180, height = 820)
 
-    private fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892) {
+    private fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892, glass: Boolean = false) {
         val folder = File("build/screens/${if (lang == Lang.Zh) "zh" else "en"}-$look").apply { mkdirs() }
         val trouble = mutableListOf<String>()
-        for (shot in shots) {
+        // SHOTS=01,06 draws only these, for quick looks while designing.
+        val only = System.getenv("SHOTS")?.split(",") ?: if (glass) listOf("01", "06", "10", "13", "16") else null
+        for (shot in shots.filter { only == null || it.name.take(2) in only }) {
             val ports = shot.ports(lang)
-            onStage(ports, clock, shot.past(ports), width, height, scale, dark) {
+            onStage(ports, clock, shot.past(ports), width, height, scale, dark, glass) {
                 try {
                     shot.act(this, ports)
                 } catch (e: AssertionError) {

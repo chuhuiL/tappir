@@ -194,19 +194,15 @@ class Demo(private val lang: Lang) {
     )
 
     val shortcuts = listOf(
-        textHome,
+        textHome.copy(id = "builtin-safe-arrival", origin = Origin.BuiltIn),
         Shortcut(
-            id = "bedtime", name = t("睡觉", "Bedtime"), icon = "🌙", sentence = t("屏幕调暗，打开勿扰，明早 7:30 叫我。", "Dim the screen, turn on Do Not Disturb, wake me at 7:30."), lang = lang,
+            id = "builtin-bedtime", name = t("睡觉", "Bedtime"), icon = "🌙", sentence = t("屏幕调暗，打开勿扰，明早 7:30 叫我。", "Dim the screen, turn on Do Not Disturb, wake me at 7:30."), lang = lang,
             routes = android(RouteStep(page(""), Move.OpenPage(t("设置/勿扰", "Settings/Do Not Disturb"))), tap("", t("打开", "On"))),
             triggers = listOf(Trigger.AtTime(22, 45)), risk = Risk.Edit, origin = Origin.BuiltIn,
         ),
+        app.tappir.core.shortcut.BuiltInShortcuts.all(lang).first { it.id == "builtin-meeting" },
         Shortcut(
-            id = "train", name = t("查火车", "Trains"), icon = "🚄", sentence = t("查{哪天}从上海到{哪里}的火车。", "Find trains from Shanghai to {where} on {day}."), lang = lang,
-            blanks = if (lang == Lang.Zh) listOf(Blank("哪天", BlankKind.Time, "明天"), Blank("哪里", usual = "杭州")) else listOf(Blank("where", usual = "Hangzhou"), Blank("day", BlankKind.Time, "Friday")),
-            routes = android(RouteStep(page(""), Move.OpenApp("12306")), good = true, misses = 1),
-        ),
-        Shortcut(
-            id = "parents", name = t("给爸妈用", "For my parents"), icon = "👓", sentence = t("字和图标放到最大，文字加粗，铃声调到最响。", "Make text and icons as large as they go, bold, and the ringer loud."), lang = lang,
+            id = "builtin-for-parents", name = t("给爸妈用", "For my parents"), icon = "👓", sentence = t("字和图标放到最大，文字加粗，铃声调到最响。", "Make text and icons as large as they go, bold, and the ringer loud."), lang = lang,
             routes = android(RouteStep(page(""), Move.OpenPage(t("设置/字体大小", "Settings/Font size")))), risk = Risk.Edit, origin = Origin.BuiltIn,
         ),
     )

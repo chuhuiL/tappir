@@ -14,16 +14,15 @@
     <string name="other_language">中文</string>
     <string name="quote">“%1$s”</string>
 
-    <string name="home_say">Say it. Your phone does it.</string>
+    <string name="home_say">What should your phone do?</string>
     <string name="home_send">Start</string>
     <string name="home_shortcuts">Shortcuts</string>
-    <string name="home_recent">Recent</string>
-    <string name="home_try">Try one of these</string>
+    <string name="home_recent">Recent tasks</string>
+    <string name="home_try">What can Tappir do for you?</string>
     <string name="home_example_1">Wake me at seven tomorrow</string>
-    <string name="home_example_2">Put the dentist in my calendar, tomorrow at 3 pm</string>
     <string name="home_example_3">Text Mom that I got home</string>
-    <string name="home_example_4">Dim the screen and turn on Do Not Disturb</string>
-    <string name="home_goes_to">Once it starts, your screen goes to %1$s</string>
+    <string name="home_example_4">Turn on Do Not Disturb</string>
+    <string name="home_goes_to">During tasks, %1$s receives your screen</string>
     <string name="home_stays">Your screen stays on this phone</string>
     <string name="home_no_brain">You haven’t picked a model yet</string>
     <string name="home_pick">Pick one</string>
@@ -57,16 +56,16 @@
     <string name="now_working">Working on it</string>
     <string name="now_checking">Checking the result</string>
     <string name="now_paused">Go ahead, I’ll wait</string>
-    <string name="now_asking">Your call</string>
+    <string name="now_asking">Waiting for you</string>
     <string name="now_handed">Your turn</string>
     <string name="now_replaying">Following the saved steps, no model</string>
     <string name="step_unsure">Not sure this one landed</string>
     <string name="stop">Stop</string>
 
     <string name="ask_title">%1$s?</string>
-    <string name="ask_to">To</string>
+    <string name="ask_to">Recipient</string>
     <string name="ask_what">Says</string>
-    <string name="ask_app">In</string>
+    <string name="ask_app">App</string>
     <string name="ask_no">Don’t</string>
     <string name="ask_silence">No answer counts as no.</string>
     <string name="ask_serious">This is hard to take back. Read it twice.</string>
@@ -78,7 +77,7 @@
 
     <string name="finished_you_said">You said</string>
     <string name="finished_save">Save as shortcut</string>
-    <string name="finished_save_why">Next time it takes one tap.</string>
+    <string name="finished_save_why">Next time it takes one tap, with other names and words.</string>
     <string name="finished_steps">See what it did</string>
 
     <string name="save_title">Save as shortcut</string>
@@ -86,12 +85,12 @@
     <string name="save_name">Name</string>
     <string name="save_icon">Change the icon, now %1$s</string>
     <string name="save_icon_own">Or type any emoji</string>
-    <string name="save_blanks">Highlighted words are asked for each time. Tap one to keep it as it is.</string>
+    <string name="save_blanks">You’ll be asked for the words in blue each time.</string>
     <string name="save_no_blanks">It does exactly this every time.</string>
     <string name="blank_asked">asked each time</string>
     <string name="blank_fixed">always the same</string>
     <string name="blank_usual">Usual word for “%1$s”</string>
-    <string name="save_steps">What it will do</string>
+    <string name="save_steps">Steps</string>
     <plurals name="save_dropped">
         <item quantity="one">Left out one detour.</item>
         <item quantity="other">Left out %1$d detours.</item>
@@ -99,8 +98,7 @@
     <string name="save_no_name">Give it a name first.</string>
     <string name="not_stored">That wasn’t saved. Check if the phone is full, then try again.</string>
     <string name="save_done">Saved. Tap “%1$s” and it does it.</string>
-    <string name="start_title">Where it starts</string>
-    <string name="start_app">In this app</string>
+    <string name="start_title">Launch options</string>
     <string name="start_icon">Icon on the home screen</string>
     <string name="start_icon_no">Your home screen didn’t take the icon. Some don’t allow it.</string>
     <string name="start_time">At a set time</string>
@@ -169,22 +167,21 @@
     <string name="details_value">fill in</string>
 
     <string name="settings_title">Settings</string>
-    <string name="settings_brain">{brain} does the thinking.</string>
-    <string name="settings_brain_none">{brain} for the thinking.</string>
     <string name="settings_pick">Pick a model</string>
-    <string name="settings_task">One task may cost up to {limit}. Then it asks me.</string>
-    <string name="settings_task_free">One task may cost {limit}.</string>
-    <string name="settings_day">One day may cost up to {limit}.</string>
-    <string name="settings_day_free">One day may cost {limit}.</string>
-    <string name="settings_unlimited">any amount</string>
-    <string name="settings_language">Speak {language} with me.</string>
-    <string name="settings_language_phone">the phone’s language</string>
-    <string name="settings_pill">While it works, {pill} the floating Stop button.</string>
-    <string name="settings_pill_on">show</string>
-    <string name="settings_pill_off">hide</string>
-    <string name="settings_glow">While it has the phone, the edges of the screen {glow}.</string>
-    <string name="settings_glow_on">glow</string>
-    <string name="settings_glow_off">stay dark</string>
+    <string name="settings_cost">Model and cost</string>
+    <string name="settings_brain">Model</string>
+    <string name="settings_task">Limit for one task</string>
+    <string name="settings_day">Limit for one day</string>
+    <string name="settings_cost_note">When a task reaches its limit, Tappir stops and asks you first.</string>
+    <string name="settings_screen">On the screen</string>
+    <string name="settings_glow">Light around the edges</string>
+    <string name="settings_glow_note">On while Tappir has the phone</string>
+    <string name="settings_pill">Tappir at rest</string>
+    <string name="settings_pill_note">Sits at the edge. Tap it and say what you need</string>
+    <string name="settings_you">About you</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_unlimited">No limit</string>
+    <string name="settings_language_phone">Same as phone</string>
     <string name="settings_details_note">For forms, kept on this phone</string>
     <string name="settings_needs">What it needs</string>
     <string name="settings_about">Open source, Apache-2.0. There is no server of ours. An independent project, not connected with Google, Apple or any phone maker.</string>
@@ -280,4 +277,11 @@
     <string name="move_ask">Ask you: %1$s</string>
     <string name="move_hand">Hand over to you: %1$s</string>
     <string name="move_end">Finish</string>
+    <string name="home_all">Show all</string>
+    <string name="home_less">Show less</string>
+    <string name="home_asks">Asks for %1$d values</string>
+    <string name="home_one">Asks for one value</string>
+    <string name="recent_menu">Manage recent tasks</string>
+    <string name="completed">Completed %1$s</string>
+    <string name="trace">Show all steps</string>
 </resources>
