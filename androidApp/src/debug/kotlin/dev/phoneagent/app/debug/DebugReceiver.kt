@@ -9,11 +9,11 @@ import dev.phoneagent.app.shell
 import dev.phoneagent.core.contract.AgentState
 import dev.phoneagent.core.contract.BrainSetup
 import dev.phoneagent.core.contract.Coordinates
+import dev.phoneagent.core.contract.Detail
 import dev.phoneagent.core.contract.Ending
 import dev.phoneagent.core.contract.ImportCheck
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.LogLine
-import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Question
 import dev.phoneagent.core.contract.Reply
 import dev.phoneagent.core.contract.SetupStepId
@@ -22,7 +22,6 @@ import dev.phoneagent.core.contract.Usage
 import dev.phoneagent.core.contract.Wire
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -46,18 +45,19 @@ import kotlinx.serialization.json.putJsonArray
  * | brain   | known (an id from KnownBrains) and key, or url, model, wire (ChatCompletions, AnthropicMessages, OpenAiResponses), key; optional: pictures, strong, side, coordinates (Pixels, Thousandths) |
  * | say     | text |
  * | run     | id or name; optional: values, a JSON object |
- * | reply   | yes (true or false, to a question), text (to an open question) or finished (true or false, to a hand-over) |
+ * | reply   | yes: true or false, to a question or a hand-over; or text, to an open question |
  * | save    | none: saves the finished task as a shortcut and answers {"saved": …} |
  * | put     | json: saves a shortcut as it is |
  * | pin, share | id: the same as the buttons in the app; the app must be in front |
  * | import  | none: opens the file picker and logs what came out |
  * | setup   | optional: open (Control, Notifications, Background); logs what is done and whether each key can be read |
+ * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | stop, dismiss, state, shortcuts | none |
  *
  * Every extra is a string. Any text can be given as base64 of UTF-8 instead, with "64" after the name: --es text64 5L2g5aW9.
- * After each command, and whenever the task waits for the owner or ends, the state is written to logcat with the tag PADEBUG
- * as one JSON object. Logcat cuts long lines, so a long object comes in several lines that only have to be joined.
+ * After each command and every change the state is written to logcat with the tag PADEBUG as one JSON object. Logcat cuts
+ * long lines, so a long object comes in several lines that only have to be joined.
  */
 class DebugReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -107,24 +107,29 @@ class DebugReceiver : BroadcastReceiver() {
                     if (shortcut == null) "no such shortcut" else null.also { agent.runShortcut(shortcut.id, values) }
                 }
                 "reply" -> {
-                    val question = agent.state.value.question
+                    val state = agent.state.value
+                    val question = state.question
                     val yes = flag("yes")
                     val said = text("text")
-                    val finished = flag("finished")
                     when {
                         yes != null && question != null -> null.also { agent.reply(Reply.Approve(question.id, yes)) }
-                        yes != null -> "no question is open"
+                        yes != null && state.handOver != null -> null.also { agent.reply(Reply.HandedBack(yes)) }
+                        yes != null -> "nothing to say yes or no to"
                         said != null -> null.also { agent.reply(Reply.Say(said)) }
-                        finished != null -> null.also { agent.reply(Reply.HandedBack(finished)) }
-                        else -> "reply needs yes, text or finished"
+                        else -> "reply needs yes or text"
                     }
                 }
                 "save" -> {
                     val draft = shell.ports.draft()?.shortcut
                     if (draft == null) "nothing to save" else null.also {
                         shell.shortcuts.save(draft)
-                        log(buildJsonObject { put("saved", Json.encodeToJsonElement(Shortcut.serializer(), draft)) })
+                        log(buildJsonObject { put("saved", full.encodeToJsonElement(Shortcut.serializer(), draft)) })
                     }
+                }
+                "detail" -> null.also {
+                    val detail = Detail(text("id").orEmpty(), text("label").orEmpty(), text("value").orEmpty())
+                    shell.ports.details.save(detail)
+                    log(buildJsonObject { put("saved", buildJsonObject { put("id", detail.id) }) })
                 }
                 "put" -> null.also { shell.shortcuts.save(Json.decodeFromString(Shortcut.serializer(), text("json").orEmpty())) }
                 "pin", "share" -> {
@@ -172,21 +177,26 @@ class DebugReceiver : BroadcastReceiver() {
         if (watching != null) return
         val agent = context.shell.agent
         watching = context.shell.scope.launch {
-            agent.state.distinctUntilChangedBy { Triple(it.phase, it.taskId, it.question?.id) }.collect {
-                // The bench has to answer questions and wants the result; everything else it can ask for.
-                if (it.phase == Phase.Finished || it.phase == Phase.Asking || it.phase == Phase.HandedOver || it.phase == Phase.Paused) log(json(it))
-            }
+            agent.state.collect { log(json(it)) }
         }
     }
 
     companion object {
         private const val TAG = "PADEBUG"
         /** Logcat cuts a line at about 4000 bytes, and one Chinese letter takes three. */
-        private const val PART = 1_200
+        private const val PART = 1_000
+        /** With every field, also those that have their usual value. */
+        private val full = Json { encodeDefaults = true }
         private var watching: Job? = null
 
         fun log(value: JsonElement) {
-            value.toString().chunked(PART).forEach { Log.i(TAG, it) }
+            var rest = value.toString()
+            while (rest.isNotEmpty()) {
+                // An emoji is two characters; cut in the middle it would arrive broken.
+                val cut = minOf(PART, rest.length).let { if (rest[it - 1].isHighSurrogate()) it - 1 else it }
+                Log.i(TAG, rest.substring(0, cut))
+                rest = rest.substring(cut)
+            }
         }
 
         fun json(state: AgentState): JsonObject = buildJsonObject {
@@ -194,8 +204,8 @@ class DebugReceiver : BroadcastReceiver() {
             put("taskId", state.taskId)
             put("said", state.said)
             put("now", state.now)
-            put("steps", Json.encodeToJsonElement(ListSerializer(LogLine.serializer()), state.steps))
-            put("question", state.question?.let { Json.encodeToJsonElement(Question.serializer(), it) } ?: JsonNull)
+            put("steps", full.encodeToJsonElement(ListSerializer(LogLine.serializer()), state.steps))
+            put("question", state.question?.let { full.encodeToJsonElement(Question.serializer(), it) } ?: JsonNull)
             put("openQuestion", state.openQuestion?.let { q ->
                 buildJsonObject {
                     put("text", q.text)
@@ -203,8 +213,8 @@ class DebugReceiver : BroadcastReceiver() {
                 }
             } ?: JsonNull)
             put("handOver", state.handOver)
-            put("ending", state.ending?.let { Json.encodeToJsonElement(Ending.serializer(), it) } ?: JsonNull)
-            put("usage", Json.encodeToJsonElement(Usage.serializer(), state.usage))
+            put("ending", state.ending?.let { full.encodeToJsonElement(Ending.serializer(), it) } ?: JsonNull)
+            put("usage", full.encodeToJsonElement(Usage.serializer(), state.usage))
             put("replaying", state.replaying)
             put("canSave", state.canSave)
         }

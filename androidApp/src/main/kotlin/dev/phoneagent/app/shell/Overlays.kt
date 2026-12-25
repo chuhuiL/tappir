@@ -1,6 +1,7 @@
 package dev.phoneagent.app.shell
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -30,7 +31,6 @@ import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Question
 import dev.phoneagent.core.contract.Reply
 import dev.phoneagent.core.contract.Settings
-import dev.phoneagent.core.contract.ShortcutStore
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -62,7 +62,6 @@ class Overlays(
     val ownScreen = MutableStateFlow(false)
 
     private lateinit var agent: Agent
-    private lateinit var shortcuts: ShortcutStore
     private lateinit var starter: Starter
     private lateinit var lookAndDo: LookAndDo
 
@@ -111,9 +110,8 @@ class Overlays(
         }
     }
 
-    fun connect(agent: Agent, shortcuts: ShortcutStore, starter: Starter, lookAndDo: LookAndDo) {
+    fun connect(agent: Agent, starter: Starter, lookAndDo: LookAndDo) {
         this.agent = agent
-        this.shortcuts = shortcuts
         this.starter = starter
         this.lookAndDo = lookAndDo
         scope.launch { merge(service, lang).collect { rebuild() } }
@@ -268,6 +266,7 @@ class Overlays(
     }
 
     /** Puts the pill where [spot] says. */
+    @SuppressLint("RtlHardcoded") // The owner put it on that side of the glass, whatever way the language reads.
     private fun settle() {
         val window = pill?.takeIf { dragFrom == null } ?: return
         val room = room(window) ?: return

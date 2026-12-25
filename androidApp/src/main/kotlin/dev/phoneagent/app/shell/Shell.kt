@@ -61,7 +61,7 @@ class Shell(val app: Application) {
 
     /** After the constructor, because everything here looks at the finished object. */
     fun start() {
-        overlays.connect(agent, shortcuts, starter, lookAndDo)
+        overlays.connect(agent, starter, lookAndDo)
         app.registerComponentCallbacks(object : ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: Configuration) {
                 phoneLang.value = readPhoneLang()

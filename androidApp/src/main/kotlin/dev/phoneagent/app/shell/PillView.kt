@@ -1,5 +1,6 @@
 package dev.phoneagent.app.shell
 
+import android.annotation.SuppressLint
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -15,6 +16,7 @@ import kotlin.math.hypot
  * The small window over other apps: a dot while the agent rests, one line with Stop while it works,
  * a few lines when it needs the owner or has finished. Can be dragged anywhere along both sides.
  */
+@SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Never in a layout file; its children take the clicks.
 class PillView(private val look: Look) : FingerOnly(look.context) {
     var onButton: (FaceButton) -> Unit = {}
     /** On the dot or on the words. */

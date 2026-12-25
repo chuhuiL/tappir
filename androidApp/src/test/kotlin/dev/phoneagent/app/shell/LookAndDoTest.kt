@@ -10,12 +10,13 @@ import kotlinx.coroutines.test.runTest
 
 class LookAndDoTest {
     private val events = mutableListOf<String>()
+    private var broken = false
     private var answer: Passage = Passage.Moved(Touch.Sent, Risk.Look)
     private val page = Suggestion(SuggestionKind.Event, "周六音乐会", "", Move.OpenPage("日历/新建", mapOf("title" to "音乐会")))
 
     private val gate = object : MoveGate {
         override suspend fun pass(move: Move, screen: Screen, task: TaskRecord, lang: Lang): Passage { events += "pass $move"; return answer }
-        override suspend fun look(withPicture: Boolean): RawScreen { events += "look $withPicture"; return RawScreen(1, 0, "app", "App") }
+        override suspend fun look(withPicture: Boolean): RawScreen { events += "look $withPicture"; if (broken) error("The accessibility service is off"); return RawScreen(1, 0, "app", "App") }
         override suspend fun awaitRest(quietMs: Long, limitMs: Long): Boolean { events += "rest"; return true }
         override fun stop() = Unit
         override fun open(): Long { events += "open"; return 1 }
@@ -55,6 +56,11 @@ class LookAndDoTest {
         val failure = assertFailsWith<BrainFailure> { help(null).here { } }
         assertEquals("#${R.string.shell_no_brain}", failure.message)
         assertEquals(emptyList(), events)
+    }
+
+    @Test fun aServiceThatDiesInBetweenIsToldInWords() = runTest {
+        broken = true
+        assertEquals("#${R.string.shell_look_failed}", assertFailsWith<BrainFailure> { help(Eyes(true)).here { } }.message)
     }
 
     @Test fun aSharedTextBecomesLinesOfAPage() = runTest {
