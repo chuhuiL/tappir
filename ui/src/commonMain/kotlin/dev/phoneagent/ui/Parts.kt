@@ -56,6 +56,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -188,12 +189,14 @@ private fun Desk(modifier: Modifier, shape: RoundedCornerShape, wide: Boolean, p
 fun DeskColumn(text: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable ColumnScope.() -> Unit) {
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
+    val sliver = with(LocalDensity.current) { 10.dp.roundToPx() } // Less than that can't hide a line.
+    val more by remember(scroll, sliver) { derivedStateOf { scroll.maxValue != Int.MAX_VALUE && scroll.maxValue - scroll.value > sliver } }
     Column(Modifier.fillMaxWidth()) {
         if (text != null) {
             Box(Modifier.weight(1f, fill = false)) {
                 Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 4.dp), content = text)
                 // The text can end exactly at a line. Without a word nobody would know that there is more to read before a yes.
-                if (scroll.canScrollForward) Row(
+                if (more) Row(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(tone.back).heightIn(min = 48.dp)
                         .tap { scope.launch { scroll.animateScrollBy(scroll.viewportSize * 0.7f) } }.padding(horizontal = 4.dp),
                     Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
