@@ -150,7 +150,7 @@ internal object Personal {
         for (n in words.indices) {
             val w = words[n]
             val before = words.getOrNull(n - 1)?.takeIf { joined(n - 1) }
-            val behindBlank = w.text[0].isUpperCase() && listAfterBlank.containsMatchIn(s.substring(0, w.at))
+            val behindBlank = w.text[0].isUpperCase() && listAfterBlank.containsMatchIn(s.substring(maxOf(0, w.at - 8), w.at))
             if (looksLikeOne(w) && (before != null && before.plain in names || behindBlank || afterName || owned(w.text))) {
                 out += nameFrom(n); afterName = true; continue
             }

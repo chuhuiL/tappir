@@ -65,6 +65,29 @@ class StoreAndRepairTest {
         assertEquals("builtin-a", store.get("builtin-a")!!.name)
     }
 
+    /** A run writes the route back. That alone must not freeze the shortcut in Chinese. */
+    @Test
+    fun aUsedBuiltInFollowsTheLanguage() = runTest {
+        var lang = Lang.Zh
+        val store = FileShortcutStore(FakeFiles(), { BuiltInShortcuts.all(lang) })
+        store.load()
+        val daily = listOf(Trigger.AtTime(22, 30))
+        val bedtime = store.get("builtin-bedtime")!!
+        store.save(bedtime.copy(routes = bedtime.routes.map { it.copy(misses = 1) }, triggers = daily, blanks = bedtime.blanks.map { it.copy(usual = "6:15") }))
+        store.save(store.get("builtin-timer")!!.copy(name = "煮蛋"))
+        lang = Lang.En
+        store.load()
+        val now = store.get("builtin-bedtime")!!
+        assertEquals("Bedtime", now.name)
+        assertEquals(Lang.En, now.lang)
+        assertEquals(daily, now.triggers)
+        assertEquals("6:15", now.blanks.single().usual)
+        assertEquals("time", now.blanks.single().name)
+        // What the owner wrote stays as it is.
+        assertEquals("煮蛋", store.get("builtin-timer")!!.name)
+        assertEquals(8, store.all.value.size)
+    }
+
     @Test
     fun anIdCannotLeaveTheFolder() = runTest {
         val files = FakeFiles()
