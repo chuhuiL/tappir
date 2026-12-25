@@ -43,8 +43,16 @@ fun brainClient(engine: HttpClientEngine? = null): HttpClient {
             requestTimeoutMillis = 300_000
         }
     }
-    return if (engine == null) HttpClient(setUp) else HttpClient(engine, setUp)
+    val chosen = engine ?: lively()
+    return if (chosen == null) HttpClient(setUp) else HttpClient(chosen, setUp)
 }
+
+/**
+ * An engine that notices a dead connection within seconds. When a phone moves from Wi-Fi to mobile data, the old
+ * connection says nothing and never ends; without this the next step waits for it for two minutes. Null: the
+ * platform's own engine does it by itself.
+ */
+internal expect fun lively(): HttpClientEngine?
 
 /**
  * Sends one request and reads the answer. Everything that goes wrong becomes a [BrainFailure] with our own words:
