@@ -219,7 +219,7 @@ class PicturesTest {
             val layouts = mutableListOf<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             // hasVisualOverflow also counts fractions of a pixel.
-            for (l in layouts) if (l.size.height < l.multiParagraph.height - 2 || l.multiParagraph.didExceedMaxLines && !dots) out += "text is cut off: ${l.layoutInput.text}"
+            for (l in layouts) if (l.size.height < l.multiParagraph.height - 2 || l.multiParagraph.didExceedMaxLines && !dots) out += "text is cut off (${l.size.height} of ${l.multiParagraph.height} px): ${l.layoutInput.text}"
             for (l in layouts) if (l.lineCount > 2 && l.size.width < 60) out += "squeezed: ${l.layoutInput.text}"
             if (node.layoutInfo.isPlaced && (node.positionInRoot.x < -1 || node.positionInRoot.x + node.size.width > root.size.width + 1)) out += "runs off the side: ${node.name()}"
         }
