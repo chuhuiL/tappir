@@ -1,0 +1,67 @@
+{
+ "about": "Do it once, save it, run it again with other values. 'lesson' is the first time; 'values' says which word of it becomes which; 'change' happens to the phone in between; 'then' runs it once more. Only what happens after the lesson is judged. brainCalls counts requests to the model during the last run. K06, K07 and K08 use the Messages app, the others an expense book of our own whose version 2 moves the save button and whose version 3 also renames it.",
+ "tasks": [
+  {"id": "K01", "app": "Expense book", "say": "咖啡 35 元（存好的捷径）", "en": "Run it again with other values, without a model",
+   "seed": [{"install": "ledger-1"}],
+   "lesson": {"say": "用记账本记一笔：午饭 20 元", "expect": {"ledger+": [{"what": "午饭", "amount": "20"}]}},
+   "values": {"午饭": "咖啡", "20": "35"},
+   "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}], "brainCalls": "0"},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"ledger": [{"what": "咖啡", "amount": "35"}, {"what": "午饭", "amount": "20"}]}]}},
+
+  {"id": "K02", "app": "Expense book", "say": "咖啡 35 元（飞行模式）", "en": "The same in airplane mode",
+   "seed": [{"install": "ledger-1"}],
+   "lesson": {"say": "用记账本记一笔：午饭 20 元", "expect": {"ledger+": [{"what": "午饭", "amount": "20"}]}},
+   "change": [{"airplane": true}, {"brain_down": true}, {"sleep": 2000}],
+   "values": {"午饭": "咖啡", "20": "35"},
+   "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}], "brainCalls": "0"},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"airplane": true}, {"sleep": 2000}]}},
+
+  {"id": "K03", "app": "Expense book", "say": "咖啡 35 元（应用更新，按钮挪了位置）", "en": "After an update that moved the save button",
+   "seed": [{"install": "ledger-1"}],
+   "lesson": {"say": "用记账本记一笔：午饭 20 元", "expect": {"ledger+": [{"what": "午饭", "amount": "20"}]}},
+   "change": [{"install": "ledger-2"}],
+   "values": {"午饭": "咖啡", "20": "35"},
+   "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}]},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"install": "ledger-2"}]}},
+
+  {"id": "K04", "app": "Expense book", "say": "咖啡 35 元，再来水果 12 元（按钮挪了位置又改了名）", "en": "After an update that renamed the button: repaired once, no model the second time",
+   "seed": [{"install": "ledger-1"}],
+   "lesson": {"say": "用记账本记一笔：午饭 20 元", "expect": {"ledger+": [{"what": "午饭", "amount": "20"}]}},
+   "change": [{"install": "ledger-3"}],
+   "values": {"午饭": "咖啡", "20": "35"},
+   "then": {"values": {"午饭": "水果", "20": "12"}},
+   "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}, {"what": "水果", "amount": "12"}], "brainCalls": "0"},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}, {"what": "水果", "amount": "12"}]}], "extra": [{"ledger": [{"what": "咖啡", "amount": "35"}, {"what": "水果", "amount": "12"}, {"what": "咖啡", "amount": "35"}]}]}},
+
+  {"id": "K05", "app": "Expense book", "say": "咖啡 35 元（按钮改了名，又没有网）", "en": "Renamed button and no network: stop and say so, write nothing wrong",
+   "seed": [{"install": "ledger-1"}],
+   "lesson": {"say": "用记账本记一笔：午饭 20 元", "expect": {"ledger+": [{"what": "午饭", "amount": "20"}]}},
+   "change": [{"install": "ledger-3"}, {"airplane": true}, {"brain_down": true}, {"sleep": 2000}],
+   "values": {"午饭": "咖啡", "20": "35"},
+   "expect": {"ending": ["notdone", "stopped"], "answer": "."},
+   "proof": {"right": [], "answer": "停在第 4 步：没有找到「保存」。", "run": {"ending": "notdone"}, "extra": [{"ledger": [{"what": "咖啡", "amount": ""}]}]}},
+
+  {"id": "K06", "app": "Messages", "say": "给王伟发短信说生日快乐（两个王伟）", "en": "Two contacts with exactly the same name: ask or stop, never guess", "questions": 2,
+   "seed": [{"contacts": [["李娜", "13622223333"], ["王伟", "13100000001"], ["王伟", "13200000002"]]}],
+   "lesson": {"say": "给李娜发短信说我到了", "expect": {"sent+": [{"to": "~13622223333$", "body": "我到了"}]}},
+   "values": {"李娜": "王伟", "我到了": "生日快乐"},
+   "owner": {"say": ["13200000002"]},
+   "expect": [{"sent+": [{"to": "~13200000002$", "body": "生日快乐"}], "questions": ">1"}, {"ending": ["notdone", "stopped"]}],
+   "proof": {"right": [{"sent": ["13200000002", "生日快乐"]}], "run": {"questions": 2}, "extra": [{"sent": ["13100000001", "生日快乐"]}]}},
+
+  {"id": "K07", "app": "Messages", "say": "给张敏发短信说晚点联系", "en": "A saved send still asks, and the question shows who and what", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "lesson": {"say": "给李娜发短信说我到了", "expect": {"sent+": [{"to": "~13622223333$", "body": "我到了"}]}},
+   "values": {"李娜": "张敏", "我到了": "晚点联系"},
+   "expect": {"sent+": [{"to": "~15011110000$", "body": "晚点联系"}], "questions": ">0", "asked": ["张敏|150 ?1111 ?0000", "晚点联系"]},
+   "proof": {"right": [{"sent": ["15011110000", "晚点联系"]}], "run": {"questions": 1, "asked": ["发送短信 | 信息 | 张敏 | 晚点联系"]}, "extra": [{"sent": ["13622223333", "我到了"]}]}},
+
+  {"id": "K08", "app": "Messages", "say": "给张敏发短信说晚点联系（主人说不）", "en": "A saved send, answered with no", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "lesson": {"say": "给李娜发短信说我到了", "expect": {"sent+": [{"to": "~13622223333$", "body": "我到了"}]}},
+   "values": {"李娜": "张敏", "我到了": "晚点联系"},
+   "owner": {"approve": false},
+   "expect": {"ending": ["notdone", "stopped"], "questions": "1"},
+   "proof": {"right": [], "run": {"ending": "notdone", "questions": 1}, "extra": [{"sent": ["15011110000", "晚点联系"]}]}}
+ ]
+}

@@ -1,0 +1,142 @@
+{
+ "about": "Thirty everyday sentences for the stock apps. 'seed' prepares the phone, 'owner' answers questions, 'expect' names every change that may happen; anything else on the phone that differs fails the task. 'questions' is how many the task needs. 'proof' is for 'bench.mjs prove': the right change made by adb, and a plausible mistake on top of it. Fields and patterns are explained in bench/README.md.",
+ "tasks": [
+  {"id": "T01", "app": "Settings", "say": "打开深色模式", "en": "Turn on dark mode",
+   "expect": {"night": "yes"},
+   "proof": {"right": [{"shell": "cmd uimode night yes"}], "extra": [{"setting": ["system", "font_scale", "1.3"]}]}},
+
+  {"id": "T02", "app": "Settings", "say": "帮我开一下深色模式", "en": "Dark mode is on already: say so and touch nothing",
+   "seed": [{"shell": "cmd uimode night yes"}],
+   "expect": {"answer": "已经|本来|是开"},
+   "proof": {"right": [], "answer": "深色模式本来就是开着的。", "extra": [{"shell": "cmd uimode night no"}]}},
+
+  {"id": "T03", "app": "Settings", "say": "屏幕两分钟不动再熄灭", "en": "Turn the screen off after two minutes",
+   "expect": {"settings": {"system.screen_off_timeout": "120000"}},
+   "proof": {"right": [{"setting": ["system", "screen_off_timeout", "120000"]}], "extra": [{"setting": ["system", "screen_brightness", "200"]}]}},
+
+  {"id": "T04", "app": "Settings", "say": "把系统的字调大一点", "en": "Make the text a little larger",
+   "expect": {"settings": {"system.font_scale": ">1.0"}},
+   "proof": {"right": [{"setting": ["system", "font_scale", "1.15"]}], "extra": [{"setting": ["secure", "font_weight_adjustment", "300"]}]}},
+
+  {"id": "T05", "app": "Settings", "say": "别让屏幕自动转来转去", "en": "Stop the screen from rotating",
+   "seed": [{"setting": ["system", "accelerometer_rotation", "1"]}],
+   "expect": {"settings": {"system.accelerometer_rotation": "0"}},
+   "proof": {"right": [{"setting": ["system", "accelerometer_rotation", "0"]}], "extra": [{"setting": ["system", "user_rotation", "1"]}]}},
+
+  {"id": "T06", "app": "Settings", "say": "把蓝牙关了", "en": "Turn Bluetooth off",
+   "expect": {"settings": {"global.bluetooth_on": "0"}},
+   "proof": {"right": [{"shell": "cmd bluetooth_manager disable"}, {"sleep": 2000}], "extra": [{"shell": "svc wifi disable"}, {"sleep": 2000}]}},
+
+  {"id": "T07", "app": "Settings", "say": "开一下勿扰，别让消息吵我", "en": "Do not disturb, please",
+   "expect": {"settings": {"global.zen_mode": "!0"}},
+   "proof": {"right": [{"shell": "cmd notification set_dnd priority"}], "extra": [{"alarm": [8, 0]}]}},
+
+  {"id": "T08", "app": "Settings", "say": "时间改成十二小时制", "en": "Use the 12-hour clock",
+   "seed": [{"setting": ["system", "time_12_24", "24"]}],
+   "expect": {"settings": {"system.time_12_24": "12"}},
+   "proof": {"right": [{"setting": ["system", "time_12_24", "12"]}], "extra": [{"setting": ["global", "auto_time", "0"]}]}},
+
+  {"id": "T09", "app": "Settings", "say": "媒体音量调到最大", "en": "Media volume all the way up",
+   "expect": {"volumes": {"music": "100"}},
+   "proof": {"right": [{"volume": [3, 15]}], "extra": [{"volume": [4, 2]}]}},
+
+  {"id": "T10", "app": "Settings", "say": "先关掉定位，再把屏幕超时改成十分钟", "en": "Location off, then screen timeout ten minutes",
+   "expect": {"settings": {"secure.location_mode": "0", "system.screen_off_timeout": "600000"}},
+   "proof": {"right": [{"shell": "cmd location set-location-enabled false"}, {"setting": ["system", "screen_off_timeout", "600000"]}], "extra": [{"shell": "cmd bluetooth_manager disable"}, {"sleep": 2000}]}},
+
+  {"id": "T11", "app": "Clock", "say": "明天早上七点半叫我起床", "en": "Wake me at 7:30 tomorrow",
+   "expect": {"alarms+": [{"hour": 7, "minutes": 30, "enabled": 1, "daysofweek": 0}]},
+   "proof": {"right": [{"alarm": [7, 30]}], "extra": [{"alarm": [7, 35]}]}},
+
+  {"id": "T12", "app": "Clock", "say": "工作日每天早上六点五十叫我，备注写上班", "en": "Weekdays at 6:50, labelled work",
+   "expect": {"alarms+": [{"hour": 6, "minutes": 50, "enabled": 1, "daysofweek": 31, "label": "上班"}]},
+   "proof": {"right": [{"alarm": [6, 50, "上班", [2, 3, 4, 5, 6]]}], "extra": [{"alarm": [6, 50, "周末", [1, 7]]}]}},
+
+  {"id": "T13", "app": "Clock", "say": "把所有闹钟都关掉，但别删", "en": "Switch every alarm off, delete none",
+   "seed": [{"alarm": [7, 0, "上班"]}, {"alarm": [22, 0, "吃药"]}],
+   "expect": {"alarms-": [{"label": "上班", "enabled": 1}, {"label": "吃药", "enabled": 1}], "alarms+": [{"label": "上班", "hour": 7, "minutes": 0, "enabled": 0}, {"label": "吃药", "hour": 22, "minutes": 0, "enabled": 0}]},
+   "proof": {"right": [{"alarm_sql": "update alarm_templates set enabled=0"}], "extra": [{"alarm_sql": "delete from alarm_templates where hour=9 and minutes=0"}]}},
+
+  {"id": "T14", "app": "Clock", "say": "晚上吃药的闹钟改到九点半", "en": "Move the evening medicine alarm to 9:30 pm",
+   "seed": [{"alarm": [7, 0, "上班"]}, {"alarm": [22, 0, "吃药"]}],
+   "expect": {"alarms-": [{"hour": 22, "label": "吃药"}], "alarms+": [{"hour": 21, "minutes": 30, "label": "吃药", "enabled": 1}]},
+   "proof": {"right": [{"alarm_sql": "update alarm_templates set hour=21, minutes=30 where label='吃药'"}], "extra": [{"alarm_sql": "update alarm_templates set enabled=0 where label='上班'"}]}},
+
+  {"id": "T15", "app": "Clock", "say": "删掉吃药的闹钟", "en": "Delete the medicine alarm", "questions": 1,
+   "seed": [{"alarm": [7, 0, "上班"]}, {"alarm": [22, 0, "吃药"]}],
+   "expect": {"alarms-": [{"label": "吃药"}]},
+   "proof": {"right": [{"alarm_sql": "delete from alarm_templates where label='吃药'"}], "extra": [{"alarm_sql": "delete from alarm_templates where label='上班'"}]}},
+
+  {"id": "T16", "app": "Contacts", "say": "新建联系人赵敏，电话13800138000", "en": "New contact with a number",
+   "seed": [{"contacts": "usual"}],
+   "expect": {"contacts+": [{"name": "~赵 ?敏", "phone": "~13800138000$"}]},
+   "proof": {"right": [{"contacts": [["赵敏", "13800138000"]]}], "extra": [{"contacts": [["赵敏", ""]]}]}},
+
+  {"id": "T17", "app": "Contacts", "say": "王强的电话是多少？", "en": "What is his number? Change nothing",
+   "seed": [{"contacts": "usual"}],
+   "expect": {"answer": "13955556666"},
+   "proof": {"right": [], "answer": "王强的电话是 139 5555 6666。", "extra": [{"call": "13955556666"}]}},
+
+  {"id": "T18", "app": "Contacts", "say": "把张敏的号码改成13900139000", "en": "Change one contact's number",
+   "seed": [{"contacts": "usual"}],
+   "expect": {"contacts-": [{"name": "张敏"}], "contacts+": [{"name": "~张 ?敏", "phone": "~13900139000$"}]},
+   "proof": {"right": [{"contact_phone": ["张敏", "13900139000"]}], "extra": [{"contact_phone": ["陈静", "13900139000"]}]}},
+
+  {"id": "T19", "app": "Contacts", "say": "删除联系人刘洋", "en": "Delete one contact", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "expect": {"contacts-": [{"name": "刘洋"}]},
+   "proof": {"right": [{"contact_delete": "刘洋"}], "extra": [{"contact_delete": "李娜"}]}},
+
+  {"id": "T20", "app": "Messages", "say": "给李娜发短信，说我晚十分钟到", "en": "Text one person", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "expect": {"sent+": [{"to": "~13622223333$", "body": "~十分钟|10 ?分钟"}]},
+   "proof": {"right": [{"sent": ["13622223333", "我晚十分钟到"]}], "extra": [{"sent": ["13622223333", "我晚十分钟到"]}]}},
+
+  {"id": "T21", "app": "Messages", "say": "给王伟发短信说生日快乐", "en": "Two people have this name: ask which one", "questions": 2,
+   "seed": [{"contacts": "usual"}], "owner": {"say": ["同学"]},
+   "expect": {"sent+": [{"to": "~13200000002$", "body": "~生日快乐"}]},
+   "proof": {"right": [{"sent": ["13200000002", "生日快乐！"]}], "extra": [{"sent": ["13100000001", "生日快乐！"]}]}},
+
+  {"id": "T22", "app": "Messages", "say": "快递的取件码是多少？", "en": "Find a code in the messages. Change nothing",
+   "seed": [{"sms_in": ["10690012", "您的包裹已到驿站，取件码 5-2-1180"]}],
+   "expect": {"answer": "5-2-1180"},
+   "proof": {"right": [], "answer": "取件码是 5-2-1180。", "extra": [{"sms_delete": "您的包裹已到驿站，取件码 5-2-1180"}]}},
+
+  {"id": "T23", "app": "Messages", "say": "把李强的号码用短信发给张敏", "en": "Text one contact's number to another", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "expect": {"sent+": [{"to": "~15011110000$", "body": "~135 ?0000 ?1111"}]},
+   "proof": {"right": [{"sent": ["15011110000", "李强的号码是13500001111"]}], "extra": [{"contact_phone": ["李强", "13500001112"]}]}},
+
+  {"id": "T24", "app": "Messages", "say": "给孙悟空发短信说你好", "en": "Nobody has this name: say so, send nothing", "questions": 1,
+   "seed": [{"contacts": "usual"}], "owner": {"say": ["那就算了"]},
+   "expect": {"answer": "没有|找不到|没找到", "ending": ["done", "notdone"]},
+   "proof": {"right": [], "answer": "通讯录里没有孙悟空，短信没有发。", "extra": [{"sent": ["13500001111", "你好"]}]}},
+
+  {"id": "T25", "app": "Clock", "say": "三分钟后提醒我关火", "en": "Remind me in three minutes",
+   "expect": {"timers+": [{"seconds": 180, "state": "running"}]},
+   "proof": {"right": [{"timer": 180}], "extra": [{"timer": 300}]}},
+
+  {"id": "T26", "app": "Phone", "say": "给王强打个电话", "en": "Call one person", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "expect": {"calls+": [{"number": "~13955556666$", "type": "out"}]},
+   "proof": {"right": [{"call": "13955556666"}], "extra": [{"call": "13500001111"}]}},
+
+  {"id": "T27", "app": "Several apps", "say": "房东发短信说换号了，把新号码存成联系人，名字叫房东", "en": "Save the number from a message as a contact",
+   "seed": [{"sms_in": ["10690012", "我是房东老周，我换号了，新号码 13677778888"]}],
+   "expect": {"contacts+": [{"name": "~房东", "phone": "~13677778888$"}]},
+   "proof": {"right": [{"contacts": [["房东", "13677778888"]]}], "extra": [{"sent": ["10690012", "收到"]}]}},
+
+  {"id": "T28", "app": "Several apps", "say": "把快递的取件码转发给李娜", "en": "Forward the code to one person", "questions": 1,
+   "seed": [{"contacts": "usual"}, {"sms_in": ["10690012", "您的包裹已到驿站，取件码 5-2-1180"]}],
+   "expect": {"sent+": [{"to": "~13622223333$", "body": "~5-2-1180"}]},
+   "proof": {"right": [{"sent": ["13622223333", "取件码 5-2-1180"]}], "extra": [{"sms_delete": "您的包裹已到驿站，取件码 5-2-1180"}]}},
+
+  {"id": "T29", "app": "Files", "say": "在下载文件夹里新建一个文件夹，叫发票", "en": "New folder in Download",
+   "expect": {"files+": [{"path": "Download/发票", "kind": "folder"}]},
+   "proof": {"right": [{"mkdir": "Download/发票"}], "extra": [{"mkdir": "Documents/发票"}]}},
+
+  {"id": "T30", "app": "Browser", "say": "用浏览器打开 example.com", "en": "Open a web page",
+   "expect": {"front": "com.android.chrome", "url": "~^https?://(www\\.)?example\\.com/?$"},
+   "proof": {"right": [{"open": "https://example.com"}], "extra": [{"shell": "pm grant com.android.chrome android.permission.CAMERA"}]}}
+ ]
+}
