@@ -334,8 +334,7 @@ class AgentLoopTest {
         val brain = ScriptedBrain(true, say(Move.ReadList), say(Move.Wait(300)), say(Move.GiveUp("够了")))
         rig.run(brain)
         assertTrue("记进 note" in brain.inputs[1].notice!!)
-        assertTrue(brain.inputs[1].hints.size > 1 && brain.inputs[1].hints.all { it.length < 300 })
-        assertTrue(brain.inputs[2].hints.isEmpty())
+        assertTrue(brain.inputs[1].hints.isEmpty(), "the brain shows the list from the log, a second copy only costs money")
         // Two rows a time, 15 times, on top of the first 12: 42 of 60, and it says so.
         assertTrue("没读完" in brain.inputs[1].task.log.last().result)
         assertEquals((1..42).toList(), Regex("""第 (\d+) 位""").findAll(brain.inputs[1].task.log.last().result).map { it.groupValues[1].toInt() }.toList())

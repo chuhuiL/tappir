@@ -168,7 +168,6 @@ internal class Words(val lang: Lang) {
     fun fieldSays(text: String) = t("输入框里现在是${q(text.short(60))}，和要输入的不一样", "The field now says ${q(text.short(60))}, which is not what was typed")
     fun wholeList(rows: List<String>, complete: Boolean) =
         (if (complete) t("从上到下（全部）：", "All rows from top to bottom: ") else t("从上到下（后面还有，没读完）：", "Rows from top to bottom, more were not read: ")) + rows.joinToString(t("；", "; ")).short(3000)
-    fun listPart(n: Int, of: Int, text: String) = t("刚读完的列表（$n/$of）：$text", "The list just read ($n/$of): $text")
     fun listBelow() = t("整个列表读完了，只给你看这一次。要用的内容记进 note。", "The whole list was read and is shown only this once. Put what you need in the note.")
 
     // ---- For the model: warnings, one at a time

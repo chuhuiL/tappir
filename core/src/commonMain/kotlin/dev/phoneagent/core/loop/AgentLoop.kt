@@ -90,8 +90,6 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     private var task = start
     private var notice: String? = null
-    /** A long list, for the next step only. */
-    private var listParts = emptyList<String>()
     private var offer: Offer? = null
     private val seen = mutableSetOf<String>()
     private var scrolls = 0
@@ -265,10 +263,9 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val away = guard.dead(screen, step).mapNotNull(offer::numberOf).toSet()
         val input = StepInput(
             task = task, screen = offer.shown, notice = notice, allowed = allowed(), dead = away, now = words.now(parts.clock.local()),
-            hints = listParts + parts.hints(screen.app, task.lang),
+            hints = parts.hints(screen.app, task.lang),
             apps = parts.apps().filter { !guard.banned(Move.OpenApp(it.name), null, screen, step) }, pages = parts.pages(),
         )
-        listParts = emptyList()
         report.show(Phase.Thinking, words.thinking, task)
         val answer = patiently { brain.step(input).also { if (it.moves.isEmpty()) throw BrainFailure(BrainFailure.Kind.BadAnswer, "no move") } }
         notice = null
@@ -789,11 +786,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         var pages = 0
         while (pages < 15 && scroll(Direction.Down)) { rows.add(screen); pages++ }
         val list = words.wholeList(rows.all, pages < 15)
-        if (list.length > SHOWN_IN_LOG) {
-            val chunks = rows.all.joinToString("；").short(3000).chunked(SHOWN_IN_LOG)
-            listParts = chunks.mapIndexed { i, s -> words.listPart(i + 1, chunks.size, s) }
-            warn(words.listBelow())
-        }
+        // A brain shows the newest list in full. In later steps only its beginning is left.
+        if (list.length > SHOWN_IN_LOG) warn(words.listBelow())
         val line = LogLine(step, Move.ReadList, words.did(Move.ReadList, null), list, before.app, trace = Trace(reader.mark(before), null, reader.mark(screen)))
         task = task.copy(log = task.log + line)
         val progress = seen.add("list ${before.fingerprint}")
