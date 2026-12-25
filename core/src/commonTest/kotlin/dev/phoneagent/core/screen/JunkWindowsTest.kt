@@ -48,4 +48,21 @@ class JunkWindowsTest {
         assertNull(JunkWindows.closeButton(screen { listOf("Shuffle", "Back 15", "Play", "Skip 30", "Repeat").forEach { button(it) } }))
         assertNull(JunkWindows.closeButton(reader.read(Screens.popupZh.raw(), Lang.Zh)))
     }
+
+    @Test
+    fun newsForTheOwnerStayOpen() {
+        assertNull(popup("14:00 周会", "304 会议室", buttons = listOf("知道了", "稍后")), "a reminder")
+        assertNull(popup("07:15", "起床", buttons = listOf("稍后", "关闭")), "an alarm")
+        assertNull(popup("会员将于明天自动扣费", buttons = listOf("知道了")))
+        assertNull(popup("Your card will be charged tomorrow", buttons = listOf("Got it")))
+        assertNull(popup("地震预警", "预计 10 秒后到达", buttons = listOf("知道了")))
+        assertNull(popup("Emergency alert", buttons = listOf("Dismiss")))
+        assertNull(popup("We use cookies", buttons = listOf("Got it")), "this agrees to something")
+    }
+
+    @Test
+    fun aQuickAnswerIsNotAWayToCloseThePage() {
+        val mail = screen { title("Lunch?"); at(0.1); text("Ann"); text("Shall we meet at noon?"); text("Yesterday"); at(0.8); button("Got it", 0.05, 0.3); button("Sounds good", 0.35, 0.6, 0.8); button("No", 0.65, 0.9, 0.8) }
+        assertNull(JunkWindows.closeButton(mail))
+    }
 }

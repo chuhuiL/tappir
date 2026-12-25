@@ -28,20 +28,20 @@ internal fun steady(e: Element, now: Int): String = when {
     else -> e.text.split(SEP).joinToString(SEP) { part ->
         val t = timeOf(part)
         when {
-            t != null && showsNow(t, now) -> "#"
+            t != null && isClock(t, now) -> "#"
             e.role != Role.Item && COUNTDOWN.containsMatchIn(part) -> part.replace(NUMBER, "#")
             else -> part
         }
     }
 }
 
-internal fun showsNow(time: Int, now: Int): Boolean {
-    val apart = if (time > now) time - now else now - time
-    return minOf(apart, DAY - apart) <= 90
-}
+/** A clock shows the minute that has begun, give or take a slow page. 12:01 at 12:00:30 is a time that someone set. */
+internal fun isClock(time: Int, now: Int): Boolean = (now - time + 5).mod(DAY) <= 70
 
 private const val DAY = 24 * 3600
 internal val NUMBER = Regex("""\d+""")
-internal val SECONDS = Regex("""\d+\s*(秒|s\b|sec\b|seconds?\b)""", RegexOption.IGNORE_CASE)
-internal val RELATIVE = Regex("""\d+\s*(秒|分钟|小时|天)(钟)?(前|后)|剩余|还剩|响铃|\d+\s*\w+ (ago|left|from now)\b""", RegexOption.IGNORE_CASE)
-private val COUNTDOWN = Regex("""^(跳过|重新(发送|获取)|获取验证码|关闭|skip|close|resend).*\d|^\d+\s*s?\s*(跳过|后|关闭|skip|close)""", RegexOption.IGNORE_CASE)
+
+// The repeats have limits: without them a page with some thousand digits would keep the phone busy for hours.
+internal val SECONDS = Regex("""\d{1,6}\s?(秒|s\b|sec\b|seconds?\b)""", RegexOption.IGNORE_CASE)
+internal val RELATIVE = Regex("""\d{1,6}\s?(秒|分钟|小时|天)(钟)?(前|后)|剩余|还剩|响铃|\d{1,6}\s?[a-z]{1,10} (ago|left|from now)\b""", RegexOption.IGNORE_CASE)
+private val COUNTDOWN = Regex("""^(跳过|重新(发送|获取)|获取验证码|关闭|skip|close|resend).{0,40}\d|^\d{1,6}\s?s?\s?(跳过|后|关闭|skip|close)""", RegexOption.IGNORE_CASE)

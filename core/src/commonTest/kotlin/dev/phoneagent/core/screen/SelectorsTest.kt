@@ -103,4 +103,53 @@ class SelectorsTest {
         val found: Element? = reader.find(icon, Selector(Role.Button, "搜索"))
         assertEquals(Role.Icon, found?.role)
     }
+
+    private fun people(vararg rows: Pair<String, String>) = screen {
+        for ((name, message) in rows) row(name, message) { node(NodeKind.Button, "删除", 30, 0.8, 0.9, edit = { copy(tappable = true) }) }
+    }
+
+    @Test
+    fun theButtonOfAnotherRowIsNotFound() {
+        val two = people("李强" to "你好", "王伟" to "在吗")
+        val saved = reader.selector(two, two.elements[1])
+        assertNull(reader.find(people("王伟" to "在吗"), saved), "李强 is gone, this is the button of 王伟")
+        assertNull(reader.find(people("李强强" to "你好"), saved), "李强强 is somebody else")
+        // Also when there was only one row on the day it was saved.
+        val one = people("李强" to "你好")
+        assertNull(reader.find(people("王伟" to "你好"), reader.selector(one, one.elements[1])))
+        // The person is still there, but without a button of his own.
+        val without = screen { row("李强", "你好"); row("王伟") { node(NodeKind.Button, "删除", 30, 0.8, 0.9, edit = { copy(tappable = true) }) } }
+        assertNull(reader.find(without, saved))
+        val alarms = alarms("07:00" to "起床", "07:00" to "吃药")
+        assertNull(reader.find(alarms("07:00" to "起床"), reader.selector(alarms, alarms.element(4)!!)))
+    }
+
+    @Test
+    fun aRowIsKnownByItsNameAndNotByItsLastMessage() {
+        val monday = people("李强" to "你好", "王伟" to "在吗")
+        val later = people("王伟" to "哈哈", "李强" to "再见")
+        assertEquals(later.elements[3], reader.find(later, reader.selector(monday, monday.elements[1])))
+    }
+
+    @Test
+    fun theHeadingOfAnotherPartDoesNotCount() {
+        val s = screen { title("工作日"); at(0.1); button("编辑"); node(NodeKind.Title, "周末"); button("编辑") }
+        val saved = reader.selector(s, s.element(1)!!)
+        assertNull(reader.find(screen { title("工作日"); at(0.1); node(NodeKind.Title, "周末"); button("编辑") }, saved))
+    }
+
+    @Test
+    fun theSameIdWithAnotherNameIsAnotherSliderOrField() {
+        fun sliders(vararg names: String) = screen {
+            for (n in names) node(NodeKind.Other) { text(n); node(NodeKind.Slider, height = 30, edit = { copy(viewId = "seekbar", state = "50%") }) }
+        }
+        val volumes = sliders("媒体音量", "通话音量")
+        val saved = reader.selector(volumes, volumes.element(2)!!)
+        assertEquals("通话音量", saved.text)
+        assertNull(reader.find(sliders("媒体音量"), saved))
+
+        fun fields(vararg names: String) = screen { names.forEach { field(description = it, id = "edit") } }
+        val form = fields("姓名", "电话")
+        assertNull(reader.find(fields("姓名"), reader.selector(form, form.element(2)!!)))
+    }
 }

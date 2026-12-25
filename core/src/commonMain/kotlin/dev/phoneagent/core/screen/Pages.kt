@@ -7,31 +7,54 @@ import dev.phoneagent.core.contract.RawNode
 import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.WindowKind
 
 /** Knows which elements sit in a list, whose rows change, and which belong to the page itself. */
 private class Lists(raw: RawScreen) {
     private val byRef = raw.nodes.associateBy { it.ref }
 
-    operator fun contains(ref: Int): Boolean =
-        generateSequence(byRef[ref]) { byRef[it.parent] }.drop(1).take(100).any(::isList)
+    /** Android calls the frame around a heading and its list scrollable too. */
+    private val frames = raw.nodes.filter { it.kind == NodeKind.List }.flatMapTo(mutableSetOf()) { n -> around(n.ref).map { it.ref } }
 
-    private fun isList(n: RawNode) = n.kind == NodeKind.List || n.scrollable && n.kind != NodeKind.Web
+    operator fun contains(ref: Int): Boolean = around(ref).any(::isList)
+
+    fun isInWeb(ref: Int): Boolean = around(ref).any { it.kind == NodeKind.Web }
+
+    private fun around(ref: Int) = generateSequence(byRef[ref]) { byRef[it.parent] }.drop(1).take(100)
+
+    private fun isList(n: RawNode) = n.kind == NodeKind.List || n.scrollable && n.kind != NodeKind.Web && n.ref !in frames
 }
 
-/** What the page calls itself: its heading, else what the phone reports, else the text in the bar at the top. */
+/**
+ * What the page calls itself: its heading, else what the phone reports, else the text in the bar at the top. A name that
+ * opens something, as in a chat, and the title of a web page count too when all the phone reports is the name of the app.
+ */
 internal fun pageTitle(raw: RawScreen, elements: List<Element>, dialogOpen: Boolean): String {
     if (dialogOpen) return elements.firstOrNull { it.role == Role.Dialog }?.text ?: ""
     val lists = Lists(raw)
-    fun top(role: Role, below: Double) = elements.firstOrNull {
-        it.role == role && it.number == 0 && it.box.top < below && it.ref !in lists && isTitle(it.text)
+    val tips = raw.windows.filter { it.kind == WindowKind.Dialog }.map { it.id }.let { ids -> raw.nodes.filter { it.window in ids }.mapTo(mutableSetOf()) { it.ref } }
+    fun top(role: Role, below: Double, web: Boolean = true) = elements.firstOrNull {
+        it.role == role && it.number == 0 && it.box.top < below && it.ref !in lists && it.ref !in tips && isTitle(it.text) && (web || !lists.isInWeb(it.ref))
     }?.text
     val reported = clean(raw.page).takeIf(::isForPeople)
-    return top(Role.Title, 0.15)
+    return top(Role.Title, 0.15, web = false)
         ?: reported?.takeIf { fold(it) != fold(raw.appName) }
+        ?: top(Role.Text, 0.12, web = false)
+        ?: raw.nodes.firstOrNull { it.kind == NodeKind.Web && it.visible }?.let { short(it.text.ifEmpty { it.description }, 60) }?.ifEmpty { null }
         ?: top(Role.Text, 0.12)
+        ?: nameInBar(raw, elements)
+        // The name on a contact card stands below the photo and can be held to copy it.
+        ?: elements.firstOrNull { !it.canTap && it.box.top < 0.45 && "title" in idWords(it.viewId).lowercase() && it.ref !in lists && isTitle(it.label) }?.label
         ?: top(Role.Title, 0.3)
         ?: reported ?: ""
 }
+
+/** "10086" between the back button and the phone button of a chat. Descriptions of icons are no names. */
+private fun nameInBar(raw: RawScreen, elements: List<Element>): String? = elements.firstOrNull { e ->
+    e.role == Role.Item && e.number > 0 && e.box.top < 0.12 && e.box.height < 0.12 && isTitle(e.label) && !SEARCH.containsMatchIn(e.label) &&
+        elements.any { it.number > 0 && it.box.width < 0.2 && it.box.right <= e.box.left + 0.05 && e.box.center.y in it.box.top..it.box.bottom } &&
+        raw.nodes.any { it.box.top < 0.12 && clean(it.text) == e.label }
+}?.label
 
 /** Names and phone numbers are titles. Clocks and "9 小时后响铃" are not. */
 private fun isTitle(s: String) =
@@ -78,20 +101,42 @@ private fun pageWord(e: Element): String? = foldName(e.label).takeIf { it.length
 internal fun isPage(screen: Screen, mark: PageMark): Boolean {
     val here = markOf(screen)
     if (here.app != mark.app || (DIALOG in here.landmarks) != (DIALOG in mark.landmarks)) return false
-    if (steadyTitle(here.title, screen.raw.appName) != steadyTitle(mark.title, screen.raw.appName)) return false
+    val lower = isLower(screen, here.title, mark.title)
+    if (steadyTitle(here.title, screen.raw.appName) != steadyTitle(mark.title, screen.raw.appName) && !lower) return false
 
     val present = here.landmarks.toSet()
     fun openTabs(all: Collection<String>) = all.filter { it.startsWith(OPEN_TAB) }
     if (openTabs(mark.landmarks).any { it !in present } && openTabs(present).isNotEmpty()) return false
 
     val expected = mark.landmarks.filter { it != DIALOG }
+    val titleProvesNothing = mark.title.isEmpty() || fold(mark.title) == fold(screen.raw.appName) || expected.any { it.startsWith("row:") }
     // Nothing to compare but the title. Rows are here only when the title proves nothing.
-    if (expected.isEmpty()) return present.none { if (mark.title.isEmpty()) it != DIALOG else it.startsWith("row:") }
+    if (expected.isEmpty()) return lower || present.none { if (titleProvesNothing) it != DIALOG else it.startsWith("row:") }
+    fun share(of: List<String>) = of.count { it in present }.toDouble() / of.size
     // Buttons come and go, and a keyboard may cover half of a form, so a title needs little support.
-    val share = expected.count { it in present }.toDouble() / expected.size
-    val titleProvesNothing = mark.title.isEmpty() || expected.any { it.startsWith("row:") }
-    return if (!titleProvesNothing) expected.size < 3 || share >= 0.25 else share >= 0.5
+    if (!titleProvesNothing) return expected.size < 3 || share(expected) >= 0.25
+    // Without a title neither a back button nor the id that all rows of an app share may decide.
+    val telling = expected.filterNot { EVERYWHERE.matches(it.substringAfter(':')) }
+    val rows = telling.any { it.startsWith("row:") }
+    return share(telling.filterNot { rows && it.startsWith("id:") }.ifEmpty { expected }) >= 0.5 ||
+        mark.title.isNotEmpty() && hasSameFrame(screen, expected, present)
 }
+
+/** The first page of the settings shows other rows after scrolling, but the search bar above them is the same. */
+private fun hasSameFrame(screen: Screen, expected: List<String>, present: Set<String>): Boolean {
+    val lists = Lists(screen.raw)
+    val frame = screen.elements.filter { it.number > 0 && it.ref !in lists }
+        .mapNotNull { if (it.role == Role.Item) rowLandmark(it) else landmark(it) }.filterNot { EVERYWHERE.matches(it.substringAfter(':')) }
+    return frame.isNotEmpty() && frame.all { it in expected } && expected.all { it in present || it.startsWith("row:") }
+}
+
+/** These stand on every page and prove nothing. */
+private val EVERYWHERE = Regex("返回|后退|向上导航|转到上一层级|更多|更多选项|关闭|back|up|navigateup|more|moreoptions|close")
+
+/** On a shorter phone the heading [wanted] sits a little lower than where a heading is looked for. */
+private fun isLower(screen: Screen, title: String, wanted: String): Boolean =
+    wanted.isNotEmpty() && (title.isEmpty() || fold(title) == fold(screen.raw.appName)) &&
+        Lists(screen.raw).let { lists -> screen.elements.any { it.number == 0 && it.box.top < 0.2 && it.ref !in lists && fold(it.text) == fold(wanted) } }
 
 /** "12月24日" is the same calendar page as "12月25日", but the note "12月24日计划" is not "12月25日计划". */
 private fun steadyTitle(title: String, appName: String): String {

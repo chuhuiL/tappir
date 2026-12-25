@@ -5,6 +5,7 @@ import dev.phoneagent.core.contract.Element
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.WindowKind
 
 /** Says in one line what a move did. The most important fact comes first, because models stop reading early. */
 internal class Comparison(
@@ -16,11 +17,12 @@ internal class Comparison(
     private val nowBefore: Int,
     private val nowAfter: Int,
 ) {
-    private val newApp = before.app != after.app
+    /** Android doesn't say whose window it is that asks for a permission. */
+    private val newApp = before.app != after.app && before.app.isNotEmpty() && after.app.isNotEmpty()
     private val locked = after.raw.locked && !before.raw.locked
     private val scrolled = move is Move.Scroll || move is Move.Drag
     private val pageChanged = newApp || locked || before.dialogOpen != after.dialogOpen ||
-        !scrolled && move !is Move.Type && !isPage(after, markOf(before)) && !sameField()
+        !scrolled && move !is Move.Type && !isPage(after, markOf(before)) && !sameField() && !titleCounts()
 
     private val pairs: List<Pair<Element, Element>>
     private val gone: List<Element>
@@ -50,6 +52,14 @@ internal class Comparison(
         f.focused && before.elements.any { it.role == Role.Input && it.viewId == f.viewId && fold(it.text) == fold(f.text) }
     }
 
+    /** "已选择 1 项" and "已选择 2 项" head the same page. Longer numbers are people. */
+    private fun titleCounts(): Boolean {
+        fun words(s: Screen) = s.title.replace(COUNT, "#")
+        val a = before.elements.mapTo(mutableSetOf()) { it.text }
+        val b = after.elements.mapTo(mutableSetOf()) { it.text }
+        return before.title != after.title && words(before) == words(after) && a.count { it in b } * 2 >= maxOf(a.size, b.size)
+    }
+
     /** Two meetings may both be called "今天". Only one of a kind, or one that stayed where it was, is the same one. */
     private fun isSameThing(a: Element, b: Element): Boolean {
         fun only(e: Element, s: Screen) = s.elements.count { it.role == e.role && fold(it.label) == fold(e.label) } == 1
@@ -64,7 +74,9 @@ internal class Comparison(
     private fun isAt(a: Element, b: Element) = abs(a.box.left - b.box.left) < 0.02 && abs(a.box.top - b.box.top) < 0.01
 
     fun change(): Change {
-        val fate = whatBecameOf(typed, before, after, move, !pageChanged)
+        val secrets = (before.elements + after.elements).filter { it.secret }.map { it.text }
+        val known = typed.mapValues { (name, text) -> if (name in secrets || SECRET.containsMatchIn(name)) "•••" else text }
+        val fate = whatBecameOf(known, before, after, move, !pageChanged)
         val sent = fate as? TypedText.Submitted
         val facts = mutableListOf<String>()
         sent?.let { facts += submission(it) }
@@ -77,10 +89,8 @@ internal class Comparison(
     private fun submission(sent: TypedText.Submitted): String {
         val start = say("输入框里的字已经提交", "The typed text was submitted")
         if (sent.seenAs != null) return start + say("，页面上出现了", " and now shows on the page: ") + say.quote(short(sent.seenAs))
-        val secrets = (before.elements + after.elements).filter { it.secret }.map { it.text }
         return start + say("：", ": ") + sent.fields.entries.joinToString(say("，", ", ")) { (name, text) ->
-            val shown = if (name in secrets) "•••" else short(text)
-            if (name.isBlank()) shown else "$name=$shown"
+            if (name.isBlank()) short(text) else "$name=${short(text)}"
         }
     }
 
@@ -115,8 +125,11 @@ internal class Comparison(
         appeared(sent)?.let { facts += it }
         val lost = names(gone)
         if (lost.isNotEmpty() && !(scrolled && facts.isNotEmpty())) facts += say("消失了：", "Gone: ") + lost
+        if (facts.isEmpty() && sent == null && keyboard(before) != keyboard(after)) facts += if (keyboard(after)) say("键盘弹出来了", "The keyboard opened") else say("键盘收起来了", "The keyboard closed")
         return facts
     }
+
+    private fun keyboard(s: Screen) = s.raw.windows.any { it.kind == WindowKind.Keyboard }
 
     private fun appeared(sent: TypedText.Submitted? = null): String? {
         // A message that shows up with "发送失败" has to be named in full.
@@ -135,21 +148,27 @@ internal class Comparison(
         // Which of two alarms at 07:00 it was, only the row can tell.
         val alike = after.elements.count { it.role == b.role && it.label == b.label } > 1
         val name = short(rowOf(b, after)?.text?.takeIf { alike } ?: nameOf(b))
-        val empty = say("空", "empty")
         fun turned(from: String, to: String) = "$name: $from → $to"
         return when {
             a.on != b.on && a.role == Role.Radio -> turned(radio(a.on), radio(b.on))
             a.on != b.on -> turned(switch(a.on), switch(b.on))
-            a.content != b.content -> turned(short(a.content).ifEmpty { empty }, short(b.content).ifEmpty { empty })
+            a.content != b.content -> "$name: " + fromTo(a.content, b.content)
             b.selected && !a.selected -> say("选中了${say.quote(name)}", "${say.quote(name)} is selected")
             a.selected && !b.selected && pairs.none { (x, y) -> y.selected && !x.selected } -> say("不再选中${say.quote(name)}", "${say.quote(name)} is no longer selected")
             a.text != b.text && a.role != Role.Input && !onlyTicked(a, b) ->
-                if (a.label == b.label && a.text != a.label && b.text != b.label) turned(short(a.text.substringAfter(SEP)), short(b.text.substringAfter(SEP)))
-                else "${short(a.text)} → ${short(b.text)}"
+                if (a.label == b.label && a.text != a.label && b.text != b.label) "$name: " + fromTo(a.text.substringAfter(SEP), b.text.substringAfter(SEP))
+                else fromTo(a.text, b.text)
             a.number > 0 && b.number == 0 -> say("${say.quote(name)}现在不能用了", "${say.quote(name)} is not available any more")
             a.number == 0 && b.number > 0 -> say("${say.quote(name)}现在可以用了", "${say.quote(name)} is available now")
             else -> null
         }
+    }
+
+    /** Two long texts that start alike are shown from where they part. */
+    private fun fromTo(a: String, b: String): String {
+        val same = a.commonPrefixWith(b).length
+        fun part(s: String) = (if (same > 20 && maxOf(a.length, b.length) > 40) "…" + short(s.drop(same - 5)) else short(s)).ifEmpty { say("空", "empty") }
+        return "${part(a)} → ${part(b)}"
     }
 
     private fun switch(on: Boolean?) = if (on == null) "?" else if (on) say("开", "on") else say("关", "off")
@@ -167,16 +186,19 @@ internal class Comparison(
         val y = timeOf(b.text)
         if (x != null && y != null) {
             val apart = if (x > y) x - y else y - x
-            return showsNow(x, nowBefore) && showsNow(y, nowAfter) ||
-                apart <= passed + 5 || // With seconds, such as a stopwatch.
+            return isClock(x, nowBefore) && isClock(y, nowAfter) ||
+                apart <= passed + 2 || // With seconds, such as a stopwatch.
                 before.raw.takenAtMs == 0L && apart <= 60 // The driver knows no time.
         }
-        val m = NUMBER.findAll(a.text).map { it.value.toLongOrNull() ?: 0 }.toList()
-        val n = NUMBER.findAll(b.text).map { it.value.toLongOrNull() ?: 0 }.toList()
+        fun numbers(e: Element, now: Int) = e.text.split(SEP).filterNot { part -> timeOf(part)?.let { isClock(it, now) } ?: false }
+            .flatMap { part -> NUMBER.findAll(part).map { it.value.toLongOrNull() ?: 0 } }
+        val m = numbers(a, nowBefore)
+        val n = numbers(b, nowAfter)
         // "9 小时 34 分钟后响铃" may lose a minute. Half an hour more means that the alarm was moved.
         val step = (m.lastOrNull() ?: 0) - (n.lastOrNull() ?: 0)
-        val most = if (SECONDS.containsMatchIn(a.text) || a.number > 0) passed + 5 else passed / 60 + 1
-        return m.dropLast(1) == n.dropLast(1) && step in -most..most
+        val most = if (SECONDS.containsMatchIn(a.text) || a.number > 0) passed + 2 else passed / 60 + 1
+        // Only "5 秒前" goes up by itself. "30 秒" that became "35 秒" was set by someone.
+        return m.dropLast(1) == n.dropLast(1) && step in (if (RELATIVE.containsMatchIn(a.text)) -most else 0)..most
     }
 
     /** No text and no state changed. */
@@ -185,7 +207,7 @@ internal class Comparison(
         val field = (move as? Move.Type)?.let { t -> before.element(t.element)?.takeIf { fold(it.content) == fold(t.text) && it.content.isNotEmpty() } }
         return when {
             field != null -> Change(say("${say.quote(nameOf(field))}里本来就是", "${say.quote(nameOf(field))} already said ") + say.quote(short(field.content)), nothing = true)
-            before.fingerprint != after.fingerprint -> Change(say("屏幕有变化，但文字和状态都没变", "The screen changed, but no text or state did"))
+            before.fingerprint != after.fingerprint -> Change(say("列出来的内容没变，屏幕别的地方变了", "What is listed is the same, but something else on the screen changed"))
             before.blind && after.blind && !samePicture() -> Change(say("这一屏没有元素列表，变化要看截图", "No element list for this screen, compare the pictures"))
             moved -> Change(say("内容的位置动了，文字和状态没变", "Things moved, but no text or state changed"))
             pictureChanged() -> Change(say("文字和状态没变，但画面变了，看截图", "No text or state changed, but the picture did"))
@@ -199,10 +221,15 @@ internal class Comparison(
         return after.raw.picture?.jpeg?.contentEquals(a.jpeg) ?: false
     }
 
-    /** A clock changes a few bytes of the file. A tenth more or less is a different picture. */
+    /** A clock changes a few bytes of the file. Two hundredths more or less is a different picture. */
     private fun pictureChanged(): Boolean {
         val a = before.raw.picture ?: return false
         val b = after.raw.picture ?: return false
-        return a.width == b.width && a.height == b.height && abs(a.jpeg.size - b.jpeg.size.toDouble()) > a.jpeg.size * 0.1
+        return a.width == b.width && a.height == b.height && abs(a.jpeg.size - b.jpeg.size.toDouble()) > a.jpeg.size * 0.02
+    }
+
+    private companion object {
+        val COUNT = Regex("""(?<!\d)\d{1,3}(?!\d)""")
+        val SECRET = Regex("""密码|口令|验证码|安全码|passw|passcode|\bpin\b|\bcv[vc]\b""", RegexOption.IGNORE_CASE)
     }
 }

@@ -4,6 +4,7 @@ import dev.phoneagent.core.contract.Box
 import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.RawNode
 import dev.phoneagent.core.contract.RawScreen
+import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.WindowKind
 
 internal class Node(val raw: RawNode, val order: Int) {
@@ -16,7 +17,12 @@ internal class Node(val raw: RawNode, val order: Int) {
     /** A person can see it. */
     var shown = false
 
-    val text = if (raw.secret || raw.editable) "" else clean(raw.text)
+    /** Its place when the tree is read from top to bottom, and the place of the last node in it. */
+    var first = 0
+    var last = 0
+
+    // A box holds only so many letters. A long text in a tiny one is there for us and not for people.
+    val text = if (raw.secret || raw.editable || raw.kind == NodeKind.Web) "" else clean(raw.text).take((raw.box.area / LETTER).coerceIn(0.0, 1e6).toInt())
 
     // Nobody sees these two on the display, so they get room for a name and not for a story.
     val description = short(raw.description, 120)
@@ -28,11 +34,14 @@ internal class Node(val raw: RawNode, val order: Int) {
 
     fun ancestors(): Sequence<Node> = generateSequence(parent) { it.parent }
 
-    fun isInside(other: Node) = ancestors().any { it === other }
+    fun isInside(other: Node) = first > other.first && last <= other.last
 
     /** The smallest thing that holds both, or null when nothing does. */
     fun shared(other: Node): Node? = ancestors().firstOrNull { it === other || other.isInside(it) }
 }
+
+/** About 5 by 9 pixels on a common phone, less than any readable letter takes. */
+private const val LETTER = 2e-5
 
 internal val Box.area get() = width * height
 
@@ -46,7 +55,7 @@ private const val EDGE = 0.002
 
 /** About 4 pixels across or 9 down on a common phone. Nobody can read a text of that size. */
 private const val TINY = 0.004
-private val DISPLAY = Box(0.0, 0.0, 1.0, 1.0)
+internal val DISPLAY = Box(0.0, 0.0, 1.0, 1.0)
 
 internal fun link(nodes: List<RawNode>): List<Node> {
     val all = nodes.mapIndexed { i, n -> Node(n, i) }
@@ -55,10 +64,23 @@ internal fun link(nodes: List<RawNode>): List<Node> {
     val rows = if (nodes.any { it.parent >= 0 }) emptyList() else all.filter { it.raw.kind == NodeKind.Item && it.raw.tappable && it.raw.box.area < 0.5 }
     for (n in all) {
         val p = byRef[n.raw.parent] ?: rows.filter { it !== n && it.raw.box.area > n.raw.box.area && it.raw.box.covers(n.raw.box) }.minByOrNull { it.raw.box.area } ?: continue
-        if (p === n || p.raw.window != n.raw.window || p.isInside(n)) continue
+        if (p === n || p.raw.window != n.raw.window || p.ancestors().any { it === n }) continue
         n.parent = p
         p.kids += n
     }
+    // Without recursion: a page decides how deep its tree is.
+    var place = 0
+    val open = ArrayDeque<Node>()
+    for (root in all) if (root.parent == null) {
+        open += root
+        while (open.isNotEmpty()) {
+            val n = open.removeLast()
+            n.first = ++place
+            n.last = place
+            open += n.kids
+        }
+    }
+    for (n in all.sortedByDescending { it.first }) n.parent?.let { it.last = maxOf(it.last, n.last) }
     return all
 }
 
@@ -74,27 +96,45 @@ internal class Tree(raw: RawScreen) {
         fun kind(n: Node) = kinds[n.raw.window] ?: WindowKind.App
 
         for (n in all) {
-            n.box = n.ancestors().filter { it.raw.scrollable && it.raw.box.area > 0 }.fold(n.raw.box.cut(DISPLAY)) { box, list -> box.cut(list.raw.box) }
+            n.box = n.ancestors().filter { it.raw.scrollable }.fold(n.raw.box.cut(DISPLAY)) { box, list -> box.cut(list.raw.box) }
         }
         val visible = all.filter { it.raw.visible && it.box.width >= TINY && it.box.height >= TINY }
 
         // Android reports the window in front first.
-        val front = raw.windows.firstOrNull { w ->
+        val popUps = raw.windows.filter { w ->
             w.kind == WindowKind.Dialog && visible.any { it.raw.window == w.id && (it.speaks || it.touchable || it.box.area > 0.02) }
         }
-        dialog = front?.let { clean(it.title).takeIf(::isForPeople) ?: "" }
+        fun canBeUsed(w: RawWindow) = visible.any { it.raw.window == w.id && it.touchable }
+        fun isTip(w: RawWindow) = !canBeUsed(w) && visible.any { it.raw.window == w.id && it.text.isNotEmpty() }
+        // Words with nothing to tap lie on a page that can still be used. Without such a page they are a sign like "正在加载".
+        val usablePage = raw.windows.any { it.kind == WindowKind.App && canBeUsed(it) }
+        val tips = if (popUps.all(::isTip) && usablePage) popUps.map { it.id } else emptyList()
+        // Android hides everything in a window that asks for a permission, except its title.
+        val closed = raw.windows.firstOrNull { it.kind == WindowKind.Dialog && clean(it.title).isNotEmpty() }.takeIf { popUps.isEmpty() && !usablePage }
+        val front = popUps.firstOrNull(::canBeUsed) ?: popUps.firstOrNull().takeIf { tips.isEmpty() } ?: closed
+        dialog = front?.let { short(it.title, 60).takeIf(::isForPeople) ?: "" }
+        fun shade() = tallSystemWindow(visible.filter { kind(it) == WindowKind.System })
+        val inFront = raw.windows.filter { it.app == raw.app }.map { it.kind }
         val page = when {
             front != null -> visible.filter { it.raw.window == front.id }
-            else -> frontPage(raw, visible.filter { kind(it) == WindowKind.App }).ifEmpty { tallSystemWindow(visible.filter { kind(it) == WindowKind.System }) }
+            // The app behind the open shade is still in the tree.
+            WindowKind.System in inFront && WindowKind.App !in inFront && shade().isNotEmpty() -> shade()
+            else -> frontPage(raw, visible.filter { kind(it) == WindowKind.App }).ifEmpty { shade() } + visible.filter { it.raw.window in tips }
         }
 
         val keyboard = keyboardTop(visible.filter { kind(it) == WindowKind.Keyboard })
         for (n in page) n.box = n.box.copy(bottom = minOf(n.box.bottom, keyboard))
         val free = page.filter { it.box.height >= TINY }
 
-        val painters = free.filter { it.raw.kind == NodeKind.Image || it.text.isNotEmpty() || it.raw.tappable }
+        val withText = free.filter { it.text.isNotEmpty() }.flatMapTo(mutableSetOf()) { it.ancestors() }
+        val lastTappable = free.lastOrNull { it.raw.tappable }?.order ?: -1
+        // A picture over the whole page with nothing to tap on it is a watermark; the page shines through.
+        val painters = free.filter {
+            if (it.raw.kind == NodeKind.Image) it.box.area < 0.8 || it.raw.tappable || lastTappable > it.order
+            else it.text.isNotEmpty() || it.raw.tappable && it in withText
+        }
         val buried = buriedLayers(free)
-        nodes = free.filterNot { n -> n in buried || painters.any { it.hides(n, free) } }
+        nodes = free.filterNot { n -> n in buried || painters.any { it.hides(n) } }
         for (n in nodes) n.shown = true
 
         val window = page.firstOrNull()?.raw?.window
@@ -120,14 +160,11 @@ internal class Tree(raw: RawScreen) {
         return if (docked) keys.minOf { it.box.top } else 1.0
     }
 
-    /** True when this node is drawn over [n]. The tree says nothing about paint, so only clear cases count. */
-    private fun Node.hides(n: Node, page: List<Node>): Boolean {
-        if (order <= n.order || !box.covers(n.box) || n.isInside(this) || isInside(n)) return false
-        // A picture over the whole page with nothing to tap on it is a watermark; the page shines through.
-        if (raw.kind == NodeKind.Image) return box.area < 0.8 || raw.tappable || page.any { it.order > order && it.raw.tappable }
+    /** True when this painter is drawn over [n]. The tree says nothing about paint, so only clear cases count. */
+    private fun Node.hides(n: Node): Boolean {
+        if (order <= n.order || raw.window != n.raw.window || !box.covers(n.box) || n.isInside(this) || isInside(n)) return false
         // Texts side by side in one row often have boxes that overlap.
-        if ((shared(n)?.box?.height ?: 1.0) < 0.25) return false
-        return text.isNotEmpty() || raw.tappable && page.any { it.text.isNotEmpty() && it.isInside(this) }
+        return raw.kind == NodeKind.Image || (shared(n)?.box?.height ?: 1.0) >= 0.25
     }
 
     /**
@@ -135,10 +172,12 @@ internal class Tree(raw: RawScreen) {
      * same size run into each other, only the upper one can be read.
      */
     private fun buriedLayers(page: List<Node>): Set<Node> {
-        val texts = mutableMapOf<Node, MutableList<Node>>()
-        for (t in page) if (t.text.isNotEmpty()) for (a in t.ancestors()) if (a.box.area > 0.5) texts.getOrPut(a) { mutableListOf() } += t
+        val stacks = page.filter { it.parent != null && it.box.area > 0.5 }.groupBy { it.parent }.values.filter { it.size > 1 }
+        val texts = stacks.flatten().associateWith { mutableListOf<Node>() }
+        if (texts.isNotEmpty()) for (t in page) if (t.text.isNotEmpty()) for (a in t.ancestors()) texts[a]?.add(t)
         val buried = mutableSetOf<Node>()
-        for (layers in texts.keys.filter { it.parent != null }.groupBy { it.parent }.values) {
+        for (stack in stacks) {
+            val layers = stack.filter { texts.getValue(it).isNotEmpty() }
             // The last ones are on top. More than a few would be no page but an attempt to keep us busy.
             val upper = layers.sortedBy { it.order }.takeLast(5).filter { texts.getValue(it).size >= 3 }
             buried += layers.filter { low ->
