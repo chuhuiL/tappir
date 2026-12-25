@@ -246,8 +246,12 @@ private class Cleaner(private val from: Shortcut) {
     fun clean(): Shortcut {
         // A line break in the sentence is fine here and refused over there.
         s = s.copy(sentence = visible(s.sentence), goals = s.goals.map(::visible), name = visible(s.name), about = visible(s.about), author = visible(s.author))
+        // Braces around something that is no blank of this shortcut are just braces around words.
+        val known = from.blanks.map { it.name }.toSet()
+        s = s.mapTemplates { t -> rebuild(pieces(t).map { p -> if (p is Piece.Hole && (p.name !in known || p.part != null && p.part !in Blanks.parts)) Piece.Plain(listOfNotNull(p.name, p.part).joinToString(":")) else p }) }
         // What the owner filled in, wherever it was written out again.
         for (b in from.blanks.sortedByDescending { it.usual.length }) if (b.usual.isNotBlank()) hide(b.usual.trim(), b.name)
+        for (i in blanks.indices) if (!isImpersonal(blanks[i].name)) rename(i, newName(if (blanks[i].kind == BlankKind.Person) say.who else say.thing))
         // Blanks the owner turned back into words: typed or tapped texts that stand in the sentence.
         for ((words, name) in s.routes.flatMap { r -> r.steps.flatMap(::ownWords) }.distinctBy { it.first }.sortedByDescending { it.first.length }) {
             if (places(plainText(s.sentence), words).isEmpty()) continue
@@ -266,6 +270,10 @@ private class Cleaner(private val from: Shortcut) {
             })
             if (f.tail) s = s.copy(sentence = cutTail(s.sentence, f.words, blank))
             for (words in f.words.split('\u0000').map(Words::core)) if (words.any { it.isLetterOrDigit() } && (words.length > 1 || !f.tail)) hide(words, blank)
+            // "QQ12345678" is one word, and the number has to go all the same.
+            s = s.copy(sentence = rebuild(pieces(s.sentence).flatMap { p ->
+                if (p !is Piece.Plain || f.words !in p.text) listOf(p) else p.text.split(f.words).flatMapIndexed { i, t -> if (i == 0) listOf(Piece.Plain(t)) else listOf(Piece.Hole(blank), Piece.Plain(t)) }
+            }))
         }
         val shown = blanks.map { b ->
             val choices = b.choices.takeIf { all -> all.all { UiWords.only(it, s.sentence) || Words.isNumeric(it) && it.length < 5 } }.orEmpty()

@@ -70,6 +70,8 @@ class SharedShortcutFilesTest {
         assertEquals("给{谁}打电话", sentence("给李娜打电话"))
         assertEquals("告诉{谁}{内容}", sentence("告诉李娜我晚点到"))
         assertEquals("打电话给{号码}", sentence("打电话给138-0013 8000"))
+        assertEquals("加QQ{号码}", sentence("加QQ12345678"))
+        assertEquals("给{谁}打电话", sentence("给{李娜}打电话"))
         assertEquals("把会议纪要发给{谁}", sentence("把会议纪要发给王总"))
         assertEquals("打开和{谁}的聊天", sentence("打开和张建国的聊天"))
         assertEquals("发邮件到{邮箱}", sentence("发邮件到lina@example.com"))
@@ -146,6 +148,22 @@ class SharedShortcutFilesTest {
             val file = files.export(Shortcut(id = "a", name = Naming.name(said, lang), sentence = said, about = said, lang = lang, risk = Risk.OwnerOnly))
             for (secret in secrets.split(' ')) assertFalse(secret in file, "$said: $secret in $file")
             assertTrue(Blanks.names(ok(file, lang).shortcut.sentence).isNotEmpty())
+        }
+    }
+
+    /** Any mixture of words, names, blanks and signs: no crash, no number, and the other phone can read it. */
+    @Test
+    fun oddSentencesAreCleanedToo() {
+        val random = Random(3)
+        val parts = listOf("给", "周", "李", "李娜", "王强、", "Anna", "Anna's", "my", "call", "text", "saying", "that", "and", "@", "发短信", "说", "告诉", "：", ":", "「", "」", "“", "13800138000", "415.555.2671", "{谁}", "{内容}", "{", "}", " ", "，", "\n", "的", "😀", "J.", "'s", "a@b.cc", "https://a.b/c", "密码是4711", "我", "，然后", "\u0000")
+        repeat(4000) { n ->
+            val s = (0..random.nextInt(9)).joinToString(if (random.nextBoolean()) " " else "") { parts[random.nextInt(parts.size)] }
+            if (s.isBlank()) return@repeat
+            val lang = Lang.entries[n % 2]
+            val file = files.export(Shortcut(id = "a", name = Naming.name(s, lang), sentence = s, blanks = Blanks.names(s).map { Blank(it) }, lang = lang, risk = Risk.OwnerOnly))
+            for (secret in listOf("8001", "2671", "a@b", "a.b/c")) assertFalse(secret in file, s)
+            val back = files.check(file, lang)
+            assertTrue(back is ImportCheck.Ok || "sentence" in (back as ImportCheck.Bad).why, "$s: $back")
         }
     }
 

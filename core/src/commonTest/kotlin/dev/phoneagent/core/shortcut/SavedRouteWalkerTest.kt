@@ -179,6 +179,7 @@ class SavedRouteWalkerTest {
         assertIs<Walk.Lost>(walk)
         assertEquals(1, walk.atStep)
         assertEquals(1, p.sent.size)
+        assertFalse(Move.Back in p.phone.moves)
     }
 
     @Test
@@ -274,6 +275,27 @@ class SavedRouteWalkerTest {
             assertEquals("", p.opened)
         }
         for (same in listOf("Anna", "Anna Smith", "Anna, 555 0100", "anna (work)")) assertIs<Walk.Finished>(PagedPhone(listOf(row(1, "Bob"), row(2, same))).call("Anna"), same)
+    }
+
+    /** The second 删除 was the alarm at 8 on that day. Today there is one more in front of it. */
+    @Test
+    fun aPlaceInAListIsNoProof() = runTest {
+        suspend fun delete(saved: Selector, vararg rows: RawNode): Pair<Walk, List<Int>> {
+            val gone = mutableListOf<Int>()
+            lateinit var phone: FakePhone
+            val list = FakePage("clock", "时钟", "闹钟", { rows.toList() }) { m, n -> if (m is Move.Tap || m is Move.Type) gone += n!!.ref }
+            phone = FakePhone(FakePage("com.launcher", "桌面", "桌面", { emptyList() }) { m, _ -> if (m is Move.OpenApp) phone.show(list) })
+            val move = if (saved.role == Role.Input) Move.Type(text = "30") else Move.Tap()
+            val route = Route(Platform.Android, "clock", steps = listOf(RouteStep(PageMark(""), Move.OpenApp("时钟")), RouteStep(PageMark("clock", "闹钟"), move, saved, PageMark("clock", "闹钟"))))
+            return SavedRouteWalker(TestReader { TestState() }).walk(route, TaskRecord("w", "", Lang.Zh, 0), TestGate(phone)) { _, _ -> } to gone
+        }
+        val (walk, gone) = delete(Selector(Role.Button, "删除", nth = 1), row(1, "删除", NodeKind.Button), row(2, "删除", NodeKind.Button), row(3, "删除", NodeKind.Button))
+        assertIs<Walk.Lost>(walk)
+        assertContains(walk.why, "3")
+        assertEquals(emptyList(), gone)
+        assertEquals(listOf(1), delete(Selector(Role.Button, "删除"), row(1, "删除", NodeKind.Button)).second)
+        // The fields of a form keep their order.
+        assertEquals(listOf(2), delete(Selector(Role.Input, "时间", nth = 1), row(1, "", NodeKind.Input, hint = "时间"), row(2, "", NodeKind.Input, hint = "时间")).second)
     }
 
     /** Phones bring an app back on the page where it was left, and that is the last page of the route. */

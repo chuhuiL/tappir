@@ -38,6 +38,12 @@ internal object Personal {
         "秦皇岛 汤圆 牛奶 牛肉 牛排 梅花 梅雨 关机 关于 关掉 关注 关灯 费用 费率 纪念 纪录 纪要 舒服 向上 向下 向左 向右 向前 左边 左侧 童话 童装 孔雀 易拉宝 龙虾 田地 文字 文章 文件 文本 文档 文具 周末 周边 周围 周报 " +
         "季度 季节 章节 管理 管家 祝福 祝贺 席位 谷歌 谷物 叶子 花 林区 严重 严格 于是 康熙 岳父 岳母 小时 小区 小说 小米 小吃 小程序 小红书 小店 小票 小费 小号 小组 小学 小猫 小狗 小孩 小朋友 老人 老师 老家 老板 老婆 老公 老妈 老爸 老地方 老样子 老规矩 阿里").split(' ').toSet()
 
+    private val me = Regex("^(?:$ME)")
+    private val mine = Regex("^$MINE")
+    /** "{谁}, Bob" and "{谁} and Bob" */
+    private val listAfterBlank = Regex("\\u0000(?:,|\\s(?:and|&))?\\s$")
+    private val blankAlone = Regex("^\\u0000[」”\"]?(?:$|[^\\u0000A-Za-z0-9\\u4E00-\\u9FFF])")
+
     // English names are capitalised, or stand right behind "call" and its like.
 
     private val calls = "call text message msg email e-mail mail tell ask remind ping dial".split(' ').toSet()
@@ -97,7 +103,7 @@ internal object Personal {
     private fun message(s: String): Find? {
         fun rest(r: Regex) = r.find(s)?.let { s.substring(it.range.last + 1) }?.takeIf { t ->
             // A blank alone is the message already, whatever else is to be done after it.
-            t.any { it.isLetterOrDigit() } && !Regex("^\\u0000[」”\"]?(?:$|[^\\u0000A-Za-z0-9\\u4E00-\\u9FFF])").containsMatchIn(t)
+            t.any { it.isLetterOrDigit() } && !blankAlone.containsMatchIn(t)
         }
         val words = said.firstNotNullOfOrNull(::rest) ?: passing.firstNotNullOfOrNull(::rest)?.takeIf { !UiWords.only(it) } ?: return null
         return Find(words, BlankKind.Text, What.Message, tail = true)
@@ -110,10 +116,10 @@ internal object Personal {
 
     private fun names(s: String): Sequence<String> =
         nameZh.asSequence().flatMap { it.findAll(s) }.map { it.groupValues[1].trim() }
-            .filter { !(Regex("^(?:$ME)").containsMatchIn(it) && !Regex("^$MINE").containsMatchIn(it)) && !isNoName(it, s) && !UiWords.only(it) } + englishNames(s)
+            .filter { (!me.containsMatchIn(it) || mine.containsMatchIn(it)) && !isNoName(it, s) && !UiWords.only(it) } + englishNames(s)
 
     /** 高铁票, 周三, and 石家 where the sentence says 石家庄. */
-    private fun isNoName(words: String, s: String) = words.take(2) in noNames || words in noNames || Regex("^周[一二三四五六日天末]").containsMatchIn(words) ||
+    private fun isNoName(words: String, s: String) = words.take(2) in noNames || words in noNames || (words[0] == '周' && words.length > 1 && words[1] in "一二三四五六日天末") ||
         noNames.any { it.length > words.length && it.startsWith(words) && it in s }
 
     private class Word(val text: String, val at: Int) { val end get() = at + text.length; val plain = text.trimEnd('.').lowercase() }
@@ -144,7 +150,7 @@ internal object Personal {
         for (n in words.indices) {
             val w = words[n]
             val before = words.getOrNull(n - 1)?.takeIf { joined(n - 1) }
-            val behindBlank = w.text[0].isUpperCase() && Regex("\\u0000(?:,|\\s(?:and|&))?\\s$").containsMatchIn(s.substring(0, w.at))
+            val behindBlank = w.text[0].isUpperCase() && listAfterBlank.containsMatchIn(s.substring(0, w.at))
             if (looksLikeOne(w) && (before != null && before.plain in names || behindBlank || afterName || owned(w.text))) {
                 out += nameFrom(n); afterName = true; continue
             }

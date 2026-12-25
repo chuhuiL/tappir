@@ -169,7 +169,7 @@ class SavedRouteWalker(
                     continue
                 }
                 // Loading pages change. One that stays the same is where the app was left last time.
-                val app = (steps.getOrNull(first - 1)?.move as? Move.OpenApp)?.takeIf { turn > 1 && last == screen.fingerprint && backs < MOST_BACKS && !no.samePage }
+                val app = (steps.getOrNull(first - 1)?.move as? Move.OpenApp)?.takeIf { turn > 2 && last == screen.fingerprint && backs < MOST_BACKS && !no.samePage }
                 last = screen.fingerprint
                 val out = screen.app != steps[goal].on.app
                 if (app != null && canLeave(screen) && (!out || backs > 0)) {
@@ -184,8 +184,8 @@ class SavedRouteWalker(
             return Arrival.Nowhere(why)
         }
 
-        /** Going back must not cost the owner a half-written text. */
-        fun canLeave(screen: Screen) = !screen.blind && !screen.dialogOpen &&
+        /** Going back must not cost the owner a half-written text, and a page that is still loading is worth waiting for. */
+        fun canLeave(screen: Screen) = !screen.blind && !screen.dialogOpen && screen.elements.isNotEmpty() && screen.elements.none { loading.containsMatchIn(it.text) } &&
             screen.elements.none { it.role == Role.Input && it.content.isNotBlank() && !Fields.isSearch("${it.text} ${it.viewId}") }
 
         /** Something to scroll for: a row the owner named, or a step that had to scroll last time too. */
@@ -210,8 +210,10 @@ class SavedRouteWalker(
             // The reader may choose the first of several equal rows. For a person that would be a guess.
             if (Blanks.names(saved.text).isNotEmpty()) return one(rows(screen, saved))
             if (s.text.isEmpty() && s.viewId.isNotEmpty()) return one(screen.elements.filter { it.role == s.role && it.viewId == s.viewId })
-            reader.find(screen, s)?.let { return Fit.Yes(it) }
-            val same = screen.elements.count { it.number > 0 && it.role == s.role && it.text == s.text }
+            val same = screen.elements.count { it.number > 0 && it.role == s.role && (it.text == s.text || it.text.substringBefore(" · ") == s.text) }
+            // The second field of a form is the same one next week, the second 删除 of a list is not.
+            val inOrder = s.role == Role.Input || s.role == Role.Toggle || s.role == Role.Radio || s.role == Role.Slider || s.role == Role.Tab
+            if (same < 2 || s.near.isNotEmpty() || inOrder) reader.find(screen, s)?.let { return Fit.Yes(it) }
             return if (same > 1) Fit.No(say.several(name, same), samePage = true, several = true) else Fit.No(say.gone(name), samePage = true)
         }
 
@@ -509,6 +511,7 @@ class SavedRouteWalker(
             return content.isNotBlank() && core(content) != core(typed)
         }
 
+        private val loading = Regex("加载中|载入中|正在加载|正在载入|请稍[候等]|\\b(?:loading|please wait)\\b", RegexOption.IGNORE_CASE)
         private val mornings = setOf("上午", "am", "a.m.")
         private val afternoons = setOf("下午", "pm", "p.m.")
         private fun isMorning(text: String) = text.trim().lowercase() in mornings

@@ -7,8 +7,7 @@
   "lang": "En",
   "blanks": [
     {
-      "name": "how long",
-      "kind": "Number"
+      "name": "how long"
     }
   ],
   "goals": [

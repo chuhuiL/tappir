@@ -35,7 +35,8 @@ internal class Words(task: TaskRecord, private val say: Say) {
         Blank(s.name, when {
             s.person -> BlankKind.Person
             s.sort == Sort.Time -> BlankKind.Time
-            s.sort != Sort.Text || isNumeric(s.value) -> BlankKind.Number
+            // "5分钟" needs its unit, and a keyboard with digits only couldn't type it.
+            s.sort == Sort.Count || isNumeric(s.value) -> BlankKind.Number
             else -> BlankKind.Text
         }, usual = s.value)
     }
