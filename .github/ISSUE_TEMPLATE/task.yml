@@ -1,0 +1,12 @@
+name: A sentence Tappir can't do
+description: It may become a task in the exam
+labels: [task]
+body:
+  - type: input
+    id: said
+    attributes: { label: The sentence }
+    validations: { required: true }
+  - type: textarea
+    id: right
+    attributes: { label: What does the phone look like when it was done right? }
+    validations: { required: true }

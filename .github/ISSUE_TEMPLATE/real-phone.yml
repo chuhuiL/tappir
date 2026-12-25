@@ -1,0 +1,27 @@
+name: It ran on my phone
+description: What happened on a real phone, good or bad. The most useful report there is right now.
+labels: [real phone]
+body:
+  - type: markdown
+    attributes:
+      value: Please don't post keys, and look over screenshots before you add them. 中文也可以。
+  - type: input
+    id: phone
+    attributes: { label: Phone and Android version, placeholder: "Pixel 9, Android 16" }
+    validations: { required: true }
+  - type: input
+    id: model
+    attributes: { label: Model, placeholder: "GPT-6.1 Terra, Ollama with …" }
+  - type: input
+    id: said
+    attributes: { label: What you said, placeholder: "Text Mom that I'm home" }
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options: ["Right", "Right, but it said something else", "Not done, and it said so", "It said done, but it wasn't", "It did something I didn't want"]
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes: { label: What happened, description: "The steps from the task's page help a lot." }
