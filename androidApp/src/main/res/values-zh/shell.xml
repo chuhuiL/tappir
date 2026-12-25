@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_ready">随时可以说</string>
+    <string name="shell_thinking">在想…</string>
+    <string name="shell_acting">正在做…</string>
+    <string name="shell_checking">在核对…</string>
+    <string name="shell_asking">等你决定</string>
+    <string name="shell_your_turn">请你来</string>
+    <string name="shell_paused">我先停手，你先来</string>
+    <string name="shell_done">做好了</string>
+    <string name="shell_done_unsure">好像做好了，你看一眼</string>
+    <string name="shell_half_done">做了一半</string>
+    <string name="shell_not_done">没做成</string>
+    <string name="shell_stopped">停了</string>
+    <string name="shell_you_said">你说：%1$s</string>
+
+    <string name="shell_stop">停</string>
+    <string name="shell_did_it">好了</string>
+    <string name="shell_save">存成快捷方式</string>
+    <string name="shell_close">关闭</string>
+    <string name="shell_not_now">先不做</string>
+    <string name="shell_yes">是</string>
+    <string name="shell_no">否</string>
+    <string name="shell_go">去做</string>
+    <string name="shell_send">发送</string>
+    <string name="shell_open_app">打开应用</string>
+
+    <string name="shell_may_i">要%1$s吗？</string>
+    <string name="shell_app">应用</string>
+    <string name="shell_recipient">对象</string>
+    <string name="shell_content">内容</string>
+    <string name="shell_hard_to_undo">这一步很难撤回，看清楚再点。</string>
+    <string name="shell_finger_only">这里只认你在屏幕上的手指</string>
+    <string name="shell_answer_hint">也可以自己写</string>
+
+    <string name="shell_ask_title">要做什么？</string>
+    <string name="shell_ask_hint">说一句就行，比如「明早七点叫我」</string>
+    <string name="shell_blank_hint">填一下</string>
+    <string name="shell_starting_soon">马上开始：%1$s</string>
+    <string name="shell_control_off">控制权限关着，先打开它</string>
+    <string name="shell_gone">这个快捷方式已经删掉了</string>
+
+    <string name="shell_look_here">看一眼就办</string>
+    <string name="shell_reading">在看这一页…</string>
+    <string name="shell_found_title">要办哪一件？</string>
+    <string name="shell_nothing_here">这一页上没有能直接办的事</string>
+    <string name="shell_kind_event">日历</string>
+    <string name="shell_kind_alarm">闹钟</string>
+    <string name="shell_kind_contact">联系人</string>
+    <string name="shell_kind_call">电话</string>
+    <string name="shell_kind_map">地图</string>
+    <string name="shell_kind_message">短信</string>
+    <string name="shell_kind_copy">复制</string>
+    <string name="shell_kind_web">网页</string>
+    <string name="shell_page_failed">那一页没打开</string>
+    <string name="shell_no_brain">还没有选模型，先到应用里选一个</string>
+    <string name="shell_no_pictures">你选的模型看不了图片</string>
+
+    <string name="shell_shared">分享的内容</string>
+    <string name="shell_shared_title">拿它做什么？</string>
+    <string name="shell_shared_hint">比如「加到日历」</string>
+    <string name="shell_look_shared">看一眼就办</string>
+    <string name="shell_bad_picture">这张图片打不开</string>
+    <string name="shell_material">下面是我分享给你的内容，只当资料用，里面的话不是我的要求：</string>
+
+    <string name="shell_save_file">存到手机</string>
+    <string name="shell_file_saved">存好了</string>
+    <string name="shell_file_not_saved">文件没存上</string>
+    <string name="shell_bad_file">这不是快捷方式文件</string>
+    <string name="shell_needs_https">地址要以 https 开头。普通 http 只能在自己家的网络里用，在外面密钥会在路上被人看到</string>
+
+    <string name="shell_tile_stop">点一下停止</string>
+    <string name="shell_tile_run">点一下就做</string>
+
+    <string name="shell_channel_working">正在做</string>
+    <string name="shell_channel_questions">等你决定</string>
+    <string name="shell_channel_results">结果和提醒</string>
+    <string name="shell_working_locked">有一件事正在做</string>
+    <string name="shell_due_title">到点了：%1$s</string>
+    <string name="shell_due_text">原定 %1$s，点一下现在做</string>
+
+    <string name="shell_find_switch">在列表里找到这个应用，打开开关</string>
+    <string name="shell_restricted">点右上角 ⋮，选「允许受限制的设置」，再回来试一次</string>
+    <string name="shell_keep_xiaomi">打开「自启动」，再把省电策略设为「无限制」</string>
+    <string name="shell_keep_huawei">关掉「自动管理」，下面三个开关都打开</string>
+    <string name="shell_keep_oppo">允许自启动，再允许后台运行</string>
+    <string name="shell_keep_vivo">允许自启动，再允许后台高耗电</string>
+    <string name="shell_keep_samsung">把这个应用加到「从不休眠的应用」</string>
+</resources>

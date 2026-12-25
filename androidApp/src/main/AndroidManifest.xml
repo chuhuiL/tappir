@@ -2,18 +2,124 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Shell: a service with a Stop button while a task runs -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Shell: shortcuts at a time of day, also after a restart. Without exact alarms "every day at 7:00" may start at 7:10.
+         Google Play allows USE_EXACT_ALARM for clocks and calendars only; a Play version would have to ask for
+         SCHEDULE_EXACT_ALARM on every Android version. Schedule.kt works with either, and without. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Shell: one dialog in place of a search through the battery settings -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Shell: no other app may draw over our sheets while the owner decides -->
+    <uses-permission android:name="android.permission.HIDE_OVERLAY_WINDOWS" />
+
+    <!-- Plain http is allowed because people run models on their own computer at home.
+         PhoneSettings.keyFor never sends a key over it to the internet. -->
     <application
+        android:name=".PhoneAgentApp"
         android:allowBackup="false"
+        android:dataExtractionRules="@xml/shell_no_transfer"
+        android:icon="@mipmap/shell_icon"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:theme="@style/shell_App"
+        android:usesCleartextTraffic="true">
+
+        <!-- WHAT OTHER APPS CAN REACH
+             Exported are only: MainActivity (ignores what it is opened with), ShareActivity (shows what it was given and
+             waits for the owner's finger) and Tile (the system alone may bind to it). Everything that starts a task or
+             answers a question is not exported. Keep it that way. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A long press on the tile -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
         </activity>
+
+        <activity
+            android:name=".shell.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@style/shell_Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".shell.AskActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/shell_Sheet" />
+
+        <activity
+            android:name=".shell.SaveFileActivity"
+            android:exported="false"
+            android:label="@string/shell_save_file"
+            android:theme="@style/shell_Sheet" />
+
+        <service
+            android:name=".shell.TaskService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Carries out one task that the user started, in other apps, with a visible Stop button. Ends with the task." />
+        </service>
+
+        <service
+            android:name=".shell.Tile"
+            android:exported="true"
+            android:icon="@drawable/shell_ic_mark"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".shell.StopReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".shell.AlarmReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shell_files" />
+        </provider>
     </application>
 </manifest>
