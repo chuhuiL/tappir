@@ -120,7 +120,7 @@ Values: `"~x"` is a regular expression, `">1.0"` and `"<5"` compare numbers, `"!
   {"do": [{"do": "open_app", "name": "设置"}]}]}
 ```
 
-It finds elements by what they say, in lines like `5 [按钮] 保存`, and takes the field names of its answer from the schema the app sends. Without a fitting rule it gives up and says so. `lib/brain.mjs` explains all conditions. A rule can also answer with an error (`"status": 429`), broken JSON (`"raw"`) or late (`"delayMs"`).
+It finds elements by what they say, in lines like `5 [按钮] 保存`, and takes the field names of its answer from the schema the app sends. The scripts know the Chinese texts of the app's list and of our stand-in's. `last` and `did` look at the app's log, which also lists what appeared on the screen: write `「发送」` for a button that was pressed, not just the word. Without a fitting rule it gives up and says so. `lib/brain.mjs` explains all conditions. A rule can also answer with an error (`"status": 429`), broken JSON (`"raw"`) or late (`"delayMs"`).
 
 `node bench.mjs hand` shows a screen the way a script sees it. To turn a run with a real model into a script, put the recorder in between:
 
