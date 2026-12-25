@@ -175,6 +175,7 @@ internal class Words(val lang: Lang) {
 
     fun noEffect(did: String, n: Int) = t("${did}试了 $n 次都没有效果，换一种办法。", "$did: tried $n times without effect. Try something else.")
     fun banned(did: String) = t("${did}刚才没有效果，先换别的办法。", "$did had no effect just now. Try something else first.")
+    fun changedMeanwhile() = t("你判断的时候页面还没加载完，现在不一样了。看清楚现在的屏幕再说。", "The page was still loading when you judged it, and it looks different now. Read the screen again first.")
     fun notAllowed() = t("现在不能用这个动作，换一个。", "This move isn't available now. Choose another.")
     fun backAndForth() = t("你在两个页面之间来回。两边要用的内容记进 note，或换一条路。", "You keep going back and forth between two pages. Put what you need in the note, or take another way.")
     fun seenOften(page: String, rows: List<String>) = t("${page}这一页看过 3 次了，里面有：${rows.joinToString("、") { it.short(20) }}。别再绕回来。", "You have seen $page 3 times. It has: ${rows.joinToString(", ") { it.short(20) }}. Don't come back to it.")

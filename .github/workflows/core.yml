@@ -32,6 +32,8 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: The fonts of a phone, for the picture tests
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends fonts-roboto-unhinted fonts-noto-cjk
       - name: Tests
         run: sh gradlew :core:jvmTest :ui:jvmTest :androidApp:testDebugUnitTest --console=plain
       - name: Tests have run

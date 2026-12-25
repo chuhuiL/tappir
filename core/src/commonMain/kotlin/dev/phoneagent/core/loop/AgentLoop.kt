@@ -100,6 +100,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private val picked = mutableMapOf<String, String>()
     /** Time went by since the last look: a refusal, a question, a check. */
     private var outdated = false
+    /** How often an ending was taken back because the page had changed. Some pages never rest. */
+    private var reopened = 0
     /** The last move that may have landed without showing it. */
     private var doubt: Doubt? = null
     /**
@@ -366,7 +368,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             if (byPlace(move) && offer?.shown?.look != screen.look) return
             val goOn = when (move) {
                 is Move.Done -> { claim(move); false }
-                is Move.GiveUp -> notDone(move.reason.trim().ifEmpty { words.gaveUp })
+                is Move.GiveUp -> { if (stillSo(move)) notDone(move.reason.trim().ifEmpty { words.gaveUp }); false }
                 is Move.Ask -> { ask(move); false }
                 is Move.HandOver -> { handOver(move); false }
                 Move.ReadList -> { readList(); false }
@@ -746,7 +748,22 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     // ---- Done
 
+    /**
+     * An ending is a statement about the screen, so it has to be the screen of now. Android's Settings show a switch as
+     * off for up to a second before they know better, and "Bluetooth was off already" was said that way.
+     */
+    private suspend fun stillSo(end: Move): Boolean {
+        val judged = screen.fingerprint
+        outdated = true
+        lookAgain()
+        if (screen.fingerprint == judged || reopened >= 2) return true
+        reopened++
+        refuse(end, null, words.changedMeanwhile())
+        return false
+    }
+
     private suspend fun claim(done: Move.Done) {
+        if (!stillSo(done)) return
         val answer = done.answer.trim()
         if (screen.dialogOpen) { delay(700); outdated = true; lookAgain() } // it may have closed by itself
         val why = finish.refuse(task.copy(typed = drafts.entries.associate { it.key.second to it.value }), screen)

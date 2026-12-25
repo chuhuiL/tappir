@@ -301,7 +301,8 @@ class HolesTest {
                 policy.judge(Move.Tap(3, target = long), s, task(), Lang.Zh)
                 policy.judge(Move.Type(0, long), s, task(), Lang.Zh)
             }
-            assertTrue(took < 5.seconds, "$unit $took")
+            // The worst one takes 5.7 s in a debug build on GitHub's Mac. Before the repair it was 29 s on a JVM.
+            assertTrue(took < 20.seconds, "$unit $took")
         }
     }
 

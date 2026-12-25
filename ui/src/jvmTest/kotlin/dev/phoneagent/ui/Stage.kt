@@ -26,7 +26,12 @@ class MemoryFiles(val files: MutableMap<String, String> = mutableMapOf()) : Text
 /** Fonts close to those of a phone, when this machine has them. Only the look of the pictures depends on it. */
 private fun pictureFont(lang: Lang): FontFamily {
     val file = File(if (lang == Lang.Zh) "C:/Windows/Fonts/NotoSansSC-VF.ttf" else "C:/Windows/Fonts/SegUIVar.ttf")
-    if (!file.exists()) return FontFamily.Default
+    if (!file.exists()) {
+        // On Linux: the packages fonts-roboto-unhinted and fonts-noto-cjk. Other fallback fonts are wider than a phone's.
+        val linux = if (lang == Lang.Zh) listOf("Regular" to 400, "Medium" to 500, "Bold" to 600).map { (n, w) -> File("/usr/share/fonts/opentype/noto/NotoSansCJK-$n.ttc") to w }
+        else listOf("Regular" to 400, "Medium" to 500, "Bold" to 600).map { (n, w) -> File("/usr/share/fonts/truetype/roboto/unhinted/RobotoTTF/Roboto-$n.ttf") to w }
+        return linux.filter { it.first.exists() }.map { (f, w) -> Font(f, FontWeight(w)) }.ifEmpty { return FontFamily.Default }.let(::FontFamily)
+    }
     return FontFamily(listOf(400, 500, 600).map { Font(file, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
 }
 
