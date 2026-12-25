@@ -25,7 +25,7 @@ internal val STEP = Tool(
           "goals":{"type":"array","items":{"type":"string"},"description":"Only in your first answer: one to four states that must be true at the end."},
           "note":{"type":"string","description":"A fact needed on a later screen, or empty."},
           "proven":{"type":"array","items":{"type":"integer"},"description":"Numbers of the goals that this screen proves."},
-          "moves":{"type":"array","minItems":1,"maxItems":4,"items":{"type":"object","required":["do"],"properties":{
+          "moves":{"type":"array","description":"One to four moves.","items":{"type":"object","required":["do"],"properties":{
             "do":{"type":"string","enum":["tap","press_and_hold","type_text","scroll","drag","open_app","open_page","back","home","enter","wait","read_list","ask","hand_over","done","give_up"]},
             "id":{"type":"integer","description":"Element number. Leave it out if the thing is not in the list."},
             "x":{"type":"integer"},"y":{"type":"integer"},"to_x":{"type":"integer"},"to_y":{"type":"integer"},

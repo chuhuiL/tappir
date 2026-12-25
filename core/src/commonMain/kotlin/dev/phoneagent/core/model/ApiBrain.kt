@@ -66,11 +66,11 @@ class ApiBrain(
     override suspend fun check(input: CheckInput): CheckAnswer {
         val lang = input.task.lang
         val screens = input.lastScreens.takeLast(3)
-        val seen = screens.joinToString("\n\n") { render(it, lang, 60) }
+        val seen = Briefing.screens(screens.map { render(it, lang, 60) }, lang)
         val picture = screens.lastOrNull()?.sent()
         val (answer, usage) = twice(lang, 8_000, { fault, room ->
             ModelRequest(
-                Prompts.check(lang), "", Briefing.check(input, fault), Briefing.screen(seen, lang), picture, schema = CHECK, maxTokens = room,
+                Prompts.check(lang), "", Briefing.check(input, fault), seen, picture, schema = CHECK, maxTokens = room,
             )
         }, { readCheck(it, input) })
         return answer.copy(usage = usage)

@@ -3,6 +3,7 @@ package dev.phoneagent.core.model
 import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.BrainFailure.Kind
 import dev.phoneagent.core.contract.CheckInput
+import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Goal
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.LogLine
@@ -10,6 +11,7 @@ import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.OneShot
 import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.Submitted
 import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Usage
 import dev.phoneagent.core.contract.Wire
@@ -26,6 +28,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 class ApiBrainTest {
     @Test
@@ -200,11 +206,11 @@ class ApiBrainTest {
         }
     }
 
-    private fun collectTexts(element: kotlinx.serialization.json.JsonElement, into: MutableList<String>) {
+    private fun collectTexts(element: JsonElement, into: MutableList<String>) {
         when (element) {
-            is kotlinx.serialization.json.JsonObject -> for ((key, value) in element) if (key != "tools") collectTexts(value, into)
-            is kotlinx.serialization.json.JsonArray -> element.forEach { collectTexts(it, into) }
-            is kotlinx.serialization.json.JsonPrimitive -> into += element.content
+            is JsonObject -> for ((key, value) in element) if (key != "tools") collectTexts(value, into)
+            is JsonArray -> element.forEach { collectTexts(it, into) }
+            is JsonPrimitive -> into += element.content
         }
     }
 
@@ -291,10 +297,38 @@ class ApiBrainTest {
         }
         for (base in listOf("http://192.168.1.2:11434/v1", "http://localhost:11434/v1/", "http://my-pc:11434/v1", "http://10.0.2.2:11434/v1/chat/completions")) {
             val service = FakeService(toolAnswer(Wire.ChatCompletions, TAP_1))
-            service.brain(setup(Wire.ChatCompletions).copy(baseUrl = base, needsKey = false), null).step(input())
+            service.brain(setup(Wire.ChatCompletions).copy(baseUrl = base), null).step(input())
             assertTrue(service.urls.single().endsWith(":11434/v1/chat/completions"), service.urls.single())
             assertNull(service.headers.single()["Authorization"])
         }
+    }
+
+    @Test
+    fun aLongRecordIsShortenedButNeverToNothing() = runTest {
+        for (strong in listOf(true, false)) {
+            val keep = if (strong) 40 else 12
+            for (steps in 0..100) {
+                val log = (1..steps).map { LogLine(it, Move.Back, "回上一页", "现在是 日历", "cal") }
+                val brief = Briefing.step(input(task = input().task.copy(log = log)), strong, null, Coordinates.Pixels, null)
+                val lines = Regex("(?m)^(\\d+)\\. 回").findAll(brief).map { it.groupValues[1].toInt() }.toList()
+                assertEquals((1..steps).toList().takeLast(lines.size), lines)
+                assertTrue(lines.size in minOf(steps, keep * 3 / 4)..keep, "$steps steps, ${lines.size} lines")
+            }
+        }
+    }
+
+    @Test
+    fun theCheckerSeesWhatWasSubmittedEvenLongAgo() = runTest {
+        val task = input().task.copy(
+            log = (1..60).map { LogLine(it, Move.Back, "回上一页", "现在是 日历", "cal") },
+            submitted = listOf(Submitted(3, "信息", mapOf("内容" to "我晚十分钟到"))),
+        )
+        val service = FakeService(textAnswer(Wire.AnthropicMessages, """{"checks":[{"goal":1,"evidence":"","met":true}],"extra":"","missing":""}"""))
+        service.brain(setup(Wire.AnthropicMessages)).check(CheckInput(task, listOf(screen(title = "第一"), screen(title = "第二")), "好了"))
+        val messages = service.bodies.single().list("messages")
+        assertContains(messages[0].toString(), "第 3 步，信息：内容=我晚十分钟到")
+        assertContains(messages[2].toString(), "往前数第 1 屏：\\n│ 第一")
+        assertContains(messages[2].toString(), "现在的屏幕：\\n│ 第二")
     }
 
     private fun checkInput(task: TaskRecord = input().task) = CheckInput(task, listOf(screen(title = "日历")), "周会加好了")

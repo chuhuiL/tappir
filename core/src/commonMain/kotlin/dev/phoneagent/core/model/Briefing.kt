@@ -8,6 +8,7 @@ import dev.phoneagent.core.contract.LogLine
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.PageInfo
 import dev.phoneagent.core.contract.StepInput
+import dev.phoneagent.core.contract.TaskRecord
 
 /**
  * Turns the record of a task into the text a model reads.
@@ -49,6 +50,12 @@ internal object Briefing {
 
     fun screen(rendered: String, lang: Lang) = lang.say("屏幕：", "SCREEN:") + "\n" + marked(rendered, SCREEN)
 
+    /** The last one is what the phone shows now. */
+    fun screens(rendered: List<String>, lang: Lang) = rendered.mapIndexed { i, one ->
+        val ago = rendered.lastIndex - i
+        (if (ago == 0) lang.say("现在的屏幕：", "SCREEN NOW:") else lang.say("往前数第 $ago 屏：", "SCREEN, $ago BEFORE THAT:")) + "\n" + marked(one, SCREEN)
+    }.joinToString("\n\n")
+
     /** Apps and pages change rarely, so they stand in the cached part. */
     fun about(apps: List<AppInfo>, pages: List<PageInfo>, lang: Lang) = buildList {
         if (apps.isNotEmpty()) add(lang.say("手机上的应用：", "APPS ON THIS PHONE: ") + apps.joinToString(lang.say("、", ", ")) { oneLine(it.name, 40) })
@@ -72,9 +79,7 @@ internal object Briefing {
 
         owner(task.said, task.ownerSaid, lang)
         section("已经做过", "DONE SO FAR", log(task.log, if (strong) 40 else 12, lang))
-        section("已经提交过，不要再做一次", "ALREADY SUBMITTED, DON'T DO IT AGAIN", task.submitted.takeLast(8).map {
-            lang.say("- 第 ${it.step} 步，", "- step ${it.step}, ") + oneLine(it.app, 60) + lang.say("：", ": ") + fields(it.fields, lang)
-        })
+        section("已经提交过，不要再做一次", "ALREADY SUBMITTED, DON'T DO IT AGAIN", submitted(task))
         section("目标", "GOALS", task.goals.map { "${it.number}. [${if (it.proven) "x" else " "}] ${oneLine(it.text)}" })
         if (strong && task.goals.isEmpty()) line("目标", "GOALS", lang.say("还没有。这次回答要给出 goals。", "none yet. Give goals in this answer."))
         section("笔记", "NOTES", task.notes.takeLast(8).map { "- " + oneLine(it, 120) })
@@ -108,6 +113,7 @@ internal object Briefing {
         val goals = task.goals.map { it.number to it.text }.ifEmpty { listOf(1 to task.said) }
         add(lang.say("目标：", "GOALS:") + goals.joinToString("") { (number, text) -> "\n$number. ${oneLine(text)}" })
         add(lang.say("经过：", "WHAT HAPPENED:") + log(task.log, 40, lang).joinToString("") { "\n" + it }.ifEmpty { lang.say("什么都没做", " nothing was done") })
+        if (task.submitted.isNotEmpty()) add(lang.say("已经提交：", "SUBMITTED:") + submitted(task).joinToString("") { "\n" + it })
         if (task.typed.isNotEmpty()) add(lang.say("填了但还没保存或发送：", "TYPED BUT NEITHER SAVED NOR SENT: ") + fields(task.typed, lang))
         add(lang.say("准备告诉主人的话：", "ANSWER FOR THE OWNER: ") + oneLine(input.answer, 1000))
         fault?.let { add(lang.say("你上一次的回答没法用，重新回答：", "YOUR LAST ANSWER COULD NOT BE USED, ANSWER AGAIN: ") + oneLine(it)) }
@@ -118,12 +124,17 @@ internal object Briefing {
         if (later.isNotEmpty()) add(lang.say("主人后来补充的话：", "THE OWNER ADDED:") + "\n" + later.joinToString("\n") { marked(it, OWNER) })
     }
 
+    private fun submitted(task: TaskRecord) = task.submitted.takeLast(8).map {
+        task.lang.say("- 第 ${it.step} 步，", "- step ${it.step}, ") + oneLine(it.app, 60) + task.lang.say("：", ": ") + fields(it.fields, task.lang)
+    }
+
     private fun fields(fields: Map<String, String>, lang: Lang) =
         fields.entries.joinToString(lang.say("，", ", ")) { "${oneLine(it.key, 40)}=${oneLine(it.value, 200)}" }
 
-    /** Older steps are left out ten at a time, so that the text in front stays the same for a while. */
+    /** Older steps are left out several at a time, so that the text in front stays the same for a while. */
     private fun log(log: List<LogLine>, keep: Int, lang: Lang): List<String> {
-        val dropped = if (log.size <= keep) 0 else (log.size - keep + 9) / 10 * 10
+        val several = keep / 4
+        val dropped = if (log.size <= keep) 0 else (log.size - keep + several - 1) / several * several
         val head = if (dropped == 0) emptyList() else listOf(lang.say("前面 $dropped 步已经略去", "the first $dropped steps are left out"))
         return head + log.drop(dropped).map {
             "${it.step}. ${oneLine(it.did, 200)} → ${oneLine(it.result)}" +

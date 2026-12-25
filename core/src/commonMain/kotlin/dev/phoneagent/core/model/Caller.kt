@@ -77,7 +77,6 @@ internal class Caller(private val setup: BrainSetup, key: String?, private val h
 
     private fun check(lang: Lang) {
         fun wrong(kind: Kind, zh: String, en: String): Nothing = throw BrainFailure(kind, lang.say(zh, en))
-        if (key == null && setup.needsKey) wrong(Kind.Key, "还没有填密钥。", "There is no key yet.")
         // Checked here, because the HTTP library would repeat the whole key in its error message.
         if (key != null && !key.isHeaderText()) wrong(
             Kind.Key, "密钥里有空格或者不该有的字符，重新复制一次。", "The key contains a space or a character that doesn't belong. Copy it again.",
@@ -85,16 +84,19 @@ internal class Caller(private val setup: BrainSetup, key: String?, private val h
         if (setup.headers.any { (name, value) -> !name.isHeaderText() || value.any { it.code !in 0x20..0x7E } }) wrong(
             Kind.Other, "附加的请求头里有不该有的字符。", "One of the extra headers contains a character that doesn't belong.",
         )
-        if (setup.model.isBlank()) wrong(Kind.ModelName, "还没有填模型名。", "There is no model name yet.")
         val base = setup.baseUrl.trim()
         val host = if (Regex("https?://[^/\\s]+\\S*", RegexOption.IGNORE_CASE).matches(base)) hostOf(base) else null
         if (host.isNullOrEmpty()) wrong(
             Kind.Other, "地址不对，应该以 https:// 开头。", "The address is not right. It should start with https://.",
         )
-        if (base.startsWith("http://", ignoreCase = true) && !isAtHome(host)) wrong(
+        val atHome = isAtHome(host)
+        if (base.startsWith("http://", ignoreCase = true) && !atHome) wrong(
             Kind.Other, "这个地址没有加密，密钥和屏幕会被路上的人看到。换成 https:// 开头的地址。",
             "This address isn't encrypted, so others could read your key and your screen. Use one that starts with https://.",
         )
+        // A model on the owner's own computer usually has no key. If it wants one, it will say so.
+        if (key == null && setup.needsKey && !atHome) wrong(Kind.Key, "还没有填密钥。", "There is no key yet.")
+        if (setup.model.isBlank()) wrong(Kind.ModelName, "还没有填模型名。", "There is no model name yet.")
     }
 
     private fun String.isHeaderText() = isNotEmpty() && all { it.code in 0x21..0x7E }

@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.BrainFailure.Kind
+import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Picture
 import dev.phoneagent.core.contract.Wire
@@ -155,7 +156,7 @@ class RealServerTest {
     fun theTestPictureIsARealPicture() = runBlocking {
         var sent = ""
         val base = server { exchange, body -> sent = body; exchange.stream(toolStream(Wire.OpenAiResponses, """{"number":"5827"}""", "answer")) }
-        assertNull(BrainTester(http) { dev.phoneagent.core.contract.Lang.En }.test(setup(Wire.OpenAiResponses).copy(baseUrl = base), KEY))
+        assertNull(BrainTester(http) { Lang.En }.test(setup(Wire.OpenAiResponses).copy(baseUrl = base), KEY))
         val seen = ImageIO.read(Base64.decode(Regex("/9j/[A-Za-z0-9+/=]+").find(sent)!!.value).inputStream())
         assertEquals(256 to 128, seen.width to seen.height)
     }

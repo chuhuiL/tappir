@@ -78,7 +78,7 @@ internal object ResponsesWire : WireFormat {
                     put("type", "function_call_output")
                     put("call_id", "look_1")
                     putJsonArray("output") {
-                        addText(request.seen!!, "input_text")
+                        addText(request.seen, "input_text")
                         request.picture?.let { addPicture(it) }
                     }
                 }

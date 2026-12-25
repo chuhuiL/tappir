@@ -79,7 +79,7 @@ internal object AnthropicWire : WireFormat {
                             put("type", "tool_result")
                             put("tool_use_id", "look_1")
                             putJsonArray("content") {
-                                addText(request.seen!!)
+                                addText(request.seen)
                                 request.picture?.let { addPicture(it) }
                             }
                         }

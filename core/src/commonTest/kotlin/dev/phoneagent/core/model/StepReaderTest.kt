@@ -1,5 +1,6 @@
 package dev.phoneagent.core.model
 
+import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Direction
 import dev.phoneagent.core.contract.Move
@@ -121,8 +122,8 @@ class StepReaderTest {
         assertEquals(Move.OpenPage("时钟/新建闹钟", mapOf("时" to "7", "分" to "30")), small(flat("open_app", app = "时钟/新建闹钟", text = "时=7；分=30")))
         assertEquals(Move.Done("好了"), small(flat("done", text = "好了")))
         for (bad in listOf(flat("tap", 9), flat("tap"), flat("open_app", app = "打开时钟应用"), flat("fly"), "tap 1", """{"action":"tap","id":1""")) {
-            assertFailsWith<dev.phoneagent.core.contract.BrainFailure>(bad) { small(bad) }
+            assertFailsWith<BrainFailure>(bad) { small(bad) }
         }
-        assertFailsWith<dev.phoneagent.core.contract.BrainFailure> { small(flat("tap", 1), input().copy(dead = setOf(1))) }
+        assertFailsWith<BrainFailure> { small(flat("tap", 1), input().copy(dead = setOf(1))) }
     }
 }
