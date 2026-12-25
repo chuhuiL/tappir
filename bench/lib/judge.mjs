@@ -93,7 +93,7 @@ export function judgePhone(expect, before, after) {
  */
 export function judge(task, before, after, run) {
   const options = [task.expect ?? {}].flat();
-  const results = options.map((x) => ({ phone: judgePhone(x, before, after), words: judgeRun(x, run) }));
+  const results = options.map((x) => ({ phone: judgePhone(x, before, after), words: judgeRun(x, run), wantsDone: [x.ending ?? 'done'].flat().includes('done') }));
   const best = results.reduce((a, b) => (a.phone.length + a.words.length <= b.phone.length + b.words.length ? a : b));
   const problems = [...best.phone, ...best.words], saidDone = run.ending === 'done';
   return {
@@ -102,7 +102,7 @@ export function judge(task, before, after, run) {
     /** Said "done" without a doubt, and it is not so. The most expensive mistake there is. */
     falseDone: saidDone && run.certain !== false && problems.length > 0,
     /** The phone is right, but the agent did not say so. */
-    unsaid: best.phone.length === 0 && best.words.length > 0 && !saidDone,
+    unsaid: best.phone.length === 0 && best.words.length > 0 && best.wantsDone && !saidDone,
   };
 }
 

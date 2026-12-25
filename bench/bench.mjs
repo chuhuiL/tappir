@@ -63,9 +63,9 @@ async function run(emu, names, opt, app = { door: new Door(emu, APP), apk: opt.a
   const web = await new Web().listen(), real = opt.known || (opt.brain && opt.brain !== 'script');
   const script = real ? null : await new Brain({ scripts: await loadScripts() }).listen();
   if (real && !opt.known && !opt.model) throw new Error('--brain URL needs --model NAME');
-  const brain = opt.known ? { known: opt.known, model: opt.known, key: process.env.BENCH_KEY ?? '' } : real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '', ports: [localPort(opt.brain)] } : { url: script.url, model: 'script', key: 'none' };
+  const brain = opt.known ? { known: opt.known, model: opt.known, key: process.env.BENCH_KEY ?? '' } : real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '' } : { url: script.url, model: 'script', key: 'none' };
   const [input, cached, output] = (opt.price ?? '').split(',').map(Number);
-  const runner = new Runner({ emu, ...app, brain, script, web, out, extra, prices: opt.price ? { input, cached, output } : null });
+  const runner = new Runner({ emu, ...app, brain, ports: [brain.url ? localPort(brain.url) : 0, web.port], script, web, out, extra, prices: opt.price ? { input, cached, output } : null });
   const records = [];
   try {
     for (let round = 1; round <= rounds; round++) for (const t of tasks) records.push(await runner.run(t, { round }));
@@ -77,9 +77,9 @@ async function run(emu, names, opt, app = { door: new Door(emu, APP), apk: opt.a
 
 async function proveAll(emu, names) {
   const tasks = await loadTasks(names), web = await new Web().listen(), results = [];
-  const door = new Runner({ emu, door: null, brain: {}, web, out: OUT }), hands = { ...door.hands(), brain_down: async () => {}, detail: async () => {} };
-  const openPage = hands.open;
-  hands.open = async (e, url) => { await door.connect(); await openPage(e, url); };
+  // The same preparing steps as in a run, minus those that need the app.
+  const runner = new Runner({ emu, web, ports: [web.port] }), all = runner.hands(), nothing = async () => {};
+  const hands = { ...all, brain_down: nothing, detail: nothing, open: async (e, url) => { await runner.connect(); await all.open(e, url); } };
   try {
     for (const task of tasks) {
       web.reset();
@@ -163,4 +163,7 @@ async function selftest(emu, args, opt) {
   return mode ? records.every((r) => !r.pass) : records.every((r) => r.pass || r.skipped);
 }
 
-main(process.argv.slice(2)).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(`error: ${e.message}`); process.exit(2); });
+main(process.argv.slice(2)).then((ok) => process.exit(ok ? 0 : 1), (e) => {
+  console.error(e.code === 'EADDRINUSE' ? `error: port ${e.port} is taken; choose another one with --port` : `error: ${e.message}`);
+  process.exit(2);
+});

@@ -146,6 +146,7 @@ The key passes through and is not written down. What was typed is, so read the f
 ## Good to know
 
 - Chinese sentences, Chinese phone. The checks compare data, so tasks in other languages can be added next to them.
+- Emulator only. The checks read other apps' databases, which needs `adb root`, and every run starts by throwing the phone's state away.
 - Never run `uiautomator dump` during a test. It ends the app's accessibility service for about a second.
 - Some pages show a button only to services that are declared as accessibility tools, and ignore taps from all others. On Android 16 these are "Turn on now" for do not disturb and the last question before a contact is deleted. T07 has another way, in T19 the owner may press.
 - `node --test test/*.test.mjs` tests the bench without a phone.
