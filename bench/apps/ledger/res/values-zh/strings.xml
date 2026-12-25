@@ -1,0 +1,10 @@
+<resources>
+  <string name="app">记账本</string>
+  <string name="what">花在哪</string>
+  <string name="amount">金额</string>
+  <string name="save">保存</string>
+  <string name="save_new">记下来</string>
+  <string name="saved">记好了</string>
+  <string name="missing">两栏都要填</string>
+  <string name="list">明细</string>
+</resources>

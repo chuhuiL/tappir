@@ -1,0 +1,6 @@
+<resources>
+  <item type="id" name="what"/>
+  <item type="id" name="amount"/>
+  <item type="id" name="save"/>
+  <item type="id" name="write_down"/>
+</resources>

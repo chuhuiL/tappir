@@ -1,0 +1,10 @@
+<resources>
+  <string name="app">Expense book</string>
+  <string name="what">What for</string>
+  <string name="amount">Amount</string>
+  <string name="save">Save</string>
+  <string name="save_new">Write it down</string>
+  <string name="saved">Saved</string>
+  <string name="missing">Fill in both fields</string>
+  <string name="list">Entries</string>
+</resources>

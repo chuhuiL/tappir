@@ -1,0 +1,9 @@
+[
+ {"say": "用记账本记一笔：(?<what>\\S+) (?<amount>\\d+) 元",
+  "rules": [
+   {"see": "记好了", "did": "保存|记下来", "do": [{"do": "done", "text": "记好了：{what} {amount} 元。"}]},
+   {"see": ["内容：{what}\\]", "内容：{amount}\\]"], "do": [{"do": "tap", "find": "/^(保存|记下来)$/"}]},
+   {"do": [{"do": "type_text", "find": "花在哪", "text": "{what}"}, {"do": "type_text", "find": "金额", "text": "{amount}"}]},
+   {"do": [{"do": "open_app", "name": "记账本"}]}
+  ]}
+]
