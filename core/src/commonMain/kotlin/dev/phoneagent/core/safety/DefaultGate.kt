@@ -91,13 +91,18 @@ class DefaultGate(
 
     override suspend fun awaitRest(quietMs: Long, limitMs: Long) = driver.awaitRest(quietMs, limitMs)
 
-    /** Pages of banks and password apps leave the gate empty, and a page with a password field without its picture. */
+    /**
+     * Pages of banks and password apps leave the gate empty, also when they fill only half of the display, and a page
+     * with a password field leaves it without its picture.
+     */
     override suspend fun look(withPicture: Boolean): RawScreen {
         val raw = driver.look(withPicture)
         newestLook = raw.look
-        val private = Apps.offLimits(raw.app, raw.appName)
-        if (!private && (raw.picture == null || raw.nodes.none { it.secret && it.visible })) return raw
-        return RawScreen(raw.look, raw.takenAtMs, raw.app, raw.appName, raw.page, raw.windows, if (private) emptyList() else raw.nodes, null, raw.locked)
+        val all = Apps.offLimits(raw.app, raw.appName)
+        val windows = raw.windows.filter { Apps.offLimits(it.app, "") }.map { it.id }.toSet()
+        val nodes = if (all) emptyList() else if (windows.isEmpty()) raw.nodes else raw.nodes.filter { it.window !in windows }
+        val hidden = all || windows.isNotEmpty() || nodes.any { it.secret && it.visible }
+        return if (!hidden) raw else RawScreen(raw.look, raw.takenAtMs, raw.app, raw.appName, raw.page, raw.windows, nodes, null, raw.locked)
     }
 
     override suspend fun pass(move: Move, screen: Screen, task: TaskRecord, lang: Lang): Passage {
@@ -147,15 +152,22 @@ class DefaultGate(
         return aim(move, chosenOn, now)
     }
 
-    /** A page that opens directly carries its own class, which only the driver knows. */
+    /** A page that opens directly carries its own class, which only the driver knows. The stricter of the two counts. */
     private fun judge(aim: Aim, task: TaskRecord, lang: Lang): Verdict {
         val verdict = policy.judge(aim.move, aim.screen, task, lang)
-        val page = (aim.move as? Move.OpenPage)?.takeIf { verdict == Verdict.Go } ?: return verdict
-        return when (val risk = driver.pages().firstOrNull { it.name == page.name }?.risk ?: Risk.Look) {
-            Risk.Look, Risk.Edit -> verdict
-            Risk.ReachOut, Risk.Serious -> Verdict.Ask(Question(0, risk, page.name, content = page.values.values.joinToString("\n")))
-            Risk.OwnerOnly -> Verdict.HandOver(Say.yours(page.name, lang))
-            Risk.Never -> Verdict.Refuse(Say.never(page.name, lang))
+        val page = aim.move as? Move.OpenPage ?: return verdict
+        val risk = driver.pages().firstOrNull { it.name == page.name }?.risk ?: Risk.Look
+        val already = when (verdict) {
+            Verdict.Go -> Risk.Edit
+            is Verdict.Ask -> verdict.question.risk
+            is Verdict.HandOver -> Risk.OwnerOnly
+            is Verdict.Refuse -> Risk.Never
+        }
+        return when {
+            risk <= already -> verdict
+            risk == Risk.Never -> Verdict.Refuse(Say.never(page.name, lang))
+            risk == Risk.OwnerOnly -> Verdict.HandOver(Say.yours(page.name, lang))
+            else -> Verdict.Ask(Question(0, risk, page.name, content = page.values.values.joinToString("\n")))
         }
     }
 
@@ -199,7 +211,10 @@ class DefaultGate(
 
     private suspend fun <T> asking(ticket: Ticket, block: suspend () -> T): T {
         state.update { if (it.ticket === ticket) it.copy(busy = Busy.Asking) else it }
-        return try { block() } finally { state.update { if (it.ticket === ticket) it.copy(busy = Busy.Moving) else it } }
+        return try { block() } finally {
+            newestLook = -1 // The owner may have done something meanwhile.
+            state.update { if (it.ticket === ticket) it.copy(busy = Busy.Moving) else it }
+        }
     }
 
     private suspend fun <T> whileAsking(otherwise: T, block: suspend () -> T): T {

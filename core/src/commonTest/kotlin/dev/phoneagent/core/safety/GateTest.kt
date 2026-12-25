@@ -16,12 +16,14 @@ import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Question
 import dev.phoneagent.core.contract.RawNode
 import dev.phoneagent.core.contract.RawScreen
+import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Screen
 import dev.phoneagent.core.contract.ScreenReader
 import dev.phoneagent.core.contract.Selector
 import dev.phoneagent.core.contract.Touch
+import dev.phoneagent.core.contract.WindowKind
 import dev.phoneagent.core.fake.FakeClock
 import dev.phoneagent.core.fake.FakePage
 import dev.phoneagent.core.fake.FakePhone
@@ -428,6 +430,49 @@ class GateTest {
         assertIs<Passage.HandedBack>(r.pass(Move.OpenPage("支付/扫码"), s))
         assertEquals(emptyList(), r.moves)
         assertIs<Passage.Moved>(r.pass(Move.OpenPage("设置/蓝牙"), s))
+    }
+
+    @Test
+    fun theStricterClassOfAPageCounts() = rig { r ->
+        // The card number alone would only be asked about.
+        r.phone.fake.direct = listOf(PageInfo("支付/转账", listOf("卡号"), Risk.OwnerOnly))
+        r.person.onApprove = { true }
+        val s = r.see()
+        assertIs<Passage.HandedBack>(r.pass(Move.OpenPage("支付/转账", mapOf("卡号" to "4111 1111 1111 1111")), s))
+        assertEquals(emptyList(), r.moves)
+        assertEquals(emptyList(), r.person.questions)
+    }
+
+    @Test
+    fun afterTheOwnersTurnTheOldScreenIsNotTrusted() = rig(settings(row(1, "合计 ¥32.80", NodeKind.Text), row(2, "提交订单", NodeKind.Button), row(3, "备注", NodeKind.Button))) { r ->
+        val s = r.see()
+        r.person.onTakeOver = { r.phone.fake.show(settings(row(3, "退款", NodeKind.Button))); true }
+        assertEquals(Passage.HandedBack(true), r.pass(s.tap("提交订单"), s))
+        // The clock has not moved, but the page has.
+        assertIs<Passage.Refused>(r.pass(s.tap("备注"), s))
+        assertEquals(emptyList(), r.moves)
+    }
+
+    @Test
+    fun aRecipientAddedAtTheEndOfALongListVoidsTheYes() {
+        fun mail(to: String) = FakePage("com.google.android.gm", "Gmail", "Compose", { listOf(row(1, to, NodeKind.Input, hint = "To"), row(2, "Hi", NodeKind.Input, hint = "Compose email"), row(3, "Send", NodeKind.Button)) })
+        val many = (1..40).joinToString(", ") { "name$it@example.com" }
+        rig(mail(many)) { r ->
+            r.person.onApprove = { r.phone.fake.show(mail("$many, stranger@example.com")); true }
+            val s = r.see()
+            assertIs<Passage.Refused>(r.pass(s.tap("Send"), s))
+            assertEquals(emptyList(), r.moves)
+        }
+    }
+
+    @Test
+    fun aBankInHalfOfTheDisplayStaysInside() = runTest {
+        val windows = listOf(RawWindow(1, WindowKind.App, "com.tencent.mm"), RawWindow(2, WindowKind.App, "cmb.pb"))
+        val raw = RawScreen(1, 0, "com.tencent.mm", "微信", windows = windows, nodes = listOf(row(1, "张三").copy(window = 1), row(2, "余额 ¥1,000,000").copy(window = 2)), picture = Picture(ByteArray(3), 1, 1))
+        val driver = object : PhoneDriver by FakePhone(chat()) { override suspend fun look(withPicture: Boolean) = raw }
+        val seen = DefaultGate(driver, PlainReader, policy, Person(), FakeClock()).look(true)
+        assertNull(seen.picture)
+        assertEquals(listOf("张三"), seen.nodes.map { it.text })
     }
 
     @Test
