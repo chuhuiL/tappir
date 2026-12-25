@@ -403,6 +403,26 @@ class CompareTest {
         }
     }
 
+    /** Both recorded on Android 16. The next 确定 was refused as a repeat, and the task could never be finished. */
+    @Test
+    fun okInAPopUpWithAFieldSavesNothingWhileMoreIsAsked() {
+        fun popUp(build: Sketch.() -> Unit) = reader.read(raw(windows = listOf(RawWindow(2, WindowKind.Dialog, "app")), sketches = arrayOf(Sketch(2).apply { at(0.3) }.apply(build))), Lang.Zh)
+        val rename = popUp { text("设备名称"); field("Kitchen Phone", hint = "设备名称"); button("取消"); button("确定") }
+        val warning = popUp { text("您安装的应用可以查看您的设备名称。"); button("取消"); button("确定") }
+        assertNull(did(rename, warning, tap(rename, "确定"), mapOf("设备名称" to "Kitchen Phone")).submitted)
+
+        val date = popUp { text("1990年3月8日"); field("1990", hint = "年"); button("取消"); button("确定") }
+        val form = screen("app", "应用", "修改联系人") { button("保存", 0.8, 0.95, 0.05); at(0.2); row("生日", "1990年3月8日") }
+        assertNull(did(date, form, tap(date, "确定"), mapOf("年" to "1990")).submitted)
+    }
+
+    @Test
+    fun okInAPopUpWithAFieldStillSavesWhenNothingFollows() {
+        val folder = reader.read(raw(windows = listOf(RawWindow(2, WindowKind.Dialog, "app")), sketches = arrayOf(Sketch(2).apply { at(0.3); text("新建文件夹"); field("报销", hint = "名称"); button("取消"); button("确定") })), Lang.Zh)
+        val list = screen("app", "应用", "下载") { row("报销"); row("发票.pdf"); button("搜索") }
+        assertEquals(mapOf("名称" to "报销"), did(folder, list, tap(folder, "确定"), mapOf("名称" to "报销")).submitted)
+    }
+
     @Test
     fun aReceiptThatADialogHadHiddenIsNoNews() {
         // Android doesn't report the chat behind the dialog, so all of it looks new once the dialog is gone.

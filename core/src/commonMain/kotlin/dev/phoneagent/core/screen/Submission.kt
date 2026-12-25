@@ -49,6 +49,10 @@ internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Scr
     if (after.dialogOpen && !before.dialogOpen && !saysDone) return TypedText.Untouched
 
     val visible = fields.values.any { text -> before.elements.any { holds(it, text) } }
+    // A pop-up with a field of its own: "OK" in it saves nothing yet when another question follows (renaming the phone),
+    // or when the page underneath still offers to save (the date in a contact).
+    if (visible && before.dialogOpen && !saysDone && CONFIRM.matches(name) &&
+        (after.dialogOpen || after.elements.any { it.number > 0 && SEND.matches(clean(it.label)) })) return TypedText.Untouched
     val seen = fields.values.filter { places(after, it).size > places(before, it).size }
     // An older message may contain the same words.
     fun quote(text: String) = places(after, text).let { now -> (now - places(before, text).toSet()).firstOrNull() ?: now.last() }

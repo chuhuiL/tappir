@@ -619,11 +619,14 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             move is Move.OpenPage -> Repeats.samePage(task, move) ?: Repeats.whileTyping(task, null, "", move.values.values)
             move == Move.Enter || (move is Move.Tap && element != null && !element.canType && submits(element.text)) -> {
                 val now = outgoing().values
-                if (now.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty()) else Repeats.beforeSubmit(task, screen.app, title, now)
+                if (now.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty())?.takeIf(::samePageAs) else Repeats.beforeSubmit(task, screen.app, title, now)
             }
             else -> null
         }
     }
+
+    /** 确定 on another page is another button. */
+    private fun samePageAs(old: Submitted): Boolean = task.log.firstOrNull { it.step == old.step }?.trace?.before?.let { reader.matches(screen, it) } ?: true
 
     /** Questions that code asks before a move, whatever the model thinks. False: the model has to choose again. */
     private suspend fun ownerAgrees(move: Move, element: Element?): Boolean {
