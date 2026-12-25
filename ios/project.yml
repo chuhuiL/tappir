@@ -52,6 +52,10 @@ targetTemplates:
         # Compose Multiplatform refuses to start without it.
         CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
+        # A model on your own computer at home answers over plain http.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: To use a model on your own computer, and to pair the app with this iPhone.
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
@@ -92,7 +96,6 @@ targets:
       path: Generated/Device.plist
       properties:
         UIBackgroundModes: [audio]
-        NSLocalNetworkUsageDescription: To pair the app with this iPhone and to reach its own controls. Nothing leaves the phone this way.
         NSBonjourServices: [_remotepairing-pairable-host._tcp, _remotepairing._tcp]
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).pairing.*]
 

@@ -26,8 +26,10 @@ import UIKit
             guard let self else { throw LinkFault(.notConnected, "closed") }
             return try await self.open(flag)
         }
-        stage = vault.has("self") ? .unknown : .notPaired
+        stage = paired ? .unknown : .notPaired
     }
+
+    var paired: Bool { vault.has("self") }
 
     // MARK: Pairing
 
@@ -44,7 +46,7 @@ import UIKit
                 try self.vault.write("self", try result.get())
                 self.stage = .unknown
             } catch is CancellationError {
-                self.stage = self.vault.has("self") ? .unknown : .notPaired
+                self.stage = self.paired ? .unknown : .notPaired
             } catch { self.show(error) }
         }
     }

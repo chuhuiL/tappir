@@ -9,7 +9,7 @@ let package = Package(
     products: [
         .library(name: "PhoneKit", targets: ["PhoneKit"]),
         // Only for the build that links the native library from ios/Native.
-        .library(name: "PhoneDevice", targets: ["PhoneDevice"]),
+        .library(name: "PhoneDevice", targets: ["PhoneDevice", "CPhoneLink"]),
     ],
     targets: [
         .target(name: "PhoneKit"),

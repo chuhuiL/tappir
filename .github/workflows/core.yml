@@ -33,7 +33,7 @@ jobs:
           cache: gradle
 
       - name: Tests
-        run: ./gradlew :core:jvmTest :ui:jvmTest :androidApp:testDebugUnitTest --console=plain
+        run: sh gradlew :core:jvmTest :ui:jvmTest :androidApp:testDebugUnitTest --console=plain
       - name: Tests have run
         run: |
           for module in core ui; do
@@ -41,7 +41,7 @@ jobs:
           done
 
       - name: Android app
-        run: ./gradlew :androidApp:assembleDebug :androidApp:processReleaseMainManifest --console=plain
+        run: sh gradlew :androidApp:assembleDebug :androidApp:processReleaseMainManifest --console=plain
       - name: The release manifest keeps its promises
         run: python3 .github/workflows/check_manifest.py androidApp
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

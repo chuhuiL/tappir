@@ -49,7 +49,7 @@ if [ "${1:-}" = "--test" ]; then
     # One upstream test compares macOS error numbers; one needs Apple's developer image.
     skip=()
     if [ "$(uname)" != Darwin ]; then skip=(--skip error_kinds_keep_their_meaning); fi
-    cargo test --locked --lib -- "${skip[@]}"
+    cargo test --locked --lib -- ${skip[@]+"${skip[@]}"}   # the bash of macOS trips over an empty list
     exit
 fi
 

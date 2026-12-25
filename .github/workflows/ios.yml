@@ -50,7 +50,7 @@ jobs:
           java-version: '17'
           cache: gradle
       - name: Kotlin compiles for the iPhone
-        run: ./gradlew :ui:compileKotlinIosSimulatorArm64 :core:compileTestKotlinIosSimulatorArm64 --console=plain
+        run: sh gradlew :ui:compileKotlinIosSimulatorArm64 :core:compileTestKotlinIosSimulatorArm64 --console=plain
 
   mac:
     name: iPhone app
@@ -94,7 +94,7 @@ jobs:
       - name: Tests of the shared core in the simulator
         timeout-minutes: 15
         run: |
-          ./gradlew :core:iosSimulatorArm64Test --console=plain 2>&1 | tee out/logs/core-tests.log
+          sh gradlew :core:iosSimulatorArm64Test --console=plain 2>&1 | tee out/logs/core-tests.log
           # Gradle also ends green when it has skipped them.
           ls core/build/test-results/iosSimulatorArm64Test/*.xml
 

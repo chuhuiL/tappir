@@ -3,11 +3,12 @@ import PhoneKit
 import UIKit
 import UniformTypeIdentifiers
 
-/// Everything the shared core gets from the iPhone around it.
+/// Everything the shared core gets from the iPhone around it. The names are the ones Kotlin will ask for, so that a
+/// Kotlin interface can be put on top without touching this file.
 @MainActor final class PhoneHost: NSObject {
     let phone: KotlinPhone
     let files: KotlinFiles
-    let keys = KeyVault("keys")
+    private let keys = KeyVault("keys")
     /// The practice phone, in builds that can't control the real one.
     let practice: DemoLink?
     #if DEVICE_LINK
@@ -39,10 +40,30 @@ import UniformTypeIdentifiers
 
     @objc private func locked() { phone.report(.phoneLocked) }
 
-    // MARK: For AppPorts
+    // MARK: For Kotlin
+
+    var driver: any PhoneDriver { phone }
+    var textFiles: any TextFiles { files }
+    var chinese: Bool { Self.chinese }
+    /// The practice phone needs no pairing.
+    var ready: Bool {
+        #if DEVICE_LINK
+        return desk.paired
+        #else
+        return true
+        #endif
+    }
+
+    func hasKey(brainId: String) -> Bool { keys.has(brainId) }
+    func key(brainId: String) -> String? { try? keys.text(brainId) }
+    /// Nil removes the key. False when the Keychain refused.
+    func putKey(brainId: String, key: String?) -> Bool {
+        do { try keys.write(brainId, key.map { Data($0.utf8) }) } catch { return false }
+        return true
+    }
 
     /// The place where the owner can do a step of the setup.
-    func openSetup(_ step: SetupStepId) {
+    func openSetup(step: SetupStepId) {
         #if DEVICE_LINK
         if step == .pairing || step == .control { return present(DeviceSetupView.controller(desk)) }
         #endif
@@ -51,7 +72,7 @@ import UniformTypeIdentifiers
     }
 
     /// Offers a text as a file: to Messages, AirDrop, Files.
-    func share(_ text: String, name: String) {
+    func share(text: String, name: String) {
         let safe = name.components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>\n")).joined(separator: "-")
         let url = FileManager.default.temporaryDirectory.appending(path: (safe.isEmpty ? "shortcut" : safe) + ".json")
         guard (try? Data(text.utf8).write(to: url, options: .atomic)) != nil else { return }
@@ -61,7 +82,7 @@ import UniformTypeIdentifiers
     }
 
     /// The text of a file the owner picks. Nil when they change their mind or it is no small text file.
-    func pickText() async -> String? {
+    func pickText() async throws -> String? {
         picked?.resume(returning: nil)
         return await withCheckedContinuation { reply in
             picked = reply
