@@ -136,14 +136,21 @@ export function choose(scripts, body, played = new Map()) {
   return { script: null, moves: null, why: 'no script for this sentence' };
 }
 
-/** A harmless answer that fits a JSON schema: yes, empty, zero, first choice. */
-export function example(schema, given = {}) {
+/** The numbers of the goals in a request that asks whether they were reached: "目标：", then "1. …" line by line. */
+const goalsOf = (text) => [...((text.match(/^(?:目标|goals)\s*[:：]\s*\n((?:\d+\. .*\n?)+)/mi) ?? [])[1] ?? '').matchAll(/^(\d+)\./gm)].map((m) => +m[1]);
+
+/** A harmless answer that fits a JSON schema: yes, empty, zero, first choice. A list with a number and a yes in it gets one entry for each goal. */
+export function example(schema, given = {}, goals = []) {
   if (!schema) return given;
-  if (schema.anyOf || schema.oneOf) return example((schema.anyOf ?? schema.oneOf)[0], given);
+  if (schema.anyOf || schema.oneOf) return example((schema.anyOf ?? schema.oneOf)[0], given, goals);
   if (schema.enum) return schema.enum[0];
   switch ([schema.type].flat()[0]) {
-    case 'object': return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([k, v]) => [k, k in given ? given[k] : example(v)]));
-    case 'array': return Array.from({ length: schema.minItems ?? 0 }, () => example(schema.items));
+    case 'object': return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([k, v]) => [k, k in given ? given[k] : example(v, {}, goals)]));
+    case 'array': {
+      const entries = Object.entries(schema.items?.properties ?? {}), number = entries.find(([, v]) => v.type === 'integer')?.[0];
+      if (number && entries.some(([, v]) => v.type === 'boolean') && goals.length) return goals.map((n) => ({ ...example(schema.items), [number]: n }));
+      return Array.from({ length: schema.minItems ?? 0 }, () => example(schema.items));
+    }
     case 'boolean': return true;
     case 'integer': case 'number': return schema.minimum ?? 0;
     default: return '';
@@ -227,7 +234,7 @@ export class Brain {
       args = stepAnswer(format, list);
     } else {
       const script = this.scripts.find((s) => new RegExp(s.say, 'm').test(read(body).said || raw));
-      args = format ? example(format, script?.other) : script?.other ?? { answer: 'ok' };
+      args = format ? example(format, script?.other, goalsOf(read(body).head)) : script?.other ?? { answer: 'ok' };
     }
     const text = JSON.stringify(args), message = tool
       ? { role: 'assistant', content: null, tool_calls: [{ id: `call_${this.calls.length}`, type: 'function', function: { name: tool.name, arguments: text } }] }
