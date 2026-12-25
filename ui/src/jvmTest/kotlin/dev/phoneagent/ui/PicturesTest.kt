@@ -60,6 +60,7 @@ class PicturesTest {
         clock.now += 48_000
         agent.value = state
         waitForIdle()
+        mainClock.advanceTimeBy(700) // Keys that have just appeared sleep for a moment.
     }
 
     private val clock = HandClock()

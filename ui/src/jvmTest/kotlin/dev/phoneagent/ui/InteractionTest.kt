@@ -1,5 +1,6 @@
 package dev.phoneagent.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertCountEquals
@@ -50,7 +51,10 @@ class InteractionTest {
     private fun SkikoComposeUiTest.agent(state: AgentState) {
         (ports.agent.state as MutableStateFlow).value = state
         waitForIdle()
+        mainClock.advanceTimeBy(700) // Keys that have just appeared sleep for a moment.
     }
+
+    private fun SkikoComposeUiTest.tapAt(spot: Offset) = onAllNodes(isRoot())[0].performTouchInput { click(spot) }
 
     private fun SkikoComposeUiTest.tap(text: String) { onNodeWithText(text).performClick(); waitForIdle() }
     private fun SkikoComposeUiTest.tapIcon(name: String) { onNodeWithContentDescription(name).performClick(); waitForIdle() }
@@ -398,6 +402,49 @@ class InteractionTest {
         onAllNodes(isRoot())[0].performTouchInput { click(stop) }
         mainClock.advanceTimeBy(100)
         assertEquals("reply HandedBack(finished=true)", ports.asked.single())
+    }
+
+    /** Stop fills the desk, and "Do it again" comes up in the same place. A second, frightened tap must not start it all over. */
+    @Test
+    fun manyTapsOnStopDoNotStartItAgain() = onStage(ports) {
+        agent(AgentState(Phase.Acting, "t", demo.said, steps = demo.steps))
+        val key = onNodeWithText("停").fetchSemanticsNode().boundsInRoot
+        val left = Offset(key.left + key.width * 0.2f, key.center.y)
+        mainClock.autoAdvance = false
+        repeat(6) { tapAt(left); mainClock.advanceTimeBy(200) }
+        assertEquals(listOf("stop"), ports.asked)
+        mainClock.advanceTimeBy(700)
+        tapAt(left)
+        assertEquals(listOf("stop", "start ${demo.said}"), ports.asked)
+    }
+
+    /** The task ends by itself in the moment the owner presses Stop. */
+    @Test
+    fun aStopThatComesTooLateDoesNotStartItAgain() = onStage(ports) {
+        val running = AgentState(Phase.Acting, "t", demo.said, steps = demo.steps)
+        agent(running)
+        val key = onNodeWithText("停").fetchSemanticsNode().boundsInRoot
+        mainClock.autoAdvance = false
+        (ports.agent.state as MutableStateFlow).value = running.copy(phase = Phase.Finished, ending = demo.done)
+        mainClock.advanceTimeBy(150)
+        tapAt(Offset(key.left + key.width * 0.2f, key.center.y))
+        mainClock.advanceTimeBy(100)
+        assertEquals(emptyList(), ports.asked)
+    }
+
+    /** "Start" lies where "Stop" comes up. */
+    @Test
+    fun aDoubleTapOnStartDoesNotStopIt() = onStage(ports) {
+        tapIcon("看看「睡觉」")
+        val start = onNodeWithText("开始").fetchSemanticsNode().boundsInRoot.center
+        mainClock.autoAdvance = false
+        tapAt(start)
+        mainClock.advanceTimeBy(180)
+        tapAt(start)
+        mainClock.advanceTimeBy(300)
+        assertEquals(listOf("run bedtime {}"), ports.asked)
+        tapAt(start)
+        assertEquals(listOf("run bedtime {}", "stop"), ports.asked)
     }
 
     /** The agent needs a moment to take an answer in. A second reply in that time would answer whatever it asks next. */

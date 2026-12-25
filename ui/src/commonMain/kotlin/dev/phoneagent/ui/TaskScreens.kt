@@ -83,27 +83,39 @@ fun RunningScreen(state: AgentState, beganAtMs: Long?, nowMs: () -> Long, onRepl
     }
 }
 
+/**
+ * On these pages one key comes up where another one was: Stop where Start was, a yes or "Do it again" where Stop was.
+ * A tap on a key that has just come up was meant for the one before, or is the second of a double tap. So keys sleep
+ * for [ms] when [about] changes. Tapping on keeps them asleep, except with [impatient]: Stop must never wait for quiet.
+ */
+@Composable
+private fun sleepAtFirst(about: Any?, ms: Long = 600, impatient: Boolean = false): (work: () -> Unit) -> Unit {
+    var awake by remember(about) { mutableStateOf(false) }
+    var early by remember(about) { mutableIntStateOf(0) }
+    LaunchedEffect(about, early) { delay(ms); awake = true }
+    return { work -> if (awake) work() else if (!impatient) early++ }
+}
+
 @Composable
 private fun StopKey(onStop: () -> Unit) = BigKey(stringResource(Res.string.stop), Modifier.padding(vertical = 6.dp), Weight.Stop, Icons.Stop, small = true, onClick = onStop)
 
 @Composable
 private fun StopDesk(state: AgentState, beganAtMs: Long?, nowMs: () -> Long, onStop: () -> Unit) = Column {
+    val tap = sleepAtFirst(Unit, ms = 350, impatient = true)
     if (beganAtMs != null) {
         var seconds by remember(beganAtMs, state.phase) { mutableIntStateOf(((nowMs() - beganAtMs) / 1000).toInt()) }
         LaunchedEffect(beganAtMs, state.phase) { while (true) { delay(1000); seconds = ((nowMs() - beganAtMs) / 1000).toInt() } }
         val money = state.usage.microDollars?.takeIf { state.usage.calls > 0 }?.let { costText(it, true) }
         Note(listOfNotNull(secondsText(seconds), money).joinToString(" · "), Modifier.padding(start = 4.dp, bottom = 12.dp))
     }
-    BigKey(stringResource(Res.string.stop), Modifier.fillMaxWidth(), Weight.Stop, Icons.Stop, onClick = onStop)
+    BigKey(stringResource(Res.string.stop), Modifier.fillMaxWidth(), Weight.Stop, Icons.Stop) { tap(onStop) }
 }
 
 /** The facts come from the screen and from our own log, never from the model's words. */
 @Composable
 private fun QuestionDesk(question: Question, onReply: (Reply) -> Unit) {
     var answered by remember(question.id) { mutableStateOf(false) }
-    // A tap that was meant for the page before must not say yes to something that has just appeared.
-    var awake by remember(question.id) { mutableStateOf(false) }
-    LaunchedEffect(question.id) { delay(600); awake = true }
+    val tap = sleepAtFirst(question.id)
     fun answer(yes: Boolean) { answered = true; onReply(Reply.Approve(question.id, yes)) }
     DeskColumn(
         text = {
@@ -122,7 +134,7 @@ private fun QuestionDesk(question: Question, onReply: (Reply) -> Unit) {
         TwoKeys(
             { BigKey(stringResource(Res.string.ask_no), it, Weight.Plain, enabled = !answered) { answer(false) } },
             // The title above has all of it. A long text here would push the facts off the desk.
-            { BigKey(question.action, it, enabled = !answered, maxLines = 3) { if (awake) answer(true) } },
+            { BigKey(question.action, it, enabled = !answered, maxLines = 3) { tap { answer(true) } } },
         )
     }
 }
@@ -139,21 +151,18 @@ private fun Fact(name: String, value: String) {
     }
 }
 
-/**
- * Passes on one reply, then sleeps for a moment, as it does when the question [about] something has just appeared: a tap
- * that was meant for Stop, or the second of a double tap, must not answer anything.
- */
+/** Passes on one reply and sleeps again: a second one would answer whatever is asked next. */
 @Composable
-private fun awakeReply(about: Any, onReply: (Reply) -> Unit): (Reply) -> Unit {
-    var awake by remember(about) { mutableStateOf(false) }
-    LaunchedEffect(about, awake) { if (!awake) { delay(600); awake = true } }
-    return { if (awake) { awake = false; onReply(it) } }
+private fun oneReply(about: Any, onReply: (Reply) -> Unit): (Reply) -> Unit {
+    var sent by remember(about) { mutableIntStateOf(0) }
+    val tap = sleepAtFirst(about to sent)
+    return { reply -> tap { sent++; onReply(reply) } }
 }
 
 @Composable
 private fun OpenQuestionDesk(question: OpenQuestion, onReply: (Reply) -> Unit) {
     var own by remember(question) { mutableStateOf("") }
-    val reply = awakeReply(question, onReply)
+    val reply = oneReply(question, onReply)
     fun say(text: String) { if (text.isNotBlank()) reply(Reply.Say(text.trim())) }
     DeskColumn(
         text = {
@@ -179,7 +188,7 @@ private fun OpenQuestionDesk(question: OpenQuestion, onReply: (Reply) -> Unit) {
 
 @Composable
 private fun HandOverDesk(reason: String, onReply: (Reply) -> Unit) {
-    val reply = awakeReply(reason, onReply)
+    val reply = oneReply(reason, onReply)
     DeskColumn(
         text = {
             Text(stringResource(Res.string.now_handed), Modifier.semantics { heading() }, tone.text, style = type.sentence)
@@ -251,18 +260,19 @@ private fun NowLine(state: AgentState) {
 fun FinishedScreen(state: AgentState, past: PastTask?, onSave: () -> Unit, onAgain: () -> Unit, onClose: () -> Unit) {
     val ending = state.ending ?: return
     var open by rememberSaveable(state.taskId) { mutableStateOf(false) }
+    val tap = sleepAtFirst(state.taskId)
     Page(
         title = stringResource(Res.string.app_name),
         desk = {
             Column {
                 if (state.canSave) {
                     Note(stringResource(Res.string.finished_save_why), Modifier.padding(start = 4.dp, bottom = 12.dp))
-                    BigKey(stringResource(Res.string.finished_save), Modifier.fillMaxWidth(), onClick = onSave)
+                    BigKey(stringResource(Res.string.finished_save), Modifier.fillMaxWidth()) { tap(onSave) }
                     Spacer(Modifier.height(10.dp))
                 }
                 TwoKeys(
-                    { BigKey(stringResource(Res.string.again), it, Weight.Plain, onClick = onAgain) },
-                    { BigKey(stringResource(Res.string.ok), it, if (state.canSave) Weight.Plain else Weight.Main, onClick = onClose) },
+                    { BigKey(stringResource(Res.string.again), it, Weight.Plain) { tap(onAgain) } },
+                    { BigKey(stringResource(Res.string.ok), it, if (state.canSave) Weight.Plain else Weight.Main) { tap(onClose) } },
                 )
             }
         },
