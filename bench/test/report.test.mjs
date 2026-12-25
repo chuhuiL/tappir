@@ -33,6 +33,12 @@ test('one failure in 200 runs does not round up to 100 %', () => {
   assert.equal(summarize([...Array(199).fill(ok), lie])[0].all.rate, 99); assert.equal(summarize([ok])[0].all.rate, 100);
 });
 
+test('costs that are only partly known say so, and free runs do not turn unknown ones into $0', () => {
+  const free = { ...ok, cost: 0 }, unknown = { ...ok, cost: null }, md = (...r) => markdown(summarize(r)), last = (s) => s.split('\n').find((l) => l.startsWith('| 2 |')).split('|').slice(-3, -1).map((x) => x.trim());
+  assert.deepEqual(last(md(free, unknown)), ['unknown', 'unknown']); assert.deepEqual(last(md(ok, unknown)), ['$0.01 (known for 1 of 2 runs)', '$0.01 (known for 1 of 2 runs)']);
+  assert.deepEqual(last(md(ok, free)), ['$0.005', '$0.01']); assert.deepEqual(last(md(free, free)), ['$0', '$0']);
+});
+
 test('three out of three proves little', () => {
   const [low, high] = range(3, 3); assert.ok(low > 35 && low < 50); assert.equal(high, 100);
   assert.equal(range(0, 0), null);

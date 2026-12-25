@@ -52,7 +52,7 @@ export function summarize(records) {
 const WORDS = {
   en: {
     title: 'Bench report', how: 'Every result is read from the phone\'s own data by a program: databases, settings, files, call log. No model judges, and what the agent says about itself does not count as success. Any change nobody asked for fails the task.',
-    model: 'Model', build: 'App', phone: 'Phone', when: 'When', runs: 'Runs', right: 'Right', false: 'Said "done", was wrong', none: 'Never ended', extra: 'Needless questions', hand: 'Handed to the owner', asked: 'Questions per run', steps: 'Steps (median)', sec: 'Seconds (median)', cost: 'Cost per run', total: 'Cost in all', unknown: 'unknown',
+    model: 'Model', build: 'App', phone: 'Phone', when: 'When', runs: 'Runs', right: 'Right', false: 'Said "done", was wrong', none: 'Never ended', extra: 'Needless questions', hand: 'Handed to the owner', asked: 'Questions per run', steps: 'Steps (median)', sec: 'Seconds (median)', cost: 'Cost per run', total: 'Cost in all', unknown: 'unknown', partly: (known, runs) => `known for ${known} of ${runs} runs`,
     script: 'These runs used the scripted model. They show that app and bench work together, and say nothing about how good a real model is.',
     range: (a, b, n) => `With ${n} runs the true rate lies between ${a} and ${b} % (95 % confidence).`,
     crashes: (names) => `The app crashed during ${names}.`,
@@ -61,7 +61,7 @@ const WORDS = {
   },
   zh: {
     title: '测试报告', how: '每个结果都由程序直接读手机自己的数据得出：数据库、设置、文件、通话记录。没有模型当裁判，助手自己说“做好了”不算数。手机上出现任何没要求的改动，这一项就算失败。',
-    model: '模型', build: '应用', phone: '手机', when: '时间', runs: '次数', right: '做对', false: '说做好了其实没有', none: '一直没有结束', extra: '多余的提问', hand: '交给主人做', asked: '每次提问数', steps: '步数（中位）', sec: '秒数（中位）', cost: '每次花费', total: '总花费', unknown: '未知',
+    model: '模型', build: '应用', phone: '手机', when: '时间', runs: '次数', right: '做对', false: '说做好了其实没有', none: '一直没有结束', extra: '多余的提问', hand: '交给主人做', asked: '每次提问数', steps: '步数（中位）', sec: '秒数（中位）', cost: '每次花费', total: '总花费', unknown: '未知', partly: (known, runs) => `${runs} 次里只知道 ${known} 次的`,
     script: '这几次用的是脚本模型。它只说明应用和测试台能配合，不代表真实模型的水平。',
     range: (a, b, n) => `只跑了 ${n} 次，真实成功率在 ${a}% 到 ${b}% 之间（95% 置信）。`,
     crashes: (names) => `应用在这几次里崩溃过：${names}。`,
@@ -90,13 +90,13 @@ const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 
 export function markdown(groups, lang = 'en') {
-  const w = WORDS[lang], say = lang === 'zh' ? chinese : (x) => x, appName = (x) => (lang === 'zh' ? APPS[x] ?? x : x), money = (x) => (x == null ? w.unknown : `$${x}`), out = [`# ${w.title}`, '', w.how, ''];
+  const w = WORDS[lang], say = lang === 'zh' ? chinese : (x) => x, appName = (x) => (lang === 'zh' ? APPS[x] ?? x : x), money = (x, { costKnown: known, runs }) => (x == null || (known < runs && !x) ? w.unknown : `$${x}${known < runs ? ` (${w.partly(known, runs)})` : ''}`), out = [`# ${w.title}`, '', w.how, ''];
   for (const g of groups) {
     const a = g.all, b = g.build;
     out.push(`## ${cell(g.model)}`, '');
     if (g.model === 'script') out.push(`> ${w.script}`, '');
     out.push(table([w.runs, w.right, w.false, w.none, w.asked, w.extra, w.hand, w.steps, w.sec, w.cost, w.total],
-      [[a.runs, a.runs ? `${a.right} (${a.rate} %)` : '-', a.falseDone, a.noEnd, a.questions ?? '-', a.extraQuestions, a.handOvers, a.steps ?? '-', a.seconds ?? '-', money(a.cost), money(a.costTotal)]]), '');
+      [[a.runs, a.runs ? `${a.right} (${a.rate} %)` : '-', a.falseDone, a.noEnd, a.questions ?? '-', a.extraQuestions, a.handOvers, a.steps ?? '-', a.seconds ?? '-', money(a.cost, a), money(a.costTotal, a)]]), '');
     if (a.range) out.push(w.range(...a.range, a.runs), '');
     if (g.crashes.length) out.push(w.crashes(g.crashes.join(lang === 'zh' ? '、' : ', ')), '');
     if (b) out.push(`${w.build}: ${b.app} ${b.version} (commit ${b.commit}, APK ${b.apk}) · ${w.phone}: ${b.phone} · ${w.when}: ${g.from.slice(0, 16)} – ${g.to.slice(0, 16)} UTC`, '');
@@ -104,7 +104,7 @@ export function markdown(groups, lang = 'en') {
     out.push(g.failures.length ? table([w.task, w.sentence, w.wrong, w.said], g.failures.map((f) => [`${f.id} #${f.round}`, f.say,
       [...f.problems.map(say), ...(f.crashed ? [w.crashed] : []), ...(f.unsaid ? [w.unsaid] : [])].join('; '), `${f.falseDone ? `**${w.ending.done}**: ` : `${w.ending[f.ending] ?? f.ending}: `}${f.answer || '-'}`])) : w.nofail, '');
     out.push(`### ${w.every}`, '', table([w.task, w.app, w.sentence, w.right, w.false, w.q, w.steps, w.sec, w.cost],
-      g.tasks.map((t) => [t.id, appName(t.app), t.say, t.runs ? `${t.right}/${t.runs}` : '-', t.falseDone, t.questions ?? '-', t.steps ?? '-', t.seconds ?? '-', money(t.cost)])), '');
+      g.tasks.map((t) => [t.id, appName(t.app), t.say, t.runs ? `${t.right}/${t.runs}` : '-', t.falseDone, t.questions ?? '-', t.steps ?? '-', t.seconds ?? '-', money(t.cost, t)])), '');
     if (g.notRun.length) out.push(`### ${w.notrun}`, '', table([w.task, w.why], g.notRun.map((x) => [`${x.id} #${x.round}`, say(x.why)])), '');
     if (g.broken.length) out.push(`### ${w.broken}`, '', table([w.task, w.why], g.broken.map((x) => [`${x.id} #${x.round}`, say(x.why)])), '');
   }
