@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
-import android.graphics.Rect
 import androidx.compose.runtime.Composable
 import dev.phoneagent.app.control.OwnWindows
 import dev.phoneagent.app.control.PhoneControl
@@ -64,8 +63,7 @@ object Wiring {
         val lang = { shell.lang.value }
 
         PhoneControl.ownWindows = object : OwnWindows {
-            /** The driver finds our windows in Android's own list. */
-            override fun areas() = emptyList<Rect>()
+            override fun areas() = shell.overlays.areas()
             override suspend fun <T> outOfTheWay(block: suspend () -> T) = shell.overlays.outOfTheWay(block)
         }
         val driver = LiveDriver(controlService, { it as PhoneControlService }, shell.overlays, shell.scope)
