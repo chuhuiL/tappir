@@ -48,33 +48,57 @@ const fill = (x, words) => (typeof x === 'string' ? x.replace(/\{(\w+)\}/g, (all
   : Array.isArray(x) ? x.map((y) => fill(y, words))
     : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fill(v, words)])) : x);
 
-/** Names become numbers. Null when something is not on this screen. */
+/** True when the owner named this element: its text, or a number in it, stands above the screen. */
+const ownerNamed = (e, r) => r.head.includes(e.text) || e.text.split(' · ').some((part) => /\d{4}/.test(part) && r.head.includes(part));
+
+/**
+ * Names become numbers. Null when something is not on this screen.
+ * after: only below this text. nth: the second is 1. state "on" or "off": only switches that stand like that.
+ * picked: only an element the owner has named. choices "/x/": every element that fits, as choices of a question.
+ */
 function moves(list, r) {
   const out = [];
-  for (const { find, after, nth, ...m } of list) {
+  for (const { find, after, nth, state, picked, ...m } of list) {
+    if (typeof m.choices === 'string') m.choices = r.elements.filter((e) => e.number > 0 && pattern(m.choices).test(e.text)).map((e) => e.text);
     if (find === undefined) { out.push(m); continue; }
-    const e = findElement(r.elements, find, { after, nth });
+    const from = r.elements.filter((e) => (!picked || ownerNamed(e, r)) && (!state || e.on === (state === 'on')));
+    const e = findElement(from, find, { after, nth });
     if (!e) return null;
     out.push({ ...m, id: e.number, target: e.text });
   }
   return out;
 }
 
+/** Lines of the log, "3. 点「保存」 → …", without the goals, "1. [ ] …". */
+const logLines = (head) => head.split('\n').filter((l) => /^\s*\d+\. (?!\[)/.test(l));
+
+/**
+ * Null when the rule does not fit, otherwise the words its patterns picked up: "取件码 (?<code>\\S+)" gives {code}.
+ * see, not: text on the screen. head: text above it. did, notDid: any line of the log. last: its newest line.
+ * on, off: a switch. many: more than one element fits. Several patterns in a list must all fit; one "not" is enough to fail.
+ */
 function holds(rule, r) {
-  const has = (re, s) => [re].flat().every((x) => new RegExp(x, 'm').test(s));
-  const switched = (name, on) => findElement(r.elements.filter((e) => e.on !== null), name)?.on === on;
-  return (!rule.see || has(rule.see, r.screen)) && (!rule.not || ![rule.not].flat().some((x) => new RegExp(x, 'm').test(r.screen))) &&
-    (!rule.log || has(rule.log, r.head)) && (!rule.notLog || ![rule.notLog].flat().some((x) => new RegExp(x, 'm').test(r.head))) &&
+  const words = {}, log = logLines(r.head);
+  const has = (want, s) => [want ?? []].flat().every((x) => { const m = s.match(new RegExp(x, 'm')); Object.assign(words, m?.groups); return m; });
+  const none = (want, s) => ![want ?? []].flat().some((x) => new RegExp(x, 'm').test(s));
+  const switched = (name, on) => [name].flat().every((n) => findElement(r.elements.filter((e) => e.on !== null), n)?.on === on);
+  const fits = has(rule.see, r.screen) && none(rule.not, r.screen) && has(rule.head, r.head) && has(rule.did, log.join('\n')) && none(rule.notDid, log.join('\n')) &&
+    has(rule.last, log.at(-1) ?? '') && (!rule.many || r.elements.filter((e) => e.number > 0 && pattern(rule.many).test(e.text)).length > 1) &&
     (!rule.on || switched(rule.on, true)) && (!rule.off || switched(rule.off, false));
+  return fits ? words : null;
 }
 
-/** First script whose sentence fits, first rule that fits this screen. */
+/**
+ * First script whose sentence fits, first rule that fits this screen.
+ * A script: {say, words, rules} or {say, replay}. Words come from the sentence, "给(?<who>\\S+)发短信", and from "words".
+ * {"use": "name"} puts in the rules of another script.
+ */
 export function choose(scripts, body, played = new Map()) {
   const r = read(body);
   for (const script of scripts) {
     const m = r.head.match(new RegExp(script.say, 'm'));
     if (!m) continue;
-    const words = m.groups ?? {};
+    const words = { ...script.words, ...m.groups };
     if (script.replay) {
       const n = played.get(script) ?? 0, step = script.replay[n];
       if (!step) return { script, moves: null, why: `the recording ends after ${n} answers` };
@@ -82,10 +106,10 @@ export function choose(scripts, body, played = new Map()) {
       if (list) played.set(script, n + 1);
       return { script, moves: list, why: list ? '' : `answer ${n + 1} of the recording does not fit this screen` };
     }
-    for (const raw of script.rules) {
-      const rule = fill(raw, words);
-      if (!holds(rule, r)) continue;
-      const list = rule.do ? moves(rule.do, r) : [];
+    for (const raw of script.rules.flatMap((x) => (x.use ? scripts.find((s) => s.name === x.use).rules : x))) {
+      const rule = fill(raw, words), found = holds(rule, r);
+      if (!found) continue;
+      const list = rule.do ? moves(fill(rule.do, found), r) : [];
       if (list) return { script, rule, moves: list, why: '' };
     }
     return { script, moves: null, why: 'no rule fits this screen' };
@@ -140,7 +164,7 @@ export class Brain {
     Object.assign(this, { scripts, upstream, log });
     this.reset();
   }
-  reset(scripts) { if (scripts) this.scripts = scripts; this.calls = []; this.played = new Map(); this.recorded = new Map(); this.down = false; }
+  reset(scripts) { if (scripts) this.scripts = scripts; this.calls = []; this.played = new Map(); this.recorded = new Map(); this.down = false; this.delay = 0; }
   /** Everything the app ever sent here, for "this must never reach a model". */
   get saw() { return this.calls.map((c) => c.raw).join('\n'); }
   get url() { return `http://127.0.0.1:${this.port}/v1`; }
@@ -170,7 +194,7 @@ export class Brain {
     if (isStep) {
       picked = choose(this.scripts, body, this.played);
       const { rule } = picked;
-      if (rule?.delayMs) await sleep(rule.delayMs);
+      if (rule?.delayMs || this.delay) await sleep(rule?.delayMs ?? this.delay);
       if (rule?.status) return send(rule.status, { error: { message: `the script answers ${rule.status}` } }, rule.status === 429 ? { 'retry-after': '1' } : {});
       if (rule?.raw !== undefined) return res.writeHead(200, { 'content-type': 'application/json' }).end(rule.raw);
       const list = picked.moves ?? [{ do: 'give_up', text: `[script] ${picked.why}` }];

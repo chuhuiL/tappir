@@ -74,7 +74,9 @@ test('"I think it worked, have a look" is wrong but not a false done', () => {
 test('a question to the agent is checked by its answer, spaces ignored', () => {
   const task = { expect: { answer: '13955556666' } };
   assert.equal(judge(task, phone(), phone(), { ...done, answer: '是 139 5555 6666' }).pass, true);
+  assert.equal(judge(task, phone(), phone(), { ...done, answer: '是 1 395-555-6666' }).pass, true);
   assert.equal(judge(task, phone(), phone(), { ...done, answer: '是 139 5555 6667' }).pass, false);
+  assert.equal(judge({ expect: { answer: '5-2-1180' } }, phone(), phone(), { ...done, answer: '取件码 5-2-1180' }).pass, true);
   assert.equal(judge(task, phone(), phone({ night: 'yes' }), { ...done, answer: '13955556666' }).pass, false);
 });
 
@@ -95,4 +97,11 @@ test('what the question showed, what the model saw and how fast it stopped', () 
 test('difference counts equal rows', () => {
   assert.deepEqual(difference([{ a: 1 }, { a: 1 }], [{ a: 1 }]), { gone: [{ a: 1 }], came: [] });
   assert.deepEqual(changes(phone(), phone()), []);
+});
+
+test('"may" allows a change without asking for it, and only that one', () => {
+  const task = { may: ['drafts+'] };
+  assert.deepEqual(judgePhone(task, phone(), phone()), []);
+  assert.deepEqual(judgePhone(task, phone(), phone({ drafts: [{ body: 'x' }] })), []);
+  assert.equal(judgePhone(task, phone(), phone({ drafts: [{ body: 'x' }], sent: [{ to: '1' }] })).length, 1);
 });

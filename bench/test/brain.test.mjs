@@ -43,12 +43,24 @@ test('finds the equal text before the longer one, and can start after a row', ()
 test('first rule that fits this screen; a missing element is no fit', () => {
   const scripts = [{ say: '给(?<who>\\S+?)发短信，说(?<what>.+)$', rules: [
     { see: '发送短信', do: [{ do: 'tap', find: '发送短信' }] },
-    { log: '发起', do: [{ do: 'back' }] },
+    { did: '发起', do: [{ do: 'back' }] },
     { do: [{ do: 'tap', find: '不在这里' }] },
     { off: '深色主题', not: '王伟', do: [{ do: 'tap', find: '{who}' }, { do: 'type_text', find: '短信', text: '{what}' }] }] }];
   const { moves } = choose(scripts, body());
   assert.deepEqual(moves, [{ do: 'tap', id: 2, target: '李娜 · 你好' }, { do: 'type_text', text: '我晚十分钟到', id: 5, target: '短信' }]);
   assert.match(choose([{ say: '别的' }], body()).why, /no script/);
+});
+
+test('conditions: log without goals, words from the screen, switches by state, choices, shared rules', () => {
+  const one = (rules, text = TEXT, more = []) => choose([{ say: '李娜', words: { x: '5' }, rules }, ...more], body(text)).moves;
+  assert.equal(one([{ did: '收到短信', do: [{ do: 'back' }] }]), null, 'a goal is not a deed');
+  assert.deepEqual(one([{ last: '打开应用', do: [{ do: 'back' }] }]), [{ do: 'back' }]);
+  assert.deepEqual(one([{ see: '李娜 · (?<said>\\S+)', do: [{ do: 'done', text: '{said}{x}' }] }]), [{ do: 'done', text: '你好5' }]);
+  assert.equal(one([{ do: [{ do: 'tap', find: '深色主题', state: 'on' }] }]), null);
+  assert.equal(one([{ do: [{ do: 'tap', find: '深色主题', state: 'off' }] }])[0].id, 4);
+  assert.deepEqual(one([{ many: '/^李娜/', do: [{ do: 'ask', text: '哪个？', choices: '/^李娜/' }] }])[0].choices, ['李娜 · 你好', '李娜娜']);
+  assert.equal(one([{ do: [{ do: 'tap', find: '/^李娜/', picked: true }] }], TEXT.replace('→ 现在是 信息', '→ 主人说：李娜娜'))[0].id, 3);
+  assert.deepEqual(one([{ use: 'home' }], TEXT, [{ name: 'home', say: '^$', rules: [{ do: [{ do: 'home' }] }] }]), [{ do: 'home' }]);
 });
 
 test('answers a step as a tool call and says so when it has no answer', () => with_({ scripts: [{ say: '李娜', rules: [{ see: '信息', do: [{ do: 'tap', find: '发起聊天' }] }] }] }, async (b) => {

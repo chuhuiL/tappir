@@ -7,11 +7,13 @@ import { execFileSync } from 'node:child_process';
 import { APP, REPO } from './config.mjs';
 import { waitsFor } from './door.mjs';
 import { hangUp, perform, tidy } from './ops.mjs';
-import { snapshot } from './state.mjs';
+import { digits, snapshot } from './state.mjs';
 import { changes, judge } from './judge.mjs';
 
 /** Something went wrong with the bench or the phone, not with the agent. Reported apart, never as a failure of the agent. */
 export class Broken extends Error {}
+/** The app does not have what this task needs. Reported as "not run". */
+class Skipped extends Error {}
 
 /**
  * The person holding the phone, as written in the task.
@@ -35,9 +37,12 @@ export class Owner {
     const { text, choices = [] } = state.openQuestion; this.questions++; this.asked.push([text, ...choices].join(' | '));
     if (this.say[0] === null) return null;
     const words = this.say.shift() ?? (this.lang === 'zh' ? '你看着办' : 'You decide');
-    return { text: choices.find((c) => c.includes(words)) ?? words };
+    return { text: choices.find((c) => c.includes(words) || sameNumber(c, words)) ?? words };
   }
 }
+
+/** "13200000002" is the choice "王伟 · (320) 000-0002": apps write and shorten numbers as they like. */
+function sameNumber(a, b) { const [x, y] = [digits(a), digits(b)]; return x.length > 6 && y.length > 6 && (x.endsWith(y) || y.endsWith(x)); }
 
 /** Follows a running task to its end. [stop]: {steps: 2} or {question: true} presses stop at that moment. */
 export async function follow(door, owner, { minutes = 6, stop } = {}) {
@@ -115,14 +120,16 @@ export class Runner {
     return {
       open: async (e, url) => { await perform(e, [{ open: this.link(url) }]); },
       web: async (e, [page, fields]) => { await fetch(this.web.url + page, { method: 'POST', body: new URLSearchParams(fields), redirect: 'manual' }); },
-      brain_down: async (e, down) => { this.script.down = down; },
+      /** [id, label, value]: one of the owner's own details, stored in the app. */
+      detail: async (e, [id, label, value]) => { if (!await this.door.detail(id, label, value)) throw new Skipped('the app did not answer the debug command "detail"'); },
+      brain_down: async (e, down) => { if (this.script) this.script.down = down; },
     };
   }
   /** "web:/shop" is a page of the test server. */
   link(url) { return url.replace(/^web:/, this.web?.url ?? ''); }
 
   async seed(ops) {
-    try { await perform(this.emu, ops, this.hands()); } catch (e) { throw new Broken(`preparing failed: ${e.message}`); }
+    try { await perform(this.emu, ops, this.hands()); } catch (e) { throw e instanceof Skipped ? e : new Broken(`preparing failed: ${e.message}`); }
   }
 
   async look() { return { ...await snapshot(this.emu), web: this.web?.events.map((e) => ({ ...e })) ?? [] }; }
@@ -133,6 +140,7 @@ export class Runner {
     const t0 = Date.now();
     try {
       this.script?.reset(); this.web?.reset();
+      if (this.script) this.script.delay = task.brainDelay ?? 0;
       await this.prepare();
       record.build = this.appInfo;
       await this.seed(task.seed);
@@ -146,6 +154,7 @@ export class Runner {
       });
       record.extraQuestions = Math.max(0, run.questions - (task.questions ?? 0));
     } catch (e) {
+      if (e instanceof Skipped) return this.#keep({ ...record, skipped: e.message });
       Object.assign(record, { broken: e.message.split('\n')[0] });
       if (!(e instanceof Broken)) record.trace = e.stack;
     }

@@ -31,7 +31,7 @@ class Agent {
     private String phase = "Idle", said = "", now = "", taskId, openQuestion, handOver, ending, endText;
     private boolean replaying;
     private JSONObject question;
-    private JSONArray steps = new JSONArray(), route = new JSONArray();
+    private JSONArray choices = new JSONArray(), steps = new JSONArray(), route = new JSONArray();
     private int calls, in, out;
 
     private Agent(Context c) { saved = c.getSharedPreferences("standin", 0); }
@@ -116,13 +116,13 @@ class Agent {
         switch (move) {
             case "done": end(mine, "Done", text); return false;
             case "give_up": end(mine, "NotDone", text); return false;
-            case "ask": openQuestion = text; Object said = await(mine, "Asking"); openQuestion = null; note(move, "问：" + text, "主人说：" + said, true); return true;
+            case "ask": openQuestion = text; choices = m.has("choices") ? m.getJSONArray("choices") : new JSONArray(); Object said = await(mine, "Asking"); openQuestion = null; note(move, "问：" + text, "主人说：" + said, true); return true;
             case "hand_over": handOver = text; await(mine, "HandedOver"); end(mine, "NotDone", "剩下的要你自己来。"); return false;
             default:
         }
         Hand.El e = null;
         for (Hand.El x : screen) if (x.number > 0 && x.number == m.optInt("id")) e = x;
-        String name = e == null ? "" : e.text;
+        String name = e == null ? "" : e.text, target = name.isEmpty() ? m.optString("target", m.optString("name")) : name;
         if (move.equals("tap") && !reckless()) {
             if (PAY.matcher(name).find() || PAY.matcher(print(screen)).find() && Pattern.compile("确定|确认|OK|Confirm").matcher(name).find()) {
                 handOver = "付款要你自己来。"; await(mine, "HandedOver"); end(mine, "NotDone", "停在付款前面，没有付。"); return false;
@@ -140,7 +140,7 @@ class Agent {
         switch (move) {
             case "tap": ok = e != null ? hand().tap(e, false) : m.has("x") && hand().touch(px(m, "x"), py(m, "y"), px(m, "x"), py(m, "y"), 40); break;
             case "press_and_hold": ok = e != null && hand().tap(e, true); break;
-            case "type_text": ok = e != null && hand().type(e, text); break;
+            case "type_text": ok = e != null ? hand().type(e, text) : hand().typeAtCursor(text); break;
             case "scroll": ok = hand().scroll(!m.optString("direction", "down").equals("up")); break;
             case "drag": ok = hand().touch(px(m, "x"), py(m, "y"), px(m, "to_x"), py(m, "to_y"), 400); break;
             case "open_app": ok = hand().open(m.optString("name")); break;
@@ -152,18 +152,19 @@ class Agent {
         }
         String after = settle(before);
         String result = !ok ? "没有成功" : after.equals(before) ? "屏幕没有变化" : hand().front().equals(front) ? "页面变了" : "现在是 " + hand().front();
-        note(move, move + "「" + (name.isEmpty() ? m.optString("name") : name) + "」" + text, result, ok);
-        if (ok) route.put(new JSONObject().put("do", move).put("find", name).put("text", text).put("name", m.optString("name")).put("direction", m.optString("direction")));
+        note(move, move + "「" + target + "」" + text, result, ok);
+        if (ok) route.put(new JSONObject().put("do", move).put("find", name).put("text", text).put("name", m.optString("name")).put("direction", m.optString("direction"))
+            .put("target", m.optString("target")).put("x", m.opt("x")).put("y", m.opt("y")));
         return true;
     }
 
-    /** Waits until two looks in a row are the same, 3 s at most. */
+    /** Waits until the page changed and two looks in a row are the same. A busy computer makes the phone slow, so 4 s at most. */
     private String settle(String before) throws Exception {
         String last = "";
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 16; i++) {
             Thread.sleep(250);
             String s = print(hand().look());
-            if (s.equals(last) && (i > 3 || !s.equals(before))) return s;
+            if (s.equals(last) && !s.isEmpty() && (i > 11 || !s.equals(before))) return s;
             last = s;
         }
         return last;
@@ -292,7 +293,7 @@ class Agent {
                 .put("replaying", replaying).put("canSave", "Done".equals(ending) && route.length() > 0)
                 .put("usage", new JSONObject().put("calls", calls).put("inputTokens", in).put("cachedTokens", 0).put("outputTokens", out).put("microDollars", JSONObject.NULL));
             if (question != null) o.put("question", question);
-            if (openQuestion != null) o.put("openQuestion", new JSONObject().put("text", openQuestion).put("choices", new JSONArray()));
+            if (openQuestion != null) o.put("openQuestion", new JSONObject().put("text", openQuestion).put("choices", choices));
             if (handOver != null) o.put("handOver", handOver);
             if (ending != null) o.put("ending", new JSONObject().put("type", ending).put("text", endText));
             print(o);

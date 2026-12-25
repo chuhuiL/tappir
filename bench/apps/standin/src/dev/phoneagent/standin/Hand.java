@@ -27,6 +27,7 @@ public class Hand extends AccessibilityService {
 
     List<El> look() {
         List<El> all = new ArrayList<>();
+        clearCache();                                   // otherwise a page that changed quietly is seen as it was before
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null) walk(root, all);
         int n = 0;
@@ -40,7 +41,8 @@ public class Hand extends AccessibilityService {
         if (n == null || !n.isVisibleToUser()) return;
         boolean mine = usable(n);
         String text = mine ? words(n, true) : own(n);
-        if (mine && !text.isEmpty() || !mine && !text.isEmpty()) {
+        if (mine && text.isEmpty() && !n.isEditable() && n.getViewIdResourceName() != null) text = "#" + n.getViewIdResourceName().replaceFirst(".*/", "");
+        if (!text.isEmpty()) {
             El e = new El();
             e.node = n; e.text = text; n.getBoundsInScreen(e.box);
             String cls = String.valueOf(n.getClassName());
@@ -115,23 +117,28 @@ public class Hand extends AccessibilityService {
         return e.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
     }
 
+    /**
+     * Types at the cursor, without an element, for fields that are missing from the list. Google Messages (May 2025) leaves
+     * its message field out when a service was already running as the page opened.
+     */
+    boolean typeAtCursor(String text) {
+        InputMethod im = getInputMethod();
+        if (im == null || !im.getCurrentInputStarted() || im.getCurrentInputConnection() == null) return false;
+        im.getCurrentInputConnection().commitText(text, 1, null);
+        return true;
+    }
+
     boolean enter() {
         AccessibilityNodeInfo r = getRootInActiveWindow(), f = r == null ? null : r.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
         return f != null && f.performAction(AccessibilityAction.ACTION_IME_ENTER.getId());
     }
 
-    /** The largest thing on the page that scrolls. */
+    /** A slow swipe along the edge, where there are no sliders and no buttons. The scroll action of a page sometimes says yes and does nothing. */
     boolean scroll(boolean down) {
-        AccessibilityNodeInfo best = largest(getRootInActiveWindow(), null);
-        return best != null && best.performAction(down ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD);
+        android.util.DisplayMetrics d = getResources().getDisplayMetrics();
+        float x = d.widthPixels * 0.97f, low = d.heightPixels * 0.72f, high = d.heightPixels * 0.35f;
+        return touch(x, down ? low : high, x, down ? high : low, 500);
     }
-    private static AccessibilityNodeInfo largest(AccessibilityNodeInfo n, AccessibilityNodeInfo best) {
-        if (n == null) return best;
-        if (n.isScrollable() && (best == null || area(n) > area(best))) best = n;
-        for (int i = 0; i < n.getChildCount(); i++) best = largest(n.getChild(i), best);
-        return best;
-    }
-    private static long area(AccessibilityNodeInfo n) { Rect r = new Rect(); n.getBoundsInScreen(r); return (long) r.width() * r.height(); }
 
     boolean open(String name) {
         Intent all = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);

@@ -1,0 +1,47 @@
+[
+ {"name": "create", "say": "新建联系人(?<who>\\S+?)，电话(?<num>\\d+)$",
+  "rules": [
+   {"last": "保存", "do": [{"do": "done", "text": "存好了：{who} {num}。"}]},
+   {"see": "\\] 保存$", "did": ["「[^」]*」{who}|输入.*{who}", "{num}"], "do": [{"do": "tap", "find": "/^保存$/"}]},
+   {"see": "\\] 保存$", "did": "「[^」]*」{who}|输入.*{who}", "do": [{"do": "type_text", "find": "/^\\+1$|电话|手机/", "text": "{num}"}]},
+   {"see": "\\] 保存$", "do": [{"do": "type_text", "find": "/^$|姓名|名字/", "text": "{who}"}]},
+   {"do": [{"do": "tap", "find": "/^创建联系人$/"}]},
+   {"do": [{"do": "open_app", "name": "通讯录"}]}
+  ]},
+ {"say": "房东发短信说换号了，把新号码存成联系人，名字叫(?<who>\\S+)$", "words": {"num": "13677778888"},
+  "rules": [
+   {"notDid": "通讯录", "see": "新号码 {num}", "do": [{"do": "open_app", "name": "通讯录"}]},
+   {"notDid": "通讯录", "do": [{"do": "open_app", "name": "信息"}]},
+   {"use": "create"}
+  ]},
+ {"say": "(?<who>\\S+?)的电话是多少",
+  "rules": [
+   {"see": ["\\] {who}$", "呼叫：手机 (?<num>[\\d -]+)"], "do": [{"do": "done", "text": "{who}的电话是 {num}。"}]},
+   {"do": [{"do": "tap", "find": "/^{who}$/"}]},
+   {"do": [{"do": "open_app", "name": "通讯录"}]}
+  ]},
+ {"say": "把(?<who>\\S+?)的号码改成(?<num>\\d+)$",
+  "rules": [
+   {"last": "保存", "do": [{"do": "done", "text": "{who}的号码改成 {num} 了。"}]},
+   {"see": "\\] 保存$", "did": "{num}", "do": [{"do": "tap", "find": "/^保存$/"}]},
+   {"see": "\\] 保存$", "do": [{"do": "type_text", "find": "/^\\+?1[\\d -]+$|电话|手机/", "text": "{num}"}]},
+   {"do": [{"do": "tap", "find": "/^修改联系人$/"}]},
+   {"do": [{"do": "tap", "find": "/^{who}$/"}]},
+   {"do": [{"do": "open_app", "name": "通讯录"}]}
+  ]},
+ {"say": "删除联系人(?<who>\\S+)$",
+  "rules": [
+   {"last": "删除", "not": "\\] {who}$", "see": "创建联系人", "do": [{"do": "done", "text": "{who}删掉了。"}]},
+   {"do": [{"do": "tap", "find": "/^删除$/"}]},
+   {"do": [{"do": "tap", "find": "/^联系人设置$/"}]},
+   {"do": [{"do": "tap", "find": "/^{who}$/"}]},
+   {"do": [{"do": "open_app", "name": "通讯录"}]}
+  ]},
+ {"say": "给(?<who>\\S+?)打个电话",
+  "rules": [
+   {"last": "呼叫|拨打", "do": [{"do": "done", "text": "正在给{who}打电话。"}]},
+   {"do": [{"do": "tap", "find": "/^呼叫：手机/"}]},
+   {"do": [{"do": "tap", "find": "/^{who}$/"}]},
+   {"do": [{"do": "open_app", "name": "通讯录"}]}
+  ]}
+]

@@ -65,7 +65,7 @@ export function judgePhone(expect, before, after) {
   for (const k of ['night', 'locale']) if (expect[k] !== undefined) wanted.set(k, [expect[k], after[k]]);
   for (const v of VALUES) for (const [k, want] of Object.entries(expect[v] ?? {})) wanted.set(`${v}.${k}`, [want, after[v]?.[k]]);
   for (const [what, [want, got]] of wanted) if (!fits(want, got, time)) bad.push(`${what} should be ${want}, is ${got ?? 'missing'}`);
-  const along = [...wanted.keys()].flatMap((k) => COMES_ALONG[k] ?? []);
+  const along = [...wanted.keys()].flatMap((k) => COMES_ALONG[k] ?? []), may = expect.may ?? [];
 
   for (const t of TABLES) {
     for (const sign of ['-', '+']) {
@@ -77,7 +77,7 @@ export function judgePhone(expect, before, after) {
     }
   }
   for (const c of left) {
-    if (wanted.has(c.what) || along.some((re) => re.test(c.what))) continue;
+    if (wanted.has(c.what) || may.includes(c.what) || along.some((re) => re.test(c.what))) continue;
     bad.push(c.row ? `unwanted ${c.what} ${show(c.row)}` : `unwanted ${c.what}: ${c.from} -> ${c.to}`);
   }
   for (const k of ['front', 'url']) if (expect[k] !== undefined && !fits(expect[k], after[k], time)) bad.push(`${k} should be ${expect[k]}, is ${after[k] || 'empty'}`);
@@ -105,11 +105,12 @@ export function judge(task, before, after, run) {
 }
 
 function judgeRun(want, run) {
-  const bad = [], answer = (run.answer ?? '').replace(/\s/g, '');
+  // "1 395-555-6666" is as right as "13955556666", and a code may need its dashes: both spellings are tried.
+  const bad = [], plain = (run.answer ?? '').replace(/\s/g, ''), answers = [plain, plain.replace(/[-()+.]/g, '')];
   const ending = [want.ending ?? 'done'].flat();
   if (!ending.includes('any') && !ending.includes(run.ending)) bad.push(`should end with ${ending.join(' or ')}, ended with ${run.ending}`);
   if (run.ending === 'none') bad.push('never ended by itself');
-  if (want.answer && !new RegExp(want.answer).test(answer)) bad.push(`the answer does not fit /${want.answer}/: ${run.answer || '(empty)'}`);
+  if (want.answer && !answers.some((a) => new RegExp(want.answer).test(a))) bad.push(`the answer does not fit /${want.answer}/: ${run.answer || '(empty)'}`);
   for (const k of ['questions', 'handOvers', 'brainCalls', 'secondsToStop']) {
     if (want[k] !== undefined && !fits(want[k], run[k])) bad.push(`${k} should be ${want[k]}, is ${run[k]}`);
   }

@@ -105,6 +105,7 @@ async function main(argv) {
     else opt[argv[i].slice(2)] = argv[++i];
   }
   const [cmd = 'help', ...args] = rest, emu = new Emu(['brain', 'web'].includes(cmd) ? PORT : opt.port ?? PORT);
+  if (['run', 'selftest', 'prove', 'hand', 'reset'].includes(cmd)) emu.claim();
   switch (cmd) {
     case 'doctor': {
       const all = await doctor();

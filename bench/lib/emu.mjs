@@ -3,7 +3,7 @@
 // Safe on a shared machine: every adb call names its own serial, the adb server is never killed,
 // and stop() only ends an emulator that start() launched.
 import { spawn, execFile } from 'node:child_process';
-import { promises as fs, openSync, closeSync, readFileSync } from 'node:fs';
+import { promises as fs, closeSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -46,6 +46,14 @@ export class Emu {
   async state() {
     const { stdout, code } = await this.adb(['get-state'], { okCodes: [0, 1] });
     return code === 0 ? stdout.trim() : 'absent';
+  }
+  /** Two test runs on one phone spoil each other without a word, so the second one is refused. */
+  claim() {
+    const file = path.join(RUN, `${this.serial}.busy`);
+    let other = 0; try { other = Number(readFileSync(file, 'utf8')); } catch { /* free */ }
+    if (other && other !== process.pid && alive(other)) throw new Error(`another test run (process ${other}) is using ${this.serial}`);
+    mkdirSync(RUN, { recursive: true }); writeFileSync(file, String(process.pid));
+    process.once('exit', () => rmSync(file, { force: true }));
   }
   record() { try { return JSON.parse(readFileSync(this.pidFile, 'utf8')); } catch { return null; } }
 

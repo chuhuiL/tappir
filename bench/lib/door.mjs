@@ -108,9 +108,11 @@ export class Door {
   }
 
   /** The finished task as a shortcut. Null when the app does not know the command. */
-  async save() {
+  save() { return this.#saves({ cmd: 'save' }); }
+  detail(id, label, value) { return this.#saves({ cmd: 'detail', id, label, value }); }
+  async #saves(extras) {
     this.saved = null;
-    await this.send({ cmd: 'save' });
+    await this.send(extras);
     return this.until(() => this.saved, 8000);
   }
 }
