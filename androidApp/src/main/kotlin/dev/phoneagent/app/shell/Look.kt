@@ -18,6 +18,13 @@ import android.widget.TextView
 import dev.phoneagent.core.contract.Lang
 import java.util.Locale
 
+/**
+ * Without the signs that turn the reading direction. With them a page can make "0008 3100 831" look like "138 0013 8000",
+ * and the owner would say yes to another number than the one that is used.
+ */
+fun plain(text: CharSequence): CharSequence =
+    text.filterNot { it == '\u061C' || it == '\u200E' || it == '\u200F' || it in '\u202A'..'\u202E' || it in '\u2066'..'\u2069' }
+
 /** The same context, but its texts are in the language chosen in the app. */
 fun Context.speaking(lang: Lang): Context = createConfigurationContext(
     Configuration(resources.configuration).apply { setLocale(if (lang == Lang.Zh) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH) },
@@ -62,7 +69,7 @@ class Look(val context: Context) {
 
     fun text(words: CharSequence, size: Float, color: Int = ink, bold: Boolean = false, lines: Int = Int.MAX_VALUE) =
         TextView(context).apply {
-            text = words
+            text = plain(words)
             textSize = size
             setTextColor(color)
             if (bold) typeface = Typeface.create(Typeface.DEFAULT, 600, false)
@@ -81,7 +88,7 @@ class Look(val context: Context) {
             Kind.Stop -> stop to onStop
             Kind.Plain -> field to ink
         }
-        text = words
+        text = plain(words)
         isAllCaps = false
         textSize = 16f
         typeface = Typeface.create(Typeface.DEFAULT, 600, false)

@@ -38,7 +38,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         shown = face
         // Only the words changed: keep the window as it is, so that nothing blinks.
         if (old != null && face != null && face.copy(title = old.title) == old) {
-            line?.text = face.title
+            line?.text = plain(face.title)
             return
         }
         removeAllViews()

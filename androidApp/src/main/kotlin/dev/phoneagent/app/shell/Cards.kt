@@ -93,7 +93,7 @@ class Cards(private val look: Look) {
     /** The blanks of a shortcut that was started from an icon. */
     fun blanks(shortcut: Shortcut, go: (Map<String, String>) -> Unit): View {
         lateinit var send: () -> Unit
-        val fields = shortcut.blanks.filter { it.ask }.map { blank ->
+        val fields = shortcut.blanks.filter { it.asked }.map { blank ->
             blank to field(R.string.shell_blank_hint) { }.apply {
                 setOnEditorActionListener { _, _, _ -> send(); true }
                 hint = blank.usual.ifEmpty { blank.choices.joinToString(" / ") }
@@ -102,7 +102,7 @@ class Cards(private val look: Look) {
         }
         send = {
             // An empty field without a usual value has nothing to fall back on.
-            val empty = fields.firstOrNull { (blank, field) -> field.text.isBlank() && blank.usual.isEmpty() }
+            val empty = fields.firstOrNull { (blank, field) -> field.text.isBlank() && blank.usual.isBlank() }
             if (empty != null) empty.second.requestFocus()
             else go(fields.filter { it.second.text.isNotBlank() }.associate { (blank, field) -> blank.name to field.text.toString().trim() })
         }

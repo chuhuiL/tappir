@@ -6,11 +6,15 @@ import android.widget.Toast
 import dev.phoneagent.app.MainActivity
 import dev.phoneagent.app.R
 import dev.phoneagent.core.contract.Agent
+import dev.phoneagent.core.contract.Blank
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Shortcut
 import dev.phoneagent.core.contract.ShortcutStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** A blank that is never asked for and has no usual value has to be asked for as well: there is nothing to use. */
+val Blank.asked: Boolean get() = ask || usual.isBlank()
 
 /**
  * The one way in for the pill, the tile, icons, the schedule and the share sheet. It is called by code in this app only:
@@ -33,7 +37,7 @@ class Starter(
     /** Asks for missing blanks first. */
     fun run(id: String) {
         val shortcut = shortcuts.get(id) ?: return tell(R.string.shell_gone)
-        if (shortcut.blanks.any { it.ask }) app.startActivity(AskActivity.forShortcut(app, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        if (shortcut.blanks.any { it.asked }) app.startActivity(AskActivity.forShortcut(app, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         else run(id, emptyMap())
     }
 

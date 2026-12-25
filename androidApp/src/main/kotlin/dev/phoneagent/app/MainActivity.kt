@@ -4,6 +4,7 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,11 +12,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.lifecycle.lifecycleScope
-import dev.phoneagent.app.shell.assistedOwner
-import dev.phoneagent.app.shell.madeByFinger
 import dev.phoneagent.app.shell.working
+import dev.phoneagent.core.contract.Phase
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** The app's own screens. Every app can open it, so it never looks at the intent it was opened with. */
@@ -38,8 +40,13 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             // Hands the phone over: the task starts from where the owner was, not from our own screen.
             shell.agent.state.distinctUntilChangedBy { it.phase.working }.drop(1).collect {
-                if (it.phase.working && shell.controlOn && shell.overlays.ownScreen.value) moveTaskToBack(true)
+                val here = shell.overlays.ownScreen.value || shell.overlays.sheet.value
+                if (it.phase.working && shell.controlOn && here) moveTaskToBack(true)
             }
+        }
+        // A screen filter or a floating button of another app would make every touch count as covered, see madeByFinger.
+        if (Build.VERSION.SDK_INT >= 31) lifecycleScope.launch {
+            shell.agent.state.map { it.phase == Phase.Asking || it.phase == Phase.HandedOver }.distinctUntilChanged().collect { window.setHideOverlayWindows(it) }
         }
     }
 
@@ -77,10 +84,14 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    /** While a question is open, only the owner's own finger counts here as well. */
+    // Any press may stop a task or say no. A yes counts only with the owner's hand, see Ports.
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        val asked = shell.agent.state.value.let { it.question != null || it.openQuestion != null || it.handOver != null }
-        if (asked && !madeByFinger(event.deviceId, event.flags) && !assistedOwner()) return true
+        shell.hand.touch(event.actionMasked, event.deviceId, event.flags, SystemClock.uptimeMillis())
         return super.dispatchTouchEvent(event)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        shell.hand.key(event.deviceId, SystemClock.uptimeMillis())
+        return super.dispatchKeyEvent(event)
     }
 }

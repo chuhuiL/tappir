@@ -6,7 +6,9 @@ import dev.phoneagent.core.contract.AppPorts
 import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.BrainSetup
 import dev.phoneagent.core.contract.DetailsStore
+import dev.phoneagent.core.contract.OpenQuestion
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.Reply
 import dev.phoneagent.core.contract.SaveDraft
 import dev.phoneagent.core.contract.SetupStepId
 import dev.phoneagent.core.contract.Shortcut
@@ -30,11 +32,23 @@ class Parts(
     val offerUnfinished: () -> Unit = {},
 )
 
+/** Answers that let something happen. Typed words are not among them: the keyboard is another window, its touches never reach us. */
+fun needsHand(reply: Reply, open: OpenQuestion?): Boolean = when (reply) {
+    is Reply.Approve -> reply.yes
+    is Reply.HandedBack -> reply.finished
+    is Reply.Say -> open != null && reply.text in open.choices
+}
+
 /** The app as the shared screens see it. */
 class Ports(private val shell: Shell, private val parts: Parts) : AppPorts {
     override val platform = Platform.Android
     override val lang = shell.lang
-    override val agent = parts.agent
+    override val agent: Agent = object : Agent by parts.agent {
+        override fun reply(reply: Reply) {
+            if (needsHand(reply, state.value.openQuestion) && !shell.ownerIsThere()) shell.starter.tell(R.string.shell_finger_only)
+            else parts.agent.reply(reply)
+        }
+    }
     override val shortcuts = parts.shortcuts
     override val details = parts.details
     override val settings = shell.settings

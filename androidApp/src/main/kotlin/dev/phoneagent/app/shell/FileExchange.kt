@@ -49,8 +49,8 @@ class FileExchange(
                 app.contentResolver.openInputStream(uri)?.use(::readSmallText)
             } catch (_: IOException) {
                 null
-            } catch (_: SecurityException) {
-                null
+            } catch (_: RuntimeException) {
+                null // The app that holds the file can answer with any of these, not only with a SecurityException.
             }
         }
         return if (text == null) ImportCheck.Bad(app.speaking(lang()).getString(R.string.shell_bad_file)) else files.check(text, lang())
