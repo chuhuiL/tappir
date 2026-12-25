@@ -52,7 +52,7 @@ private const val LONG = "Hello Alex, 我刚下飞机，行李还没到，你们
 
 /** Draws every screen into ui/build/screens, and checks on each that nothing is cut off, too small to hit or without a name. */
 @OptIn(ExperimentalTestApi::class)
-class PicturesTest {
+abstract class Pictures {
     private fun FakePorts.t(zh: String, en: String) = if (lang.value == Lang.Zh) zh else en
 
     private fun SkikoComposeUiTest.show(ports: FakePorts, state: AgentState) {
@@ -191,22 +191,7 @@ class PicturesTest {
     private fun SkikoComposeUiTest.open(ports: FakePorts, zh: String, en: String) =
         onNodeWithContentDescription(if (ports.lang.value == Lang.Zh) "看看「$zh」" else "More about “$en”").reach().performClick()
 
-    // Bent light takes a computer without a graphics card seconds for each picture. So most are drawn as for owners who
-    // asked their phone for less transparency, and the glass itself only on the screens that show most of it.
-    @Test fun glassLight() = draw(Lang.Zh, "glass-light", glass = true)
-    @Test fun glassDark() = draw(Lang.Zh, "glass-dark", dark = true, glass = true)
-    @Test fun chineseLight() = draw(Lang.Zh, "light")
-    @Test fun chineseDark() = draw(Lang.Zh, "dark", dark = true)
-    @Test fun chineseLarge() = draw(Lang.Zh, "large", scale = 2f)
-    @Test fun englishLight() = draw(Lang.En, "light")
-    @Test fun englishDark() = draw(Lang.En, "dark", dark = true)
-    @Test fun englishLarge() = draw(Lang.En, "large", scale = 2f)
-    @Test fun smallPhone() = draw(Lang.En, "small", scale = 1.3f, width = 320, height = 568)
-    @Test fun lowWindow() = draw(Lang.En, "low", scale = 2f, width = 700, height = 280, some = listOf("05", "06", "07", "08", "09", "31", "32"))
-    @Test fun lyingPhone() = draw(Lang.Zh, "lying", width = 844, height = 390)
-    @Test fun tablet() = draw(Lang.En, "tablet", width = 1180, height = 820)
-
-    private fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892, glass: Boolean = false, some: List<String>? = null) {
+    protected fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892, glass: Boolean = false, some: List<String>? = null) {
         val folder = File("build/screens/${if (lang == Lang.Zh) "zh" else "en"}-$look").apply { mkdirs() }
         val trouble = mutableListOf<String>()
         // SHOTS=01,06 draws only these, for quick looks while designing.
@@ -257,4 +242,33 @@ class PicturesTest {
 
     private fun SemanticsNode.name(): String =
         config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }.orEmpty()
+}
+
+// Four classes, so that they can be drawn at the same time.
+class LightPicturesTest : Pictures() {
+    @Test fun chineseLight() = draw(Lang.Zh, "light")
+    @Test fun englishLight() = draw(Lang.En, "light")
+    @Test fun lowWindow() = draw(Lang.En, "low", scale = 2f, width = 700, height = 280, some = listOf("05", "06", "07", "08", "09", "31", "32"))
+}
+
+class DarkPicturesTest : Pictures() {
+    @Test fun chineseDark() = draw(Lang.Zh, "dark", dark = true)
+    @Test fun englishDark() = draw(Lang.En, "dark", dark = true)
+}
+
+class LargePicturesTest : Pictures() {
+    @Test fun chineseLarge() = draw(Lang.Zh, "large", scale = 2f)
+    @Test fun englishLarge() = draw(Lang.En, "large", scale = 2f)
+    @Test fun smallPhone() = draw(Lang.En, "small", scale = 1.3f, width = 320, height = 568)
+}
+
+/**
+ * Bent light takes a computer without a graphics card seconds for each picture. So most are drawn as for owners who asked
+ * their phone for less transparency, and the glass itself only on the screens that show most of it.
+ */
+class OddPicturesTest : Pictures() {
+    @Test fun lyingPhone() = draw(Lang.Zh, "lying", width = 844, height = 390)
+    @Test fun tablet() = draw(Lang.En, "tablet", width = 1180, height = 820)
+    @Test fun glassLight() = draw(Lang.Zh, "glass-light", glass = true)
+    @Test fun glassDark() = draw(Lang.Zh, "glass-dark", dark = true, glass = true)
 }
