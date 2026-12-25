@@ -82,6 +82,8 @@ internal class DirectPages(private val context: Context) {
             val hour = PageValues.number(v["hour"], 0..23) ?: return@Page null
             val minute = PageValues.number(v["minute"] ?: "0", 0..59) ?: return@Page null
             val days = PageValues.days(v["days"].orEmpty()) ?: return@Page null
+            // The clock decides what "show it first" means. Google's saves the alarm and starts the timer at once and then
+            // shows it, so these two pages change something. That is why they are Risk.Edit and not Risk.Look.
             Intent(AlarmClock.ACTION_SET_ALARM).apply {
                 putExtra(AlarmClock.EXTRA_HOUR, hour)
                 putExtra(AlarmClock.EXTRA_MINUTES, minute)

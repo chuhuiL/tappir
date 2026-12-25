@@ -1,4 +1,9 @@
-// App names merged from Open-AutoGLM (Apache-2.0), Mika (Apache-2.0), GELab-Zero (MIT), Mobile-Agent-v3.5 (MIT) and MobileUse by MadeAgents (MIT), read 2026-12-24. Changed: merged, duplicates removed.
+// App names merged and cleaned up from five projects, read on 2026-12-24. Changed.
+//   Open-AutoGLM, phone_agent/config/apps.py, revision 86f5538298, Apache-2.0
+//   Mika, revision 35e2c485a9, Apache-2.0
+//   MobileUse by MadeAgents, mobile_use/agents/color_mobile/app_mapping.py, revision f3e6cd29cb, MIT
+//   GELab-Zero, package_name_map, main branch on that day, MIT
+//   Mobile-Agent-v3.5, package name mapping, main branch on that day, MIT
 package dev.phoneagent.app.control
 
 /**
