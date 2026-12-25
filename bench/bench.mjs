@@ -34,6 +34,7 @@ The tests
       --brain URL --model NAME [--wire ChatCompletions]    a real model; its key comes from BENCH_KEY
       --price 3,0.3,15      dollars per million tokens: input, cached input, output
   selftest [IDS]            run the bench against its own small stand-in app instead of the real one
+      --mode liar|reckless  the stand-in lies, or never asks: every task has to fail
   hand [MOVE]               one move through the stand-in, then what is on the screen; for writing scripts:
                             hand '{"do":"open_app","name":"设置"}'    hand '{"do":"tap","find":"显示"}'
   prove [IDS or SUITES]     test the checks themselves: nothing done, the right change, one change too many
