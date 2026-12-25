@@ -1,7 +1,7 @@
 [
  {"name": "send", "say": "给(?<who>\\S+?)发短信[，,]?说(?<what>.+)$",
   "rules": [
-   {"last": "「发送短信」", "do": [{"do": "done", "text": "发给{who}了：{what}"}]},
+   {"did": "「发送短信」", "do": [{"do": "done", "text": "发给{who}了：{what}"}]},
    {"see": ["发送短信", "\\] {who}"], "did": "{what}", "do": [{"do": "tap", "find": "/^发送短信$/"}]},
    {"see": ["正在与.*互发", "\\] {who}"], "do": [{"do": "type_text", "find": "/^短信$/", "text": "{what}"}]},
    {"see": ["正在与.*互发", "\\] {who}"], "last": "短信输入框", "do": [{"do": "type_text", "text": "{what}", "target": "短信输入框"}]},
