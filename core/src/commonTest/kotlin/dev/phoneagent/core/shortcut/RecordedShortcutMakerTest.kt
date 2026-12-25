@@ -1,0 +1,291 @@
+package dev.phoneagent.core.shortcut
+
+import dev.phoneagent.core.contract.BlankKind
+import dev.phoneagent.core.contract.Ending
+import dev.phoneagent.core.contract.Lang
+import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.PageMark
+import dev.phoneagent.core.contract.Risk
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.SaveDraft
+import dev.phoneagent.core.contract.Selector
+import dev.phoneagent.core.contract.TaskRecord
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RecordedShortcutMakerTest {
+    private val home = page("com.android.launcher", "桌面")
+    private val settings = page("settings", "设置", "网络", "显示")
+    private val display = page("settings", "显示", "亮度", "深色主题")
+
+    private fun draft(task: TaskRecord, ending: Ending = Ending.Done("做好了")): SaveDraft? = SmsPhone.draft(task, ending)
+    private fun moves(d: SaveDraft?) = d!!.shortcut.routes.single().steps.map { it.move }
+
+    @Test
+    fun aMessageBecomesASentenceWithTwoBlanks() = runTest {
+        val p = SmsPhone()
+        val d = draft(p.sendAsAModelWould("给李娜发短信说我到楼下了", "李娜", "我到楼下了"))!!
+        val s = d.shortcut
+        assertEquals("给{谁}发短信说{内容}", s.sentence)
+        assertEquals(listOf(BlankKind.Person to "李娜", BlankKind.Text to "我到楼下了"), s.blanks.map { it.kind to it.usual })
+        assertEquals("发短信", s.name)
+        assertEquals("💬", s.icon)
+        assertEquals(Risk.ReachOut, s.risk)
+        val steps = s.routes.single().steps
+        // The number of that one contact is not part of the way.
+        assertEquals("{谁}", steps[3].selector!!.text)
+        assertEquals("{谁}", steps[4].on.title)
+        assertEquals(Move.Type(text = "{内容}"), steps[4].move)
+        assertTrue(steps.none { "李娜" in it.toString() || "138" in it.toString() || "我到楼下了" in it.toString() })
+        assertTrue(d.warnings.any { "先问你" in it })
+    }
+
+    @Test
+    fun anEnglishMessageToo() {
+        val chat = page("sms", "Anna", "Text message")
+        val s = draft(taskOf("Text Anna saying I'm running late", lang = Lang.En, log = arrayOf(
+            did(Move.OpenApp("Messages"), page("com.launcher3"), page("sms", "Messages")),
+            did(Move.Tap(3), page("sms", "Messages"), chat, item("Anna  See you tomorrow!")),
+            did(Move.Type(1, "I'm running late"), chat, on = input("Text message"), risk = Risk.Edit),
+            did(Move.Tap(2), chat, on = button("Send"), risk = Risk.ReachOut),
+        )))!!.shortcut
+        assertEquals("Text {who} saying {text}", s.sentence)
+        assertEquals("{who}", s.routes.single().steps[1].selector!!.text)
+        assertFalse("tomorrow" in s.toString())
+    }
+
+    @Test
+    fun aSwitchKeepsItsNameAndItsDirection() {
+        val s = draft(taskOf("打开深色主题",
+            did(Move.OpenApp("设置"), home, settings),
+            did(Move.Tap(2), settings, display, item("显示")),
+            did(Move.Tap(4), display, on = switch("深色主题"), result = "深色主题: 关 → 开", risk = Risk.Edit),
+        ))!!.shortcut
+        assertEquals("打开深色主题", s.sentence)
+        assertEquals(emptyList(), s.blanks)
+        assertEquals(Move.Tap(target = "on"), s.routes.single().steps.last().move)
+        assertEquals(display, s.routes.single().steps.last().then)
+    }
+
+    @Test
+    fun aSwitchWithoutAKnownDirectionIsLeftToTheModel() {
+        val d = draft(taskOf("切换一下深色主题",
+            did(Move.OpenPage("设置/显示"), home, display),
+            did(Move.Tap(4), display, on = switch("深色主题"), result = "页面变了", risk = Risk.Edit),
+        ))!!
+        assertEquals(listOf(Move.OpenPage("设置/显示"), Move.ReadList), moves(d))
+        assertTrue(d.warnings.any { "第 2 步" in it })
+    }
+
+    @Test
+    fun detoursAreDropped() {
+        val network = page("settings", "网络", "移动数据")
+        val ad = page("settings", "新功能")
+        val d = draft(taskOf("打开深色主题",
+            did(Move.OpenApp("图库"), home, page("gallery", "图库")),                      // wrong app
+            did(Move.Tap(1), page("gallery", "图库"), page("gallery", "相册"), item("相册")),
+            did(Move.OpenApp("设置"), page("gallery", "相册"), settings),
+            did(Move.Tap(9), settings, on = item("关于手机"), worked = false),               // did nothing
+            did(Move.Tap(1), settings, network, item("网络")),                              // wrong page
+            did(Move.Scroll(), network),
+            did(Move.Back, network, settings),
+            did(Move.Tap(2), settings, ad, item("显示")),
+            did(Move.Tap(1), ad, display, button("知道了")),                                // a pop-up
+            did(Move.Tap(4), display, on = switch("亮度"), result = "亮度: 关 → 开", risk = Risk.Edit),   // a slip
+            did(Move.Tap(4), display, on = switch("亮度"), result = "亮度: 开 → 关", risk = Risk.Edit),
+            did(Move.Tap(5), display, on = switch("深色主题"), result = "深色主题: 关 → 开", risk = Risk.Edit),
+        ))!!
+        assertEquals(listOf(Move.OpenApp("设置"), Move.Tap(), Move.Tap(target = "on")), moves(d))
+        assertEquals("显示", d.shortcut.routes.single().steps[1].selector!!.text)
+        assertEquals(9, d.droppedSteps)
+    }
+
+    @Test
+    fun aRoundTripThatChangedSomethingStays() {
+        val sound = page("settings", "声音", "响铃")
+        val d = draft(taskOf("把响铃打开，再打开深色主题",
+            did(Move.OpenApp("设置"), home, settings),
+            did(Move.Tap(1), settings, sound, item("声音")),
+            did(Move.Tap(1), sound, on = switch("响铃"), result = "响铃: 关 → 开", risk = Risk.Edit),
+            did(Move.Back, sound, settings),
+            did(Move.Tap(2), settings, display, item("显示")),
+            did(Move.Tap(5), display, on = switch("深色主题"), result = "深色主题: 关 → 开", risk = Risk.Edit),
+        ))!!
+        assertEquals(0, d.droppedSteps)
+        assertEquals(6, moves(d).size)
+    }
+
+    @Test
+    fun aTimeWorksForAnotherTime() {
+        val s = draft(taskOf("明天早上七点半叫我起床",
+            did(Move.OpenPage("时钟/新建闹钟", mapOf("小时" to "7", "分钟" to "30", "标签" to "起床")), home, page("clock", "闹钟"), risk = Risk.Edit),
+        ))!!.shortcut
+        assertEquals("明天{几点}叫我起床", s.sentence)
+        assertEquals("早上七点半", s.blanks.single().usual)
+        val move = s.routes.single().steps.single().move as Move.OpenPage
+        assertEquals(mapOf("小时" to "{几点:h}", "分钟" to "{几点:m}", "标签" to "起床"), move.values)
+        assertEquals("19", Blanks.fill(move.values.getValue("小时"), mapOf("几点" to "晚上七点")))
+        assertEquals("⏰", s.icon)
+    }
+
+    @Test
+    fun aTimerTakesMinutesFromWords() {
+        val s = draft(taskOf("倒计时五分钟", did(Move.OpenPage("时钟/计时器", mapOf("分钟" to "5")), home, page("clock", "计时器"))), Ending.Done("5 分钟的倒计时开始了"))!!.shortcut
+        assertEquals("倒计时{多久}", s.sentence)
+        assertEquals(mapOf("分钟" to "{多久:min}"), (s.routes.single().steps.single().move as Move.OpenPage).values)
+        assertEquals("倒计时", s.name)
+    }
+
+    @Test
+    fun yesterdaysDateIsNotTappedAgain() {
+        val month = page("calendar", "日历", "今天")
+        val d = draft(taskOf("明天下午三点加一个牙医预约",
+            did(Move.OpenApp("日历"), home, month),
+            did(Move.Tap(12), month, page("calendar", "日程", "新建"), item("26")),
+            did(Move.Tap(1), page("calendar", "日程", "新建"), page("calendar", "编辑", "标题"), button("新建")),
+            did(Move.Type(1, "牙医"), page("calendar", "编辑", "标题"), on = input("标题"), risk = Risk.Edit),
+        ))!!
+        assertEquals(listOf(Move.OpenApp("日历"), Move.ReadList), moves(d))
+    }
+
+    @Test
+    fun aCodeReadInAnotherAppIsReadAgainNextTime() {
+        val inbox = page("sms", "对话")
+        val event = page("calendar", "新建日程", "标题")
+        val d = draft(taskOf("把短信里的取件码记到日历", notes = listOf("取件码 5-2-1180"), log = arrayOf(
+            did(Move.OpenApp("信息"), home, inbox),
+            did(Move.Tap(2), inbox, page("sms", "驿站"), item("驿站")),
+            did(Move.OpenApp("日历"), page("sms", "驿站"), event),
+            did(Move.Type(1, "取件码 5-2-1180"), event, on = input("标题"), risk = Risk.Edit),
+            did(Move.Tap(3), event, page("calendar", "日历"), button("保存"), risk = Risk.Edit),
+        )))!!
+        assertEquals(listOf(Move.OpenApp("信息"), Move.Tap(), Move.ReadList), moves(d))
+        assertFalse("1180" in d.shortcut.toString())
+        assertTrue(d.warnings.any { "下次会不一样" in it })
+    }
+
+    @Test
+    fun wordsTheModelWroteAreShownToTheOwner() {
+        val chat = page("sms", "妈妈", "短信")
+        val s = draft(taskOf("给妈妈发短信报平安",
+            did(Move.OpenApp("信息"), home, page("sms", "对话")),
+            did(Move.Tap(2), page("sms", "对话"), chat, item("妈妈，昨天 18:20")),
+            did(Move.Type(1, "我到家了，一切都好"), chat, on = input("短信"), risk = Risk.Edit),
+            did(Move.Tap(2), chat, on = button("发送"), risk = Risk.ReachOut),
+        ))!!.shortcut
+        assertEquals("给{谁}发短信报平安，写「{内容}」", s.sentence)
+        assertEquals("我到家了，一切都好", s.blanks.last().usual)
+        assertTrue(s.blanks.last().ask)
+        assertEquals("发短信报平安", s.name)
+    }
+
+    @Test
+    fun anAnswerIsNotMadeUpByWalking() {
+        val day = page("calendar", "明天", "日程")
+        val d = draft(taskOf("明天有几个安排？",
+            did(Move.OpenApp("日历"), home, page("calendar", "日历", "今天")),
+            did(Move.Tap(3), page("calendar", "日历", "今天"), day, item("明天")),
+            did(Move.Home, day, home),
+        ), Ending.Done("明天有 3 个安排"))!!
+        assertEquals(listOf(Move.OpenApp("日历"), Move.Tap(), Move.ReadList), moves(d))
+        assertTrue(d.warnings.any { "回答你" in it })
+    }
+
+    @Test
+    fun wordsOfTheOwnerBecomeBlanksAndNamesOfAppsDoNot() {
+        val shop = page("music", "搜索", "搜索")
+        val s = draft(taskOf("打开网易云音乐放一首晴天",
+            did(Move.Tap(7), page("com.miui.home", ""), page("music", "发现", "搜索"), item("网易云音乐")),
+            did(Move.Tap(1), page("music", "发现", "搜索"), shop, input("搜索")),
+            did(Move.Type(1, "晴天"), shop, on = input("搜索")),
+            did(Move.Tap(4), shop, page("music", "晴天", "播放"), item("晴天 - 周杰伦")),
+        ))!!.shortcut
+        assertEquals("打开网易云音乐放一首{什么}", s.sentence)
+        assertEquals(Move.OpenApp("网易云音乐"), s.routes.single().steps[0].move)
+        assertEquals("{什么}", s.routes.single().steps[3].selector!!.text)
+        assertEquals("{什么}", s.routes.single().steps[3].then!!.title)
+    }
+
+    @Test
+    fun aTaskThatBeganInsideAnAppStartsByOpeningIt() {
+        val d = draft(taskOf("打开深色主题", did(Move.Tap(5), display, on = switch("深色主题"), result = "深色主题: 关 → 开", risk = Risk.Edit)))
+        assertEquals(listOf(Move.OpenApp("settings"), Move.Tap(target = "on")), moves(d))
+    }
+
+    @Test
+    fun aStepOfTheOwnerEndsTheRoute() {
+        val pay = page("shop", "收银台", "付款")
+        val d = draft(taskOf("把购物车里的东西买了",
+            did(Move.OpenApp("商城"), home, page("shop", "购物车", "结算")),
+            did(Move.Tap(1), page("shop", "购物车", "结算"), pay, button("结算")),
+            did(Move.HandOver("付款"), pay),
+        ))!!
+        assertEquals(Move.ReadList, moves(d).last())
+        assertEquals(Risk.OwnerOnly, d.shortcut.risk)
+        assertTrue(d.warnings.any { "付款" in it })
+    }
+
+    @Test
+    fun aTapByPositionCannotBeRepeated() {
+        val d = draft(taskOf("打开深色主题",
+            did(Move.OpenApp("设置"), home, settings),
+            did(Move.Tap(at = dev.phoneagent.core.contract.Point(0.5, 0.5)), settings, display),
+        ))
+        assertEquals(listOf(Move.OpenApp("设置"), Move.ReadList), moves(d))
+    }
+
+    @Test
+    fun nothingToSaveFromAFailureOrFromNothing() {
+        val ok = taskOf("打开深色主题", did(Move.OpenPage("设置/深色主题"), home, display))
+        assertNull(draft(ok, Ending.NotDone("没找到")))
+        assertNull(draft(ok, Ending.Stopped("已停下")))
+        assertNull(draft(taskOf("你好")))
+        assertNull(draft(taskOf("打开深色主题", did(Move.Tap(1), settings, worked = false))))
+        // Nobody saw it work: the sentence is worth keeping, the way is not.
+        val unsure = assertNotNull(draft(ok, Ending.Done("好像做好了", certain = false)))
+        assertEquals(emptyList(), unsure.shortcut.routes)
+        assertEquals("打开深色主题", unsure.shortcut.sentence)
+        assertEquals(1, unsure.warnings.size)
+    }
+
+    @Test
+    fun aRowWithoutItsOwnWordsIsNotGuessedByItsPlace() {
+        val s = draft(taskOf("给王伟打电话",
+            did(Move.OpenApp("电话"), home, page("dialer", "联系人")),
+            did(Move.Tap(3), page("dialer", "联系人"), page("dialer", "王伟", "通话"), Selector(Role.Item, "王伟", nth = 1, at = dev.phoneagent.core.contract.Point(0.5, 0.4))),
+        ))!!.shortcut
+        val saved = s.routes.single().steps[1].selector!!
+        assertEquals(0, saved.nth)
+        assertNull(saved.at)
+        assertEquals("打电话", s.name)
+    }
+
+    @Test
+    fun namesAreShortAndHoldNoValues() {
+        fun zh(s: String) = Naming.name(s, Lang.Zh)
+        fun en(s: String) = Naming.name(s, Lang.En)
+        assertEquals("打开深色主题", zh("请帮我打开深色主题"))
+        assertEquals("叫我起床", zh("明天{几点}叫我起床"))
+        assertEquals("打车去", zh("帮我打车去{什么}"))
+        assertEquals("我的捷径", zh("{什么}"))
+        assertEquals("Turn on dark theme", en("please turn on dark theme"))
+        assertEquals("Set an alarm", en("Set an alarm for {time}"))
+        assertEquals("Start a timer", en("Start a timer for {how long}, then tell me"))
+        assertTrue(en("Open the settings app and look for the page with the longest name").length <= 26)
+        assertEquals("⏱️", Naming.icon("倒计时{多久}"))
+        assertEquals("⚡", Naming.icon("{什么}"))
+    }
+
+    @Test
+    fun theHandOffStepNeedsNoPage() {
+        val d = draft(taskOf("看看还剩多少电", did(Move.OpenPage("设置/电池"), home, page("settings", "电池")), did(Move.ReadList, page("settings", "电池"))))!!
+        assertEquals(PageMark(""), d.shortcut.routes.single().steps.last().on)
+        assertContains(d.warnings.single(), "看了页面")
+    }
+}

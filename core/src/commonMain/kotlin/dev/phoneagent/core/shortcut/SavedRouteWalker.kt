@@ -1,0 +1,386 @@
+package dev.phoneagent.core.shortcut
+
+import dev.phoneagent.core.contract.Change
+import dev.phoneagent.core.contract.Direction
+import dev.phoneagent.core.contract.Element
+import dev.phoneagent.core.contract.Ending
+import dev.phoneagent.core.contract.LogLine
+import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.MoveGate
+import dev.phoneagent.core.contract.PageMark
+import dev.phoneagent.core.contract.Passage
+import dev.phoneagent.core.contract.Risk
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.Route
+import dev.phoneagent.core.contract.RouteStep
+import dev.phoneagent.core.contract.RouteWalker
+import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.ScreenReader
+import dev.phoneagent.core.contract.Selector
+import dev.phoneagent.core.contract.Submitted
+import dev.phoneagent.core.contract.TaskRecord
+import dev.phoneagent.core.contract.Touch
+import dev.phoneagent.core.contract.Trace
+import dev.phoneagent.core.contract.Walk
+import kotlinx.coroutines.delay
+
+/**
+ * Walks a saved route. The page must be the one from last time and exactly one element must fit. If not, it waits
+ * a little, because pages load slowly, and then it is lost and the model goes on from there.
+ *
+ * - Every move goes through [MoveGate], so a saved "send" asks the owner on every run.
+ * - A step that may have landed is never done twice. If its effect can't be seen, the walk ends there.
+ * - A switch is tapped only when it is not yet in the wanted state.
+ */
+class SavedRouteWalker(
+    private val reader: ScreenReader,
+    /** The move that closes a harmless pop-up on this screen, or null. The word lists for that belong to the safety part. */
+    private val closePopUp: (Screen) -> Move? = { null },
+    /** How many looks a page gets before the walk is lost. */
+    private val patience: Int = 12,
+) : RouteWalker {
+
+    override suspend fun walk(route: Route, task: TaskRecord, gate: MoveGate, onStep: (TaskRecord, String) -> Unit): Walk =
+        Run(route.steps, task, gate, onStep).walk()
+
+    private sealed interface Arrival {
+        class At(val index: Int, val screen: Screen, val element: Element?) : Arrival
+        class Nowhere(val why: String) : Arrival
+        class Over(val walk: Walk) : Arrival
+    }
+
+    private sealed interface Fit {
+        class Yes(val element: Element?) : Fit
+        /** [samePage]: the page is right and only the element is missing. */
+        class No(val why: String, val samePage: Boolean = false, val several: Boolean = false) : Fit
+    }
+
+    private sealed interface Done {
+        data object Yes : Done
+        class Missed(val what: String) : Done
+        class Over(val walk: Walk) : Done
+    }
+
+    /** A step that was sent without a visible effect: its place in the route and in the log. */
+    private class Doubt(val step: Int, val line: Int)
+
+    private inner class Run(val steps: List<RouteStep>, var task: TaskRecord, val gate: MoveGate, val onStep: (TaskRecord, String) -> Unit) {
+        val say = Say(task.lang)
+        var popUps = 0
+        var doubt: Doubt? = null
+
+        suspend fun walk(): Walk {
+            if (task.log.isNotEmpty()) return lost(0, say.begun())
+            for (template in steps.flatMap { it.templates() }) if (Blanks.fill(template, task.blanks) == null) {
+                return lost(0, say.missing(Blanks.names(template).firstOrNull { it !in task.blanks } ?: Blanks.names(template).first()))
+            }
+            var i = 0
+            var missed = 0
+            while (i < steps.size) {
+                if (steps[i].move == Move.ReadList) return lost(i, say.readFirst())
+                val at = when (val a = arrive(i)) {
+                    is Arrival.At -> a
+                    is Arrival.Nowhere -> return lost(i, a.why)
+                    is Arrival.Over -> return a.walk
+                }
+                i = at.index
+                if (Detours.fromAnywhere(steps[i].move)) doubt = null else settleDoubt(at.screen)
+                when (val done = perform(at)) {
+                    Done.Yes -> { missed = 0; steps[i++].then?.let { awaitEnd(it, i) }?.let { return it } }
+                    is Done.Missed -> if (++missed > MOST_MISSES) return lost(i, say.missed(done.what))
+                    is Done.Over -> return done.walk
+                }
+            }
+            return if (steps.lastOrNull()?.then != null || reachedByItself()) Walk.Finished(task) else lost(steps.size, say.endUnknown())
+        }
+
+        /** If the last step left no trace on the screen, that is where it stopped, not at the step after it. */
+        fun lost(at: Int, why: String) = Walk.Lost(task, doubt?.step ?: at, why)
+
+        /** A page that the phone opens by itself needs no mark: it is enough that something came up. */
+        fun reachedByItself() = steps.lastOrNull()?.let { Detours.fromAnywhere(it.move) } == true && task.log.lastOrNull()?.worked == true
+
+        /** The next page came, so the step before did land. */
+        fun settleDoubt(screen: Screen) {
+            val d = doubt ?: return
+            doubt = null
+            task = task.copy(log = task.log.mapIndexed { n, line ->
+                if (n == d.line) line.copy(sure = true, worked = true, trace = line.trace?.copy(after = reader.mark(screen))) else line
+            })
+        }
+
+        suspend fun see(): Screen {
+            gate.awaitRest(QUIET_MS, REST_LIMIT_MS)
+            return reader.read(gate.look(false), task.lang)
+        }
+
+        // Finding the page and the element
+
+        /** Waits for step [first]. "Back" and scrolling are skipped when the thing they lead to is in sight already. */
+        suspend fun arrive(first: Int): Arrival {
+            var goal = first
+            while (goal < steps.lastIndex && (steps[goal].move == Move.Back || steps[goal].move is Move.Scroll)) goal++
+            var why = ""
+            var scrolls = 0
+            for (turn in 0 until patience) {
+                val screen = see()
+                if (screen.raw.locked) return Arrival.Nowhere(say.locked())
+                for (j in goal downTo first) {
+                    // Give a list one more look before scrolling it: the rows may only be late.
+                    if (j < goal && steps[j].move is Move.Scroll && turn == 0) continue
+                    val fit = fit(screen, steps[j]) as? Fit.Yes ?: continue
+                    return if (needsTwinCheck(steps[j], screen)) withoutTwin(j, screen, fit.element!!) else Arrival.At(j, screen, fit.element)
+                }
+                val no = fit(screen, steps[goal]) as Fit.No
+                why = no.why
+                if (popUpClosed(screen) { return Arrival.Over(it) }) continue
+                // A list is longer on another day. Looking further down is harmless.
+                if (no.samePage && !no.several && turn > 0 && screen.moreBelow && scrolls < MOST_SCROLLS && isRow(goal)) {
+                    pass(Move.Scroll(), screen)?.let { return Arrival.Over(it) }
+                    if (scrolls++ == 0) {
+                        val mark = reader.mark(screen)
+                        log(line(Move.Scroll(), say.lookedFor(filled(steps[goal].selector!!.text)), say.nowOn(screen.title), screen, trace = Trace(mark, after = mark)))
+                    }
+                    continue
+                }
+                delay(PAUSE_MS)
+            }
+            return Arrival.Nowhere(why)
+        }
+
+        /** Something to scroll for: a row the owner named, or a step that had to scroll last time too. */
+        fun isRow(index: Int): Boolean {
+            val s = steps[index].selector ?: return false
+            return Blanks.names(s.text).isNotEmpty() || steps.getOrNull(index - 1)?.move is Move.Scroll
+        }
+
+        fun fit(screen: Screen, step: RouteStep): Fit {
+            if (Detours.fromAnywhere(step.move)) return Fit.Yes(null)
+            if (screen.blind || !isPage(screen, step.on)) return Fit.No(say.otherPage(filled(step.on.title), screen.title))
+            val saved = step.selector
+            if (saved == null || step.move is Move.Scroll) return Fit.Yes(null)
+            val s = saved.copy(text = filled(saved.text), near = filled(saved.near))
+            val name = s.text.ifEmpty { s.near.ifEmpty { Say.role(s.role, task.lang) } }
+            fun one(found: List<Element>, whose: String = name): Fit = when (found.size) {
+                0 -> Fit.No(say.gone(whose), samePage = true)
+                1 -> Fit.Yes(found[0])
+                else -> Fit.No(say.several(whose, found.size), samePage = true, several = true)
+            }
+            if (Blanks.names(saved.near).isNotEmpty()) screen.elements.filter { isCalled(it.text, s.near) }.let { if (it.size > 1) return one(it, s.near) }
+            // The reader may choose the first of several equal rows. For a person that would be a guess.
+            if (Blanks.names(saved.text).isNotEmpty()) return one(rows(screen, saved))
+            if (s.text.isEmpty() && s.viewId.isNotEmpty()) return one(screen.elements.filter { it.role == s.role && it.viewId == s.viewId })
+            reader.find(screen, s)?.let { return Fit.Yes(it) }
+            val same = screen.elements.count { it.number > 0 && it.role == s.role && it.text == s.text }
+            return if (same > 1) Fit.No(say.several(name, same), samePage = true, several = true) else Fit.No(say.gone(name), samePage = true)
+        }
+
+        fun rows(screen: Screen, saved: Selector): List<Element> {
+            val name = filled(saved.text)
+            return screen.elements.filter { it.number > 0 && it.role == saved.role && isCalled(it.text, name) }
+        }
+
+        fun isPage(screen: Screen, mark: PageMark): Boolean {
+            if (mark.app != screen.app) return false
+            val m = mark.mapTemplates(::filled)
+            // A shared route may have lost a title that was not fit to share. The rest still has to match.
+            if (!reader.matches(screen, if (m.title.isEmpty()) m.copy(title = reader.mark(screen).title) else m)) return false
+            // The chat with 王强 must say 王强 somewhere, however kindly the reader compares titles.
+            return Blanks.names(mark.title).all { n ->
+                val value = task.blanks.getValue(n)
+                places(screen.title, value).isNotEmpty() || screen.elements.any { places(it.text, value).isNotEmpty() }
+            }
+        }
+
+        fun filled(template: String) = Blanks.fill(template, task.blanks).orEmpty()
+
+        fun needsTwinCheck(step: RouteStep, screen: Screen): Boolean {
+            val s = step.selector ?: return false
+            return screen.moreBelow && s.role == Role.Item && Blanks.names(s.text).isNotEmpty() && filled(s.text).any { it.isLetter() }
+        }
+
+        /** Two people can have one name, and the second may be below the edge of the screen. Looks, then comes back. */
+        suspend fun withoutTwin(index: Int, start: Screen, found: Element): Arrival {
+            val saved = steps[index].selector!!
+            val name = filled(saved.text)
+            var screen = start
+            var down = 0
+            while (screen.moreBelow && down < TWIN_SCREENS) {
+                pass(Move.Scroll(), screen)?.let { return Arrival.Over(it) }
+                down++
+                screen = see()
+                val rows = rows(screen, saved)
+                if (rows.size > 1 || rows.any { !sameRow(start, found, screen, it) }) return Arrival.Nowhere(say.several(name, 2))
+            }
+            log(line(Move.Scroll(), say.lookedForTwins(name), say.noTwins(), start).copy(worked = false))
+            for (up in 0..down) {
+                (fit(screen, steps[index]) as? Fit.Yes)?.let { return Arrival.At(index, screen, it.element) }
+                pass(Move.Scroll(Direction.Up), screen)?.let { return Arrival.Over(it) }
+                screen = see()
+            }
+            return when (val fit = fit(screen, steps[index])) {
+                is Fit.Yes -> Arrival.At(index, screen, fit.element)
+                is Fit.No -> Arrival.Nowhere(fit.why)
+            }
+        }
+
+        /** The same row seen again after scrolling: same words, and no neighbour that says otherwise. */
+        fun sameRow(a: Screen, x: Element, b: Screen, y: Element): Boolean {
+            fun next(s: Screen, e: Element, step: Int) = s.elements.filter { it.number > 0 && it.role == e.role }.let { it.getOrNull(it.indexOf(e) + step)?.text }
+            fun agree(p: String?, q: String?) = p == null || q == null || p == q
+            return x.text == y.text && agree(next(a, x, -1), next(b, y, -1)) && agree(next(a, x, 1), next(b, y, 1))
+        }
+
+        /** Waits for the page a step must lead to. Null when it came. */
+        suspend fun awaitEnd(mark: PageMark, next: Int): Walk? {
+            for (turn in 0 until patience) {
+                val screen = see()
+                // An error message over the right page is not the right page.
+                if (isPage(screen, mark) && (!screen.dialogOpen || DIALOG in mark.landmarks)) { settleDoubt(screen); return null }
+                if (!popUpClosed(screen) { return it }) delay(PAUSE_MS)
+            }
+            return lost(next, say.endLooksDifferent())
+        }
+
+        /** True when there was one and it was dealt with. */
+        suspend inline fun popUpClosed(screen: Screen, over: (Walk) -> Unit): Boolean {
+            val move = (if (popUps < MOST_POP_UPS) closePopUp(screen) else null) ?: return false
+            popUps++
+            val before = reader.mark(screen)
+            val selector = (move as? Move.Tap)?.let { screen.element(it.element) }?.let { reader.selector(screen, it) }
+            pass(move, screen)?.let(over)
+            val after = see()
+            log(line(move, say.closedPopUp(), say.nowOn(after.title), screen, trace = Trace(before, selector, reader.mark(after))))
+            return true
+        }
+
+        // Moving
+
+        suspend fun perform(at: Arrival.At): Done {
+            val step = steps[at.index]
+            val e = at.element
+            val move = when (val m = step.move) {
+                is Move.Tap -> Move.Tap(e!!.number, target = e.text)
+                is Move.Hold -> Move.Hold(e!!.number, target = e.text)
+                is Move.Type -> Move.Type(e!!.number, filled(m.text), e.text)
+                is Move.OpenPage -> m.copy(values = m.values.mapValues { filled(it.value) })
+                else -> m
+            }
+            val name = e?.let { it.text.ifBlank { it.hint }.ifBlank { Say.role(it.role, task.lang) } }.orEmpty()
+            val did = say.did(move, name)
+            val trace = Trace(reader.mark(at.screen), e?.let { reader.selector(at.screen, it) }, reader.mark(at.screen))
+            if (step.move is Move.Tap && (e?.on != null || step.move.target.isNotEmpty())) {
+                val wanted = when (step.move.target) { Say.ON -> true; Say.OFF -> false; else -> if (e?.role == Role.Radio) true else null }
+                if (wanted == null || e?.on == null) return Done.Over(lost(at.index, say.unknownState(name)))
+                if (e.on == wanted) {
+                    log(line(move, say.checked(name), say.alreadySo(name, wanted), at.screen, trace = trace))
+                    return Done.Yes
+                }
+            }
+            // Written down before the phone is touched, so that a crash can't hide a step that landed.
+            val pending = line(move, did, "", at.screen, trace = trace).copy(sure = false)
+            onStep(task.copy(log = task.log + pending), say.doing(did))
+            return when (val p = gate.pass(move, at.screen, task, task.lang)) {
+                is Passage.Moved -> when (p.touch) {
+                    Touch.Missed -> Done.Missed(did)
+                    Touch.Refused -> Done.Over(lost(at.index, say.refused(did)))
+                    Touch.Sent, Touch.Unsure -> settle(at, move, pending.copy(risk = p.risk), p.touch)
+                }
+                is Passage.Declined -> {
+                    log(pending.copy(result = say.saidNo(), sure = true, worked = false, risk = p.question.risk))
+                    Done.Over(Walk.Ended(task, Ending.NotDone(say.declined(did), partly = didSomething())))
+                }
+                is Passage.HandedBack -> if (p.finished) {
+                    val after = see()
+                    log(pending.copy(did = say.ownerDidIt(), result = say.nowOn(after.title), sure = true, risk = Risk.OwnerOnly, trace = trace.copy(after = reader.mark(after))))
+                    Done.Yes
+                } else Done.Over(Walk.Ended(task, Ending.NotDone(say.yours(did), partly = didSomething())))
+                is Passage.Refused -> {
+                    log(pending.copy(result = p.why, sure = true, worked = false))
+                    Done.Over(lost(at.index, p.why))
+                }
+                Passage.Interrupted -> {
+                    log(pending)
+                    Done.Over(Walk.Ended(task, Ending.Stopped(say.stopped())))
+                }
+            }
+        }
+
+        /** Looks at what the move did. It is never sent again, whatever the answer. */
+        suspend fun settle(at: Arrival.At, move: Move, pending: LogLine, touch: Touch): Done {
+            var after = see()
+            var change = reader.compare(at.screen, after, move, task.typed, task.lang)
+            var looks = 0
+            while (change.nothing && move !is Move.Scroll && move !is Move.Wait && looks++ < MOST_LOOKS) {
+                delay(PAUSE_MS)
+                after = see()
+                change = reader.compare(at.screen, after, move, task.typed, task.lang)
+            }
+            val seen = !change.nothing || (move is Move.Type && after.elements.any { it.content == move.text })
+            // For these it is normal that nothing changes: the end of a list, an app that was in front already.
+            val quiet = move is Move.Scroll || move is Move.Wait || Detours.fromAnywhere(move)
+            val serious = pending.risk >= Risk.ReachOut && touch == Touch.Unsure && change.submitted == null && !change.pageChanged
+            val sure = !serious && (seen || (quiet && touch == Touch.Sent))
+            keepTyped(at, move, change, pending.step)
+            log(pending.copy(
+                result = change.line.ifBlank { if (seen) say.nowOn(after.title) else say.noChange() },
+                sure = sure && touch == Touch.Sent, worked = seen,
+                trace = pending.trace?.copy(after = reader.mark(after)),
+            ))
+            if (!sure || touch == Touch.Unsure) doubt = Doubt(at.index, task.log.lastIndex)
+            if (serious || (!sure && pending.risk > Risk.Look)) return Done.Over(lost(at.index, say.unsure(pending.did)))
+            if (change.pageChanged) task = task.copy(pages = task.pages + after.title)
+            return Done.Yes
+        }
+
+        /** What was typed and what became of it, so that the model knows it when it takes over. */
+        fun keepTyped(at: Arrival.At, move: Move, change: Change, step: Int) {
+            val field = at.element?.let { it.text.ifBlank { it.hint } }.orEmpty()
+            val sent = change.submitted
+            task = when {
+                move is Move.Type && !Fields.isSearch("$field ${at.element!!.viewId}") -> task.copy(typed = task.typed + (field to move.text))
+                sent != null -> task.copy(submitted = task.submitted + Submitted(step, at.screen.app, sent), typed = task.typed - sent.keys)
+                // A name that found its person is done with. A message that is out of sight is not.
+                change.pageChanged -> task.copy(typed = task.typed.filterKeys { !Fields.isRecipient(it) })
+                else -> task
+            }
+        }
+
+        /** For looking around. Null when the walk can go on. */
+        suspend fun pass(move: Move, screen: Screen): Walk? = when (gate.pass(move, screen, task, task.lang)) {
+            is Passage.Moved, is Passage.HandedBack, is Passage.Refused -> null
+            is Passage.Declined -> Walk.Ended(task, Ending.NotDone(say.declined(say.did(move)), partly = didSomething()))
+            Passage.Interrupted -> Walk.Ended(task, Ending.Stopped(say.stopped()))
+        }
+
+        fun line(move: Move, did: String, result: String, screen: Screen, trace: Trace? = null) =
+            LogLine(task.log.size + 1, move, did, result, screen.app, trace = trace)
+
+        fun log(line: LogLine) {
+            task = task.copy(log = task.log + line)
+            onStep(task, say.doing(line.did))
+        }
+
+        fun didSomething() = task.log.any { it.worked && it.risk > Risk.Look }
+    }
+
+    companion object {
+        private const val QUIET_MS = 300L
+        private const val REST_LIMIT_MS = 2_500L
+        private const val PAUSE_MS = 400L
+        private const val MOST_POP_UPS = 3
+        private const val MOST_MISSES = 2
+        private const val MOST_SCROLLS = 8
+        private const val MOST_LOOKS = 3
+        private const val TWIN_SCREENS = 3
+        /** How the reader marks a page that has a dialog open. */
+        private const val DIALOG = "dialog"
+
+        /** "李娜" is the row "李娜，138…" but not "李娜娜". A number has to be the whole text. */
+        internal fun isCalled(text: String, name: String): Boolean {
+            val t = text.trim()
+            if (name.isBlank() || !t.startsWith(name, ignoreCase = true)) return false
+            return t.length == name.length || (name.any { it.isLetter() } && !t[name.length].isLetterOrDigit())
+        }
+    }
+}

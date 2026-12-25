@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "read-at-night",
+  "name": "Reading in bed",
+  "icon": "📖",
+  "sentence": "Turn on dark theme and the night light, and set the screen brightness to about 20 percent",
+  "lang": "En",
+  "goals": [
+    "Dark theme is on",
+    "The night light is on, or this phone has none",
+    "Screen brightness is around 20 percent"
+  ],
+  "risk": "Edit",
+  "about": "Easy on the eyes."
+}

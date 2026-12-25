@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "umbrella",
+  "name": "Umbrella?",
+  "icon": "🌂",
+  "sentence": "Check whether it will rain today and tell me if I need an umbrella",
+  "lang": "En",
+  "goals": [
+    "It was reported whether it will rain today"
+  ],
+  "about": "Tap it before you leave."
+}

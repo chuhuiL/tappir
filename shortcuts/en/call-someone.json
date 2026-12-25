@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "call-someone",
+  "name": "Call one person",
+  "icon": "📞",
+  "sentence": "Call {who}",
+  "lang": "En",
+  "blanks": [
+    {
+      "name": "who",
+      "kind": "Person"
+    }
+  ],
+  "goals": [
+    "A call to {who} is being made"
+  ],
+  "risk": "ReachOut",
+  "about": "Put one on the home screen of a parent's phone. It asks before it dials."
+}

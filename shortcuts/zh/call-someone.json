@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "call-someone",
+  "name": "打给一个人",
+  "icon": "📞",
+  "sentence": "打电话给{谁}",
+  "blanks": [
+    {
+      "name": "谁",
+      "kind": "Person"
+    }
+  ],
+  "goals": [
+    "正在给{谁}打电话"
+  ],
+  "risk": "ReachOut",
+  "about": "放一个在桌面上，给家里老人用正好。拨出之前会先问。"
+}

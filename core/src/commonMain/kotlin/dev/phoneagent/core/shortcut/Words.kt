@@ -1,0 +1,206 @@
+package dev.phoneagent.core.shortcut
+
+import dev.phoneagent.core.contract.Blank
+import dev.phoneagent.core.contract.BlankKind
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.TaskRecord
+
+/**
+ * Explains the texts of a finished task by the sentence that started it. A text that was typed or tapped is one of:
+ * a word of the sentence (it becomes a blank), a word of the phone itself (it stays), or something the model found or
+ * made up that day. The last kind must not be repeated blindly.
+ */
+internal class Words(task: TaskRecord, private val say: Say) {
+    /** How a value is read when a clock or a counter wants digits. */
+    private enum class Sort { Text, Time, Length, Count }
+    private class Slot(val name: String, val sort: Sort, val value: String, val spots: List<IntRange>, val person: Boolean = false)
+
+    private val said = task.said
+    /** The task came from a shortcut: its blanks are fixed and this run only shows a new way. Nothing may be added. */
+    private val fixed = task.shortcutId != null
+    private val slots = mutableListOf<Slot>()
+    private val added = mutableListOf<Slot>()
+    private val fromOwner = (listOf(said) + task.ownerSaid).joinToString("\n")
+    private val notes = (task.notes + task.pages).joinToString("\n")
+    /** What the screens had shown before the step that is being looked at. */
+    var seenSoFar = ""
+
+    init {
+        if (fixed) for ((name, value) in task.blanks) {
+            slots += Slot(name, sortOf(name, value), value, places(said, value).map { it until it + value.length })
+        }
+    }
+
+    val blanks: List<Blank> get() = (slots.sortedBy { it.spots.firstOrNull()?.first ?: Int.MAX_VALUE } + added).map { s ->
+        Blank(s.name, when {
+            s.person -> BlankKind.Person
+            s.sort == Sort.Time -> BlankKind.Time
+            s.sort != Sort.Text || isNumeric(s.value) -> BlankKind.Number
+            else -> BlankKind.Text
+        }, usual = s.value)
+    }
+
+    fun sentence(): String {
+        val parts = mutableListOf<Piece>()
+        var from = 0
+        for ((spot, slot) in slots.flatMap { s -> s.spots.map { it to s } }.sortedBy { it.first.first }) {
+            if (spot.first > from) parts += Piece.Plain(said.substring(from, spot.first))
+            parts += Piece.Hole(slot.name)
+            from = spot.last + 1
+        }
+        if (from < said.length) parts += Piece.Plain(said.substring(from))
+        return added.fold(rebuild(parts)) { s, slot -> say.withText(s, slot.name) }
+    }
+
+    /** Looks for a typed text in the sentence. Call it for the longest text first. */
+    fun claimTyped(text: String, person: Boolean, message: Boolean) {
+        val core = core(text)
+        if (fixed || core.isEmpty() || isNumeric(core) || (!message && UiWords.only(core))) return
+        claim(core, person || Personal.isName(said, core), if (message) say.words else say.thing)
+    }
+
+    /** Looks for the words of a tapped row in the sentence: the whole text, or its first parts. */
+    fun claimTapped(label: String, role: Role) {
+        if (fixed || role == Role.Toggle || role == Role.Slider || role == Role.Tab || role == Role.Input) return
+        val mostlyFixed = role == Role.Button || role == Role.Icon
+        for (part in listOf(label.trim()) + label.split(gaps).take(3)) {
+            val core = core(part)
+            if (core.length < 2 || isNumeric(core) || UiWords.only(core)) continue
+            if (slots.any { it.value.equals(core, ignoreCase = true) }) return
+            val person = Personal.isName(said, core)
+            if (mostlyFixed && !person) continue
+            if (claim(core, person, say.thing)) return
+        }
+    }
+
+    private fun claim(core: String, person: Boolean, name: String): Boolean {
+        if (slots.any { it.value.equals(core, ignoreCase = true) }) return true
+        val spots = places(said, core).map { it until it + core.length }.filter(::isFree)
+        if (spots.isEmpty()) return false
+        add(if (person) say.who else name, Sort.Text, core, spots, person)
+        return true
+    }
+
+    /** The template for a text that was typed or handed to a page. Null: it is not explained by the sentence. */
+    fun typed(text: String, field: String, message: Boolean): String? {
+        val core = core(text)
+        if (core.isEmpty()) return Blanks.escape(text)
+        slots.firstOrNull { it.value.equals(core, ignoreCase = true) }?.let { s ->
+            val at = text.indexOf(core)
+            return Blanks.escape(text.take(at)) + "{${s.name}}" + Blanks.escape(text.drop(at + core.length))
+        }
+        if (isNumeric(core)) return numeric(core, field)
+        // The phone's own words, looked for in a search field, are part of the way.
+        if (!message && (UiWords.only(core) || (Fields.isSearch(field) && !isFresh(core)))) return Blanks.escape(text)
+        if (!message) return if (isFresh(core)) null else Blanks.escape(text)
+        if (isFresh(core) || slots.any { places(core, it.value).isNotEmpty() }) return null
+        if (fixed) return if (places(said, core).isNotEmpty()) Blanks.escape(text) else null
+        added.firstOrNull { it.value == core }?.let { return "{${it.name}}" }
+        // The model wrote it. The owner sees it before every run and can change it.
+        if (added.size == MOST_ADDED) return null
+        return "{${add(say.words, Sort.Text, core, emptyList(), to = added).name}}"
+    }
+
+    /**
+     * The template for what an element says. After a blank only text that sticks to it is kept: in "李娜，138 0013 8000"
+     * the rest belongs to that one person. Null: it was right on that day only.
+     */
+    fun label(text: String, role: Role, hasId: Boolean): String? {
+        val t = text.trim()
+        if (t.isEmpty()) return ""
+        if (isNumeric(t)) return numeric(t, "") ?: "".takeIf { hasId && role in named }
+        for (s in slots.sortedByDescending { it.value.length }) {
+            if (isNumeric(s.value)) continue
+            val at = places(t, s.value).firstOrNull() ?: continue
+            val before = t.take(at)
+            val after = t.drop(at + s.value.length).takeWhile { it.isLetterOrDigit() }
+            return if (UiWords.only(before)) Blanks.escape(before) + "{${s.name}}" + Blanks.escape(after) else null
+        }
+        if (UiWords.only(t) || !isDated(t) || places(said, t).isNotEmpty()) return Blanks.escape(t)
+        return "".takeIf { hasId && role in named }
+    }
+
+    /** For titles, landmarks and goals: values become blanks. */
+    fun hide(text: String): String =
+        slots.sortedByDescending { it.value.length }.filter { !isNumeric(it.value) }.fold(Blanks.escape(text.trim())) { s, slot -> swap(s, slot.value, slot.name) }
+
+    /** 7, 07 and 30 come from "七点半"; 5 comes from "五分钟". [field] tells hours from minutes when both fit. */
+    private fun numeric(text: String, field: String): String? {
+        for (s in slots) s.fits(text, field)?.let { return "{${s.name}$it}" }
+        if (fixed) return if (places(said, text).isNotEmpty()) Blanks.escape(text) else null
+        for (t in Spoken.times(said)) if (isFree(t.at until t.at + t.words.length)) part(t.value, text, field)?.let {
+            return "{${add(say.time, Sort.Time, t.words, listOf(t.at until t.at + t.words.length)).name}:$it}"
+        }
+        for (l in Spoken.lengths(said)) if ("${l.value}" == text && isFree(l.at until l.at + l.words.length)) {
+            return "{${add(say.minutes, Sort.Length, l.words, listOf(l.at until l.at + l.words.length)).name}:min}"
+        }
+        val digits = text.filter { it.isDigit() }
+        if (digits.length >= LONG) {
+            // "138-0013-8000" was typed without the dashes.
+            longNumber.findAll(said).firstOrNull { m -> m.value.filter { it.isDigit() } == digits && isFree(m.range) }
+                ?.let { return "{${add(say.digits, Sort.Text, text, listOf(it.range)).name}}" }
+            return null
+        }
+        val spot = counted.findAll(said).firstOrNull { "${Spoken.number(it.value)}" == text && isFree(it.range) } ?: return null
+        return "{${add(say.number, Sort.Count, spot.value, listOf(spot.range)).name}:n}"
+    }
+
+    /** The part of a blank's value that is this text, or null: ":h" for 7 in "七点半". */
+    private fun Slot.fits(text: String, field: String): String? = when {
+        value.filter { it.isDigit() }.let { it.length >= LONG && it == text.filter { c -> c.isDigit() } } -> ""
+        sort == Sort.Time -> Spoken.time(value)?.let { part(it, text, field) }?.let { ":$it" }
+        sort == Sort.Length -> ":min".takeIf { "${Spoken.minutes(value)}" == text }
+        sort == Sort.Count -> ":n".takeIf { "${Spoken.number(value)}" == text }
+        else -> null
+    }
+
+    private fun sortOf(name: String, value: String): Sort = when {
+        Regex("多久|long|分钟|minute", RegexOption.IGNORE_CASE).containsMatchIn(name) && Spoken.minutes(value) != null -> Sort.Length
+        Regex("点|时间|time", RegexOption.IGNORE_CASE).containsMatchIn(name) && Spoken.time(value) != null -> Sort.Time
+        Spoken.number(value) != null -> Sort.Count
+        Spoken.minutes(value) != null -> Sort.Length
+        Spoken.time(value) != null -> Sort.Time
+        else -> Sort.Text
+    }
+
+    private fun part(time: Spoken.Time, text: String, field: String): String? {
+        val fits = listOf("h:mm", "hh:mm", "h", "hh", "m", "mm").filter { time.show(it) == text }
+        val hour = fits.firstOrNull { it.startsWith("h") }
+        val minute = fits.firstOrNull { it.startsWith("m") }
+        return if (hour == null || minute == null) hour ?: minute
+        else if (Regex("分|min", RegexOption.IGNORE_CASE).containsMatchIn(field)) minute
+        else if (Regex("时|点|hour", RegexOption.IGNORE_CASE).containsMatchIn(field)) hour else null
+    }
+
+    /** Read from a screen that day, such as a pick-up code: the next run needs a new one. */
+    fun isFresh(text: String): Boolean {
+        if (places(fromOwner, text).isNotEmpty()) return false
+        return places("$notes\n$seenSoFar", text).isNotEmpty() || numbers.findAll(text).any { places(fromOwner, it.value).isEmpty() }
+    }
+
+    private fun isFree(range: IntRange) = slots.none { s -> s.spots.any { it.first <= range.last && range.first <= it.last } }
+
+    private fun add(name: String, sort: Sort, value: String, spots: List<IntRange>, person: Boolean = false, to: MutableList<Slot> = slots): Slot {
+        val used = (slots + added).map { it.name }
+        val free = if (name !in used) name else (2..99).first { "$name$it" !in used }.let { "$name$it" }
+        return Slot(free, sort, value, spots, person).also { to += it }
+    }
+
+    companion object {
+        private const val LONG = 5
+        private const val MOST_ADDED = 2
+        private val gaps = Regex("[\\s，,·|/()（）:：]+")
+        private val longNumber = Regex("\\+?[0-9](?:[\\s()-]{0,2}[0-9]){4,}")
+        private val numbers = Regex("[0-9]{3,}")
+        private val counted = Regex("(?:(?<![0-9:.])[0-9]{1,4}(?![0-9:.])|[一二两三四五六七八九十]{1,3}(?=个|份|张|次|遍|块|元|度|层|号|条|位|人|杯|瓶|件|本|只|页|集|首|倍))")
+        private val dated = Regex("[0-9０-９]|星期.|周[一二三四五六日天]|礼拜|(?:mon|tues|wednes|thurs|fri|satur|sun)day", RegexOption.IGNORE_CASE)
+        /** Elements whose id alone may stand for them. Rows of a list share one id. */
+        private val named = setOf(Role.Button, Role.Icon, Role.Tab, Role.Input, Role.Toggle)
+
+        fun isDated(text: String) = dated.containsMatchIn(text)
+        fun isNumeric(text: String) = text.any { it.isDigit() } && text.none { it.isLetter() }
+
+        /** Without the quotation marks and full stops around it. */
+        fun core(text: String) = text.trim { it.isWhitespace() || it in "。，,.!！?？;；:：「」“”\"'《》" }
+    }
+}
