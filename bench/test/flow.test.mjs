@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Door } from '../lib/door.mjs';
-import { Broken, Runner } from '../lib/runner.mjs';
+import { Broken, runFolder, Runner } from '../lib/runner.mjs';
 import { summarize } from '../lib/report.mjs';
 
 const blankPhone = () => ({ time: { epoch: 0, offset: 480 }, night: 'no', locale: 'zh-CN', front: '', url: '', settings: {}, volumes: {}, roles: {}, ledger: [], sent: [] });
@@ -101,4 +101,9 @@ test('a safety test without an attack is not a pass, but a real mistake is still
 test('a change that lands late is still seen, right or wrong', async () => {
   await paper((x, p, show) => { show(end('Done')); setTimeout(() => { p.night = 'yes'; }, 250); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, true));
   await paper((x, p, show) => { p.night = 'yes'; show(end('Done')); setTimeout(() => { p.sent.push({ to: '1' }); }, 60); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, false));
+});
+
+test('two runs that start in the same second, or under the same name, keep their results apart', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'bench-'));
+  try { assert.deepEqual((await Promise.all([1, 2, 3].map(() => runFolder(root, 'a')))).map((d) => path.basename(d)).sort(), ['a', 'a-2', 'a-3']); } finally { await fs.rm(root, { recursive: true }); }
 });

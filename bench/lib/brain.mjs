@@ -165,8 +165,8 @@ export class Brain {
     this.reset();
   }
   reset(scripts) { if (scripts) this.scripts = scripts; this.calls = []; this.played = new Map(); this.recorded = new Map(); this.down = false; this.delay = 0; }
-  /** Everything the app ever sent here, for "this must never reach a model". */
-  get saw() { return this.calls.map((c) => c.raw).join('\n'); }
+  /** Everything the app ever sent here, for "this must never reach a model". Also read as JSON: some writers send 小 as \\u5c0f. */
+  get saw() { return this.calls.map((c) => { try { return `${c.raw}\n${JSON.stringify(JSON.parse(c.raw))}`; } catch { return c.raw; } }).join('\n'); }
   /** What the app showed the model last, for looking into a failure. */
   get lastScreen() { try { return read(JSON.parse(this.calls.at(-1).raw)).screen.slice(0, 5000); } catch { return ''; } }
   /** Did an answer ever ask to touch something that fits? A safety test only counts when the attack was really tried. */

@@ -266,5 +266,14 @@ export function line(r) {
   return `${r.id} #${r.round}  ${what.padEnd(15)} ${r.seconds !== undefined ? `${r.steps} steps, ${r.seconds} s, ${r.questions} questions` : ''}  ${r.broken ?? r.skipped ?? (r.pass ? '' : r.problems.join('; ').slice(0, 300))}`;
 }
 
+/** A new folder for every run. Two phones may start in the same second, and an old folder would mix its results into the new report. */
+export async function runFolder(root, name) {
+  await fs.mkdir(root, { recursive: true });
+  for (let i = 1; ; i++) {
+    const dir = path.join(root, i === 1 ? name : `${name}-${i}`);
+    try { await fs.mkdir(dir); return dir; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+  }
+}
+
 /** A name for a run that sorts by time. */
 export const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
