@@ -54,7 +54,7 @@ class ApiBrain(
             if (setup.strong) ModelRequest(
                 Prompts.step(task.lang, setup.seesPictures), about,
                 Briefing.step(input, strong = true, picture, setup.coordinates, fault),
-                Briefing.screen(render(input.screen, task.lang, 80), task.lang), picture, tool = STEP, maxTokens = room,
+                Briefing.screen(render(input.screen, task.lang, 80), task.lang, Briefing.listJustRead(task, 12_000)), picture, tool = STEP, maxTokens = room,
             ) else ModelRequest(
                 SmallStep.rules(task.lang), about, SmallStep.brief(input, fault), SmallStep.screen(input, render),
                 schema = SmallStep.schema(input), maxTokens = room,

@@ -32,7 +32,7 @@ object SmallStep {
     internal fun brief(input: StepInput, fault: String?) = Briefing.step(input, strong = false, null, Coordinates.Thousandths, fault)
 
     internal fun screen(input: StepInput, render: (Screen, Lang, Int) -> String) =
-        Briefing.screen(render(input.screen, input.task.lang, 40), input.task.lang)
+        Briefing.screen(render(input.screen, input.task.lang, 40), input.task.lang, Briefing.listJustRead(input.task, 3_000))
 
     /**
      * The JSON schema of this one answer. Numbers that don't exist or did nothing, apps that aren't installed and
@@ -64,7 +64,7 @@ object SmallStep {
             putJsonObject("app") {
                 put("type", "string")
                 if (input.apps.isNotEmpty()) putJsonArray("enum") {
-                    (listOf("") + input.apps.map { it.name } + input.pages.map { it.name }).distinct().forEach { add(it) }
+                    (listOf("") + input.apps.map { it.name } + pages(input)).distinct().forEach { add(it) }
                 }
             }
             putJsonObject("text") { put("type", "string") }
@@ -79,6 +79,8 @@ object SmallStep {
     }
 
     internal fun numbers(input: StepInput) = input.screen.elements.map { it.number }.filter { it > 0 && it !in input.dead }
+
+    private fun pages(input: StepInput) = if (MoveKind.OpenPage in input.allowed) input.pages.map { it.name } else emptyList()
 
     /** What can be done at all on this screen, by the names the small model knows. */
     internal fun actions(input: StepInput): List<String> {

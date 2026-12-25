@@ -145,8 +145,8 @@ internal class StepReader(
         return id
     }
 
-    private fun direction(name: String, o: JsonObject): Direction = when (if (strong) o.text("direction")?.lowercase() ?: "down" else name) {
-        "down", "scroll_down" -> Direction.Down
+    private fun direction(name: String, o: JsonObject): Direction = when (o.text("direction")?.lowercase() ?: name) {
+        "down", "scroll_down", MoveKind.Scroll.wire -> Direction.Down
         "up", "scroll_up" -> Direction.Up
         "left" -> Direction.Left
         "right" -> Direction.Right

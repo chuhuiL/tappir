@@ -5,6 +5,7 @@ import dev.phoneagent.core.contract.CheckInput
 import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.LogLine
+import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.PageInfo
 import dev.phoneagent.core.contract.StepInput
@@ -48,7 +49,13 @@ internal object Briefing {
     private fun marked(text: String, mark: String) =
         text.split(BREAKS).joinToString("\n") { mark + clean(it).trimEnd() }
 
-    fun screen(rendered: String, lang: Lang) = lang.say("屏幕：", "SCREEN:") + "\n" + marked(rendered, SCREEN)
+    /** [list] is what [Move.ReadList] brought back. It was copied from the phone as well, so it stands here. */
+    fun screen(rendered: String, lang: Lang, list: String? = null) = lang.say("屏幕：", "SCREEN:") + "\n" + marked(rendered, SCREEN) +
+        if (list == null) "" else "\n\n" + lang.say("刚才读到的整个列表：", "THE WHOLE LIST YOU JUST READ:") + "\n" + marked(list, SCREEN)
+
+    /** Every row, but only right after reading. Later the model has its note, and the record keeps the beginning. */
+    fun listJustRead(task: TaskRecord, limit: Int): String? = task.log.lastOrNull()?.takeIf { it.move is Move.ReadList && it.worked }?.result
+        ?.let { if (it.length <= limit) it else it.take(limit) + "\n" + task.lang.say("（太长，后面的没有列出）", "(too long, the rest is left out)") }
 
     /** The last one is what the phone shows now. */
     fun screens(rendered: List<String>, lang: Lang) = rendered.mapIndexed { i, one ->
@@ -82,7 +89,7 @@ internal object Briefing {
         section("已经提交过，不要再做一次", "ALREADY SUBMITTED, DON'T DO IT AGAIN", submitted(task))
         section("目标", "GOALS", task.goals.map { "${it.number}. [${if (it.proven) "x" else " "}] ${oneLine(it.text)}" })
         if (strong && task.goals.isEmpty()) line("目标", "GOALS", lang.say("还没有。这次回答要给出 goals。", "none yet. Give goals in this answer."))
-        section("笔记", "NOTES", task.notes.takeLast(8).map { "- " + oneLine(it, 120) })
+        section("笔记", "NOTES", task.notes.takeLast(8).map { "- " + oneLine(it, if (strong) 300 else 120) })
         line("看过的页面", "PAGES SEEN", task.pages.takeLast(8).joinToString(lang.say("；", "; ")) { oneLine(it, 60) })
         line("填了但还没保存或发送", "TYPED BUT NEITHER SAVED NOR SENT", fields(task.typed, lang))
         line("现在", "NOW", input.now)

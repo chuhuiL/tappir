@@ -228,6 +228,8 @@ class ApiBrainTest {
         assertEquals(listOf("0", "1", "2"), fields.obj("id").list("enum").map { it.toString() })
         assertEquals(listOf("", "日历", "备忘录", "设置/蓝牙", "时钟/新建闹钟"), fields.obj("app").list("enum").map { it.toString().trim('"') })
         assertFalse("\"ask\"" in fields.obj("action").toString())
+        val withoutPages = SmallStep.schema(input().copy(allowed = MoveKind.entries.toSet() - MoveKind.OpenPage))
+        assertFalse("蓝牙" in withoutPages.toString())
     }
 
     @Test
@@ -315,6 +317,25 @@ class ApiBrainTest {
                 assertTrue(lines.size in minOf(steps, keep * 3 / 4)..keep, "$steps steps, ${lines.size} lines")
             }
         }
+    }
+
+    @Test
+    fun aWholeListReachesTheModelRowByRowAndOnlyOnce() = runTest {
+        val rows = (1..200).map { "第 $it 行：13800138${it.toString().padStart(3, '0')}" }
+        val read = LogLine(1, Move.ReadList, "读完整个列表", rows.joinToString("\n"), "cal")
+        for (wire in Wire.entries) {
+            val service = FakeService(toolAnswer(wire, TAP_1))
+            val brain = service.brain(setup(wire))
+            brain.step(input(task = input().task.copy(log = listOf(read))))
+            brain.step(input(task = input().task.copy(log = listOf(read, LogLine(2, Move.Back, "回上一页", "现在是 日历", "cal")))))
+            val (now, later) = service.bodies.map { body -> mutableListOf<String>().also { collectTexts(body, it) }.flatMap { it.split("\n") } }
+            assertTrue(rows.all { "│ $it" in now }, "$wire")
+            assertFalse("│ ${rows.last()}" in later)
+        }
+        val endless = read.copy(result = "很长".repeat(20_000))
+        val service = FakeService(toolAnswer(Wire.ChatCompletions, TAP_1))
+        service.brain(setup(Wire.ChatCompletions)).step(input(task = input().task.copy(log = listOf(endless))))
+        assertContains(service.bodies.single().toString(), "后面的没有列出")
     }
 
     @Test

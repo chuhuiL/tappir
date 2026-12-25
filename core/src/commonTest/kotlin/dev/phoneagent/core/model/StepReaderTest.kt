@@ -30,6 +30,7 @@ class StepReaderTest {
             """{"do":"press_and_hold","id":1}""" to Move.Hold(1),
             """{"do":"type_text","id":2,"text":""}""" to Move.Type(2, ""),
             """{"do":"scroll"}""" to Move.Scroll(Direction.Down),
+            """{"do":"scroll_up"}""" to Move.Scroll(Direction.Up),
             """{"do":"scroll","direction":"left","id":1}""" to Move.Scroll(Direction.Left, 1),
             """{"do":"drag","x":0,"y":0,"to_x":236,"to_y":512}""" to Move.Drag(Point(0.0, 0.0), Point(0.5, 0.5)),
             """{"do":"open_app","name":"calendar"}""" to Move.OpenApp("日历"),
