@@ -2,4 +2,35 @@ Phone Agent (working title)
 
 Licensed under the Apache License, Version 2.0. See LICENSE.
 Independent project. Not affiliated with or endorsed by Apple, Google, OpenAI,
-Anthropic or the projects listed in docs/THIRD_PARTY.md.
+Anthropic or the projects below.
+
+This product includes software from these projects, changed by us:
+
+Mika
+Copyright 2026 wangzan101
+https://github.com/wangzan101/Mika
+Apache License, Version 2.0
+
+Mobile Dive
+Copyright 2026 PallavAg
+https://github.com/PallavAg/mobile-dive
+Apache License, Version 2.0
+
+DSH-Android, by jackwener
+https://github.com/jackwener/DSH-Android
+Apache License, Version 2.0
+
+Open-AutoGLM, by zai-org
+https://github.com/zai-org/Open-AutoGLM
+Apache License, Version 2.0
+
+OpenPhoneUse, Copyright (c) 2026 joungminsung, MIT License.
+MobileUse, Copyright (c) 2025 MadeAgents, MIT License.
+GELab-Zero, Copyright (c) 2025 stepfun-ai, MIT License.
+Mobile-Agent, by X-PLUG, MIT License.
+RoamRun, by mh-mobile, MIT License.
+iphone-control, by Derrors, MIT License.
+idevice, by Jackson Coxson, MIT License.
+
+The full list with files and revisions is in docs/THIRD_PARTY.md, the licence
+texts are in docs/licenses.
