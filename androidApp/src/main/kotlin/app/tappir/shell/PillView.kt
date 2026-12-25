@@ -7,19 +7,20 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.tappir.R
 import kotlin.math.hypot
 
 /**
- * The small window over other apps: an orb while the agent rests, one line with Stop while it works,
+ * The small window over other apps: Tappir itself while the agent rests, one line with Stop while it works,
  * a few lines when it needs the owner or has finished. Can be dragged anywhere along both sides.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Never in a layout file; its children take the clicks.
 class PillView(private val look: Look) : FingerOnly(look.context) {
     var onButton: (FaceButton) -> Unit = {}
-    /** On the orb or on the words. */
+    /** On Tappir or on the words. */
     var onTap: () -> Unit = {}
     var onDrag: (dx: Float, dy: Float) -> Unit = { _, _ -> }
     var onDrop: () -> Unit = {}
@@ -34,7 +35,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
     private var downY = 0f
     private var dragging = false
 
-    /** Null shows the resting orb. */
+    /** Null shows Tappir at rest. */
     fun show(face: Face?) {
         val old = shown
         if (childCount > 0 && old == face) return
@@ -55,7 +56,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
     private fun dot(): View = FrameLayout(context).apply {
         background = look.glass(24)
         contentDescription = look.word(R.string.shell_ask_title)
-        addView(Orb(context, colorsOf(Tone.Busy)), FrameLayout.LayoutParams(look.dp(30), look.dp(30), Gravity.CENTER))
+        addView(ImageView(context).apply { setImageResource(R.drawable.shell_tappir) }, FrameLayout.LayoutParams(look.dp(38), look.dp(38), Gravity.CENTER))
         layoutParams = FrameLayout.LayoutParams(look.dp(48), look.dp(48))
         elevation = look.dp(4).toFloat()
         onPress { onTap() }

@@ -38,19 +38,19 @@ class Tone(val back: Color, val card: Color, val text: Color, val soft: Color, v
 @Immutable
 class Palette(val paper: Tone, val desk: Tone, val mark: Color, val onMark: Color, val stop: Color, val onStop: Color, val dark: Boolean)
 
-private val Ink = Color(0xFF1B2A24)
-private val Mark = Color(0xFFFFB454)
+private val Ink = Color(0xFF0E1B47)
+private val Mark = Color(0xFF8CB9FF)
 
 val LightPalette = Palette(
-    paper = Tone(Color(0xFFF1F4F0), Color.White, Ink, Color(0xFF56655D), Color(0xFFD5DCD5)),
-    desk = Tone(Ink, Color(0xFF2A3B34), Color(0xFFF3F6F2), Color(0xFFABBAB2), Color(0xFF41534B)),
-    mark = Mark, onMark = Ink, stop = Color(0xFFC63A2E), onStop = Color.White, dark = false,
+    paper = Tone(Color(0xFFF1F5FD), Color.White, Ink, Color(0xFF55608A), Color(0xFFD3DCF0)),
+    desk = Tone(Ink, Color(0xFF1D2D66), Color(0xFFF4F7FF), Color(0xFFACB9E0), Color(0xFF35467F)),
+    mark = Mark, onMark = Ink, stop = Color(0xFFC9344A), onStop = Color.White, dark = false,
 )
 
 val DarkPalette = Palette(
-    paper = Tone(Color(0xFF0D1310), Color(0xFF18211C), Color(0xFFEAEFEA), Color(0xFF9DADA4), Color(0xFF2C3933)),
-    desk = Tone(Color(0xFF1E2B25), Color(0xFF2B3B34), Color(0xFFF3F6F2), Color(0xFFABBAB2), Color(0xFF435850)),
-    mark = Mark, onMark = Ink, stop = Color(0xFFC63A2E), onStop = Color.White, dark = true,
+    paper = Tone(Color(0xFF070D22), Color(0xFF111A3A), Color(0xFFE9EEFC), Color(0xFF9DAAD2), Color(0xFF25315C)),
+    desk = Tone(Color(0xFF14204D), Color(0xFF22316A), Color(0xFFF4F7FF), Color(0xFFACB9E0), Color(0xFF3A4B87)),
+    mark = Mark, onMark = Ink, stop = Color(0xFFC9344A), onStop = Color.White, dark = true,
 )
 
 /**

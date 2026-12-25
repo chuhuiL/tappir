@@ -100,8 +100,8 @@
     <string name="shell_keep_vivo">Allow autostart and high background power use</string>
     <string name="shell_keep_samsung">Add this app to “Never sleeping apps”</string>
 
-    <color name="shell_brand">#2F55D4</color>
-    <color name="shell_icon_ground">#E9EDFB</color>
+    <color name="shell_brand">#2148C9</color>
+    <color name="shell_icon_ground">#E4ECFF</color>
 
     <style name="shell_App" parent="@android:style/Theme.Material.Light.NoActionBar" />
 

@@ -40,13 +40,13 @@ fun Context.speaking(lang: Lang): Context = createConfigurationContext(
  */
 class Look(val context: Context) {
     // The same in light and in dark mode, see [Glass]. The colours are those of the dark half of the app's own screens.
-    val field = 0xFF2B3633.toInt()
-    val ink = 0xFFF3F6F2.toInt()
-    val quiet = 0xFFA9B6B0.toInt()
-    val accent = 0xFFFFB454.toInt()
-    val onAccent = 0xFF1B2A24.toInt()
-    val stop = 0xFFFF8A7D.toInt()
-    val stopField = 0xFF2F3936.toInt()
+    val field = 0xFF22316A.toInt()
+    val ink = 0xFFF4F7FF.toInt()
+    val quiet = 0xFFACB9E0.toInt()
+    val accent = 0xFF8CB9FF.toInt()
+    val onAccent = 0xFF0E1B47.toInt()
+    val stop = 0xFFFF8C96.toInt()
+    val stopField = 0xFF26356F.toInt()
 
     fun glass(radius: Int, light: IntArray? = null) = context.resources.displayMetrics.density.let { Glass(radius * it, it, light) }
 

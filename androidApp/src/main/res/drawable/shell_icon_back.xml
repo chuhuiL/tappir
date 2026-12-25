@@ -1,7 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient
-        android:angle="270"
-        android:endColor="#2342B5"
-        android:startColor="#4A70F0" />
-</shape>
+<!-- Deep blue with the light of a tap in it. The source of all icons is docs/brand/tappir-icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.140625"
+        android:scaleY="0.140625"
+        android:translateX="18"
+        android:translateY="18">
+        <path
+            android:pathData="M-200 -200H712V712H-200Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="60"
+                    android:startY="0"
+                    android:endX="420"
+                    android:endY="512"
+                    android:type="linear">
+                    <item
+                        android:color="#FF2148C9"
+                        android:offset="0" />
+                    <item
+                        android:color="#FF10277A"
+                        android:offset="0.5" />
+                    <item
+                        android:color="#FF070F36"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path
+            android:pathData="M-200 -200H712V712H-200Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:centerX="416"
+                    android:centerY="338"
+                    android:gradientRadius="180"
+                    android:type="radial">
+                    <item
+                        android:color="#8C5BE1FF"
+                        android:offset="0" />
+                    <item
+                        android:color="#005BE1FF"
+                        android:offset="1" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

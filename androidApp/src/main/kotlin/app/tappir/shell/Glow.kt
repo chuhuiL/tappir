@@ -26,12 +26,12 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-/** What the light around the screen tells. The colours follow the mark: amber is ours, and red stays with Stop. */
+/** What the light around the screen tells. Blue and its neighbours are ours, amber calls the owner, and red stays with Stop. */
 enum class GlowMood(internal val colors: IntArray, internal val speed: Float, internal val breath: Float, internal val strength: Float) {
     /** It hears you. The light swells with the voice. */
-    Listening(intArrayOf(0xFF18CFE0.toInt(), 0xFF3D8BFF.toInt(), 0xFF7A5CFF.toInt(), 0xFF2EDDA6.toInt()), 0.16f, 0f, 1f),
+    Listening(intArrayOf(0xFF22D3EE.toInt(), 0xFF2F7BFF.toInt(), 0xFF8CF0FF.toInt(), 0xFF5A93FF.toInt()), 0.16f, 0f, 1f),
     /** It has the phone. */
-    Working(intArrayOf(0xFFFFA62B.toInt(), 0xFFFF4D79.toInt(), 0xFF7A5CFF.toInt(), 0xFF18CFE0.toInt()), 0.10f, 0.12f, 0.92f),
+    Working(intArrayOf(0xFF2F7BFF.toInt(), 0xFF7A5CFF.toInt(), 0xFFFF5FA8.toInt(), 0xFF22D3EE.toInt()), 0.10f, 0.12f, 0.92f),
     /** It waits for you: one colour, slow, nothing moves around. */
     Waiting(intArrayOf(0xFFFFA62B.toInt(), 0xFFFFC05C.toInt(), 0xFFFFA62B.toInt(), 0xFFFFC05C.toInt()), 0.02f, 0.45f, 0.85f),
     /** Once around in green, then gone. */

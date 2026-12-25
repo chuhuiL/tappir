@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<title>Tappir</title>
+<defs>
+<linearGradient id="blue" x1="230" y1="90" x2="320" y2="430" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#93BFFF"/><stop offset="0.45" stop-color="#5A93FF"/><stop offset="1" stop-color="#2B5CE9"/></linearGradient>
+<linearGradient id="white" x1="0" y1="200" x2="0" y2="400" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#CBDCFF"/></linearGradient>
+<radialGradient id="dot" cx="414" cy="336" r="18" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#8CF0FF"/></radialGradient>
+<linearGradient id="bg" x1="60" y1="0" x2="420" y2="512" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2148C9"/><stop offset="0.5" stop-color="#10277A"/><stop offset="1" stop-color="#070F36"/></linearGradient>
+<radialGradient id="halo" cx="416" cy="338" r="180" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5BE1FF" stop-opacity="0.55"/><stop offset="1" stop-color="#5BE1FF" stop-opacity="0.00"/></radialGradient>
+</defs>
+<path d="M0 0H512V512H0Z" fill="url(#bg)"/>
+<path d="M0 0H512V512H0Z" fill="url(#halo)"/>
+<path d="M384 340a32 32 0 1 0 64 0a32 32 0 1 0 -64 0Z" fill="none" stroke="#7DEBFF" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
+<path d="M358 340a58 58 0 1 0 116 0a58 58 0 1 0 -116 0Z" fill="none" stroke="#7DEBFF" stroke-width="6" stroke-linecap="round" opacity="0.45"/>
+<path d="M330 340a86 86 0 1 0 172 0a86 86 0 1 0 -172 0Z" fill="none" stroke="#7DEBFF" stroke-width="5" stroke-linecap="round" opacity="0.18"/>
+<path d="M60 430a130 10 0 1 0 260 0a130 10 0 1 0 -260 0Z" fill="#050B2A" opacity="0.35"/>
+<path d="M142 371a25 25 0 0 1 50 0V399a25 25 0 0 1 -50 0Z" fill="#234FD6"/>
+<path d="M246 371a25 25 0 0 1 50 0V399a25 25 0 0 1 -50 0Z" fill="#234FD6"/>
+<path d="M66 312C66 244 118 204 186 204H262V396H142C96 396 66 362 66 312Z" fill="url(#white)"/>
+<path d="M86 377a30 30 0 0 1 60 0V401a30 30 0 0 1 -60 0Z" fill="url(#blue)"/>
+<path d="M274 112a30 30 0 1 0 60 0a30 30 0 1 0 -60 0Z" fill="#DCE8FF"/>
+<path d="M288 116a18 18 0 1 0 36 0a18 18 0 1 0 -36 0Z" fill="#3466EE"/>
+<path d="M190 230C194 160 236 112 294 112C342 112 370 136 386 172C400 202 424 220 434 254C443 286 442 326 420 332C399 337 392 314 386 298C374 306 358 310 344 308C330 338 298 354 262 356V402C262 418 249 430 232 430C215 430 202 418 202 402V340C190 306 187 268 190 230Z" fill="url(#blue)"/>
+<path d="M356 309C340 309 328 301 322 290" fill="none" stroke="#1C46C6" stroke-width="7" stroke-linecap="round"/>
+<path d="M398 232Q412 226 424 232" fill="none" stroke="#2B5CE9" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<path d="M406 256Q420 250 433 257" fill="none" stroke="#2B5CE9" stroke-width="5" stroke-linecap="round" opacity="0.55"/>
+<path d="M193 124a39 39 0 1 0 78 0a39 39 0 1 0 -78 0Z" fill="#FFFFFF"/>
+<path d="M211 130a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z" fill="#3E74F5"/>
+<path d="M294 214a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z" fill="#0A1748"/>
+<path d="M316.5 206a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0Z" fill="#FFFFFF"/>
+<path d="M306 223a4 4 0 1 0 8 0a4 4 0 1 0 -8 0Z" fill="#FFFFFF" opacity="0.7"/>
+<path d="M255 264a23 13.5 0 1 0 46 0a23 13.5 0 1 0 -46 0Z" fill="#C3DBFF" opacity="0.85"/>
+<path d="M403 340a13 13 0 1 0 26 0a13 13 0 1 0 -26 0Z" fill="url(#dot)"/>
+</svg>

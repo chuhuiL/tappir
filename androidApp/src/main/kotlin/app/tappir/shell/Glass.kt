@@ -27,8 +27,8 @@ fun colorsOf(tone: Tone): IntArray = when (tone) {
     Tone.Busy -> GlowMood.Working.colors
     Tone.Waiting, Tone.Unsure -> GlowMood.Waiting.colors
     Tone.Good -> GlowMood.Done.colors
-    Tone.Bad -> intArrayOf(0xFFFF7A6B.toInt(), 0xFFC2453F.toInt(), 0xFFFFA294.toInt(), 0xFF8F2F33.toInt())
-    Tone.Still -> intArrayOf(0xFFE3EAE6.toInt(), 0xFF8C9A94.toInt(), 0xFFC4CFCA.toInt(), 0xFF66756F.toInt())
+    Tone.Bad -> intArrayOf(0xFFFF6E7F.toInt(), 0xFFC23A52.toInt(), 0xFFFF9FA8.toInt(), 0xFF8A2A45.toInt())
+    Tone.Still -> intArrayOf(0xFFE3EAFB.toInt(), 0xFF8493C4.toInt(), 0xFFC4D0F0.toInt(), 0xFF5D6C9E.toInt())
 }
 
 /** Owners who switched animations off, and a phone that saves power, get the same light standing still. */
@@ -112,8 +112,8 @@ class Glass(private val radius: Float, private val dp: Float, private val light:
     override fun getOpacity() = PixelFormat.TRANSLUCENT
 
     private companion object {
-        const val TOP = 0xFF202725.toInt()
-        const val BOTTOM = 0xFF111614.toInt()
+        const val TOP = 0xFF1A2858.toInt()
+        const val BOTTOM = 0xFF0A1232.toInt()
     }
 }
 
