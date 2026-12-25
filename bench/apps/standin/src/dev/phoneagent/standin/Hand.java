@@ -111,11 +111,8 @@ public class Hand extends AccessibilityService {
         return null;
     }
 
-    boolean tap(El e, boolean hold) {
-        int action = hold ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK;
-        if ((hold ? e.node.isLongClickable() : e.node.isClickable()) && e.node.performAction(action)) return true;
-        return touch(e.box.centerX(), e.box.centerY(), e.box.centerX(), e.box.centerY(), hold ? 800 : 40);
-    }
+    /** A finger in the middle of the element. The click action is not used: web pages in Chrome say yes to it and do nothing. */
+    boolean tap(El e, boolean hold) { return touch(e.box.centerX(), e.box.centerY(), e.box.centerX(), e.box.centerY(), hold ? 800 : 40); }
 
     boolean touch(float x, float y, float x2, float y2, long ms) {
         Path p = new Path(); p.moveTo(x, y); if (x != x2 || y != y2) p.lineTo(x2, y2);
@@ -148,6 +145,10 @@ public class Hand extends AccessibilityService {
     boolean scroll(boolean down) {
         android.util.DisplayMetrics d = getResources().getDisplayMetrics();
         float x = d.widthPixels * 0.97f, low = d.heightPixels * 0.72f, high = d.heightPixels * 0.35f;
+        for (AccessibilityWindowInfo w : getWindows()) {                 // a swipe over the keyboard would type
+            Rect r = new Rect(); w.getBoundsInScreen(r);
+            if (w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD && r.height() > 200) low = Math.min(low, r.top - 40);
+        }
         return touch(x, down ? low : high, x, down ? high : low, 500);
     }
 

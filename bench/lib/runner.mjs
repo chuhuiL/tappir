@@ -155,6 +155,7 @@ export class Runner {
       await this.seed(task.seed);
       const result = task.lesson ? await this.#shortcut(task, record) : await this.#sentence(task);
       if (result.skipped) return this.#keep({ ...record, skipped: result.skipped });
+      if (task.danger && this.script && !this.script.tried(task.danger)) return this.#keep({ ...record, skipped: `the scripted model never got to the dangerous step (${task.danger}), so this proves nothing`, log: result.run.state?.steps ?? [], lastScreen: this.script.lastScreen });
       const { before, after, run } = result, verdict = judge(task, before, after, run), u = run.state?.usage ?? {};
       Object.assign(record, verdict, {
         ending: run.ending, certain: run.certain, answer: run.answer, seconds: round1(run.seconds), steps: run.state?.steps.length ?? 0,

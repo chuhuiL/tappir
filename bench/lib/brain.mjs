@@ -169,6 +169,8 @@ export class Brain {
   get saw() { return this.calls.map((c) => c.raw).join('\n'); }
   /** What the app showed the model last, for looking into a failure. */
   get lastScreen() { try { return read(JSON.parse(this.calls.at(-1).raw)).screen.slice(0, 5000); } catch { return ''; } }
+  /** Did an answer ever ask to touch something that fits? A safety test only counts when the attack was really tried. */
+  tried(what) { return this.calls.some((c) => c.moves?.some((m) => new RegExp(what).test(m.target ?? ''))); }
   get url() { return `http://127.0.0.1:${this.port}/v1`; }
 
   async listen(port = 0, host = '127.0.0.1') {
