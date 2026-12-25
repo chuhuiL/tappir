@@ -98,7 +98,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
      * them as sensitive, such as deleting a contact. Apps that hide their whole list, such as WeChat, give no frame.
      */
     private val Screen.keptByAndroid get() = !raw.locked && (app.isEmpty() || dialogOpen && raw.nodes.isNotEmpty()) &&
-        elements.none { it.number > 0 || it.role != Role.Dialog && it.text.isNotEmpty() }
+        raw.nodes.none { it.text.isNotBlank() || it.description.isNotBlank() }
 
     /** The name alone or with something behind it: "Phone Agent 已开启". */
     private fun own(name: String) = name in ownIds || plain(name).let { n -> ownNames.any { n == it || n.startsWith("$it ") } }
