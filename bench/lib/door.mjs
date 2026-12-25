@@ -44,10 +44,15 @@ export class Door {
     this.emu = emu; this.app = app; this.state = null; this.heard = 0; this.saved = null; this.opening = 0; this.waiting = new Set();
   }
 
-  /** Starts listening. Call it again after the phone was reset. */
-  async open() {
+  /** Starts listening. Call it again after the phone was reset. [again] is called when the line broke and is back. */
+  async open(again = async () => {}) {
     this.close();
-    this.state = null; this.saved = null;
+    this.state = null; this.saved = null; this.again = again;
+    this.#listen();
+    process.once('exit', this.#end);
+    await sleep(300);
+  }
+  #listen() {
     const joiner = new Joiner(), args = ['-s', this.emu.serial, 'logcat', '-T', '1', '-v', 'raw', '-s', `${this.app.tag}:V`];
     const p = this.log = spawn(ADB, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     let rest = '';
@@ -59,8 +64,13 @@ export class Door {
         if (o) this.hear(o);
       }
     });
-    process.once('exit', this.#end);
-    await sleep(300);
+    // Ends by itself when some other program restarts the adb server.
+    p.once('exit', async () => {
+      await sleep(1000);
+      if (this.log !== p) return;
+      await this.again().catch(() => {});
+      if (this.log === p) this.#listen();
+    });
   }
   #end = () => this.log?.kill();
   close() { this.#end(); process.off('exit', this.#end); this.log = null; }

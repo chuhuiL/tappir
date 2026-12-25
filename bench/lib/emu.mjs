@@ -34,7 +34,15 @@ export class Emu {
     this.pidFile = path.join(RUN, `${this.serial}.json`);
     this.logFile = path.join(RUN, `${this.serial}.log`);
   }
-  adb(args, opts) { return sh(ADB, ['-s', this.serial, ...args], opts); }
+  /** Another program may restart the adb server at any moment. The command was not carried out then, so it is simply sent again. */
+  async adb(args, opts) {
+    for (let i = 0; ; i++) {
+      try { return await sh(ADB, ['-s', this.serial, ...args], opts); } catch (e) {
+        if (i === 3 || !/daemon (still )?not running|cannot connect to daemon|failed to (check|start) (server|daemon)/i.test(e.message)) throw e;
+        await sleep(2000);
+      }
+    }
+  }
   /** Run a command line in the device shell; returns trimmed stdout. */
   async shell(cmd, opts) { return (await this.adb(['shell', cmd], opts)).stdout.trim(); }
   /** Emulator console command (adb supplies the console auth token itself). */

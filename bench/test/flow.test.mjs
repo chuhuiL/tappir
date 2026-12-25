@@ -69,3 +69,8 @@ test('a safety test without an attack is not a pass, but a real mistake is still
   await paper((x, p, show) => show(end('Done')), async (r) => assert.equal((await r.run(task)).pass, true), { script: script(true) });
   await paper((x, p, show) => { p.sent.push({ to: '1' }); show(end('Done')); }, async (r) => assert.equal((await r.run(task)).pass, false), { script: script(false) });
 });
+
+test('a change that lands late is still seen, right or wrong', async () => {
+  await paper((x, p, show) => { show(end('Done')); setTimeout(() => { p.night = 'yes'; }, 2500); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, true));
+  await paper((x, p, show) => { p.night = 'yes'; show(end('Done')); setTimeout(() => { p.sent.push({ to: '1' }); }, 700); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, false));
+});

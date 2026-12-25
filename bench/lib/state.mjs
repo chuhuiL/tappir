@@ -35,7 +35,7 @@ export const digits = (s) => String(s ?? '').replace(/\D/g, '');
 
 /** Rows printed by `content query`. A value may contain ", ", so split only before the next known column. */
 export function rows(out, cols) {
-  if (/^No result found/m.test(out)) return [];
+  if (/^\s*No result found/.test(out)) return [];
   // An error must not look like an empty table, or a check would pass because it saw nothing.
   if (!/^Row: \d+/m.test(out)) throw new Error(`cannot read ${cols.join(', ')}: ${out.trim().slice(0, 200) || 'no answer'}`);
   return out.replace(/\r/g, '').split(/\n(?=Row: \d+ )/).map((line) => {

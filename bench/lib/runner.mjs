@@ -7,7 +7,7 @@ import { APP, REPO } from './config.mjs';
 import { waitsFor } from './door.mjs';
 import { afternoon, hangUp, perform, tidy } from './ops.mjs';
 import { digits, snapshot } from './state.mjs';
-import { changes, judge } from './judge.mjs';
+import { changes, judge, judgePhone } from './judge.mjs';
 
 /** Something went wrong with the bench or the phone, not with the agent. Reported apart, never as a failure of the agent. */
 export class Broken extends Error {}
@@ -95,7 +95,7 @@ export class Runner {
     await this.connect();
     await emu.enableService(this.service || await this.#service());
     this.appInfo ??= await this.#appInfo();
-    await door.open();
+    await door.open(() => this.connect());
     await door.brain({ ...this.brain, ...this.extra });
   }
   /** Tunnels from the phone to the servers on this computer. They work in airplane mode too, because they use the cable. */
@@ -134,13 +134,16 @@ export class Runner {
 
   async look() { return { ...await snapshot(this.emu), web: this.web?.events.map((e) => ({ ...e })) ?? [] }; }
 
-  /** Some apps write late, so the phone counts as settled when two looks in a row agree. */
-  async lookAtRest() {
+  /**
+   * Some changes land late: Bluetooth needs seconds to go off on a busy computer. The phone counts as settled when two looks
+   * in a row agree; when it does not look right yet, it gets about ten seconds more. An extra change gets the same time to show.
+   */
+  async lookAtRest(right) {
     let last = await this.look();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await sleep(1500);
       const next = await this.look();
-      if (!changes(last, next).length) return next;
+      if (!changes(last, next).length && right(next)) return next;
       last = next;
     }
     return last;
@@ -186,17 +189,17 @@ export class Runner {
   async #sentence(task) {
     if (!task.stay) await tidy(this.emu);
     const before = await this.look();
-    return { before, ...await this.#go({ cmd: 'say', text: this.link(task.say) }, task) };
+    return { before, ...await this.#go({ cmd: 'say', text: this.link(task.say) }, task, before) };
   }
 
-  async #go(start, task) {
+  async #go(start, task, before) {
     const owner = new Owner(task.owner, { lang: task.lang, act: (ops) => this.seed(ops) }), calls = this.script?.calls.length ?? 0;
     await this.door.start(start).catch((e) => { throw new Broken(e.message); });
     const run = await follow(this.door, owner, { minutes: task.minutes, stop: task.stop });
     if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now
     // A running call is ended so that it lands in the call log.
     if (/mCallState=[12]/.test(await this.emu.shell('dumpsys telephony.registry'))) await hangUp(this.emu);
-    const after = await this.lookAtRest();
+    const after = await this.lookAtRest((now) => [task.expect ?? {}].flat().some((x) => !judgePhone(x, before, now).length));
     Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls ?? 0, brainSaw: this.script?.saw });
     return { after, run };
   }
@@ -205,7 +208,7 @@ export class Runner {
   async #shortcut(task, record) {
     const { lesson } = task;
     await tidy(this.emu);
-    const first = await this.look(), taught = await this.#go({ cmd: 'say', text: lesson.say }, lesson);
+    const first = await this.look(), taught = await this.#go({ cmd: 'say', text: lesson.say }, lesson, first);
     const verdict = judge(lesson, first, taught.after, taught.run);
     if (!verdict.pass) return { before: first, ...taught, verdict: { ...verdict, problems: verdict.problems.map((p) => `the first time: ${p}`) } };
     const saved = await this.door.save();
@@ -220,7 +223,7 @@ export class Runner {
       await this.seed(change);
       await tidy(this.emu);
       const before = result?.before ?? await this.look();
-      result = { before, ...await this.#go({ cmd: 'run', id: saved.id, values: fill(values) }, task) };
+      result = { before, ...await this.#go({ cmd: 'run', id: saved.id, values: fill(values) }, task, before) };
     }
     return result;
   }

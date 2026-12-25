@@ -9,6 +9,7 @@ test('values with commas, equal signs and line breaks stay whole', () => {
 
 test('empty is empty, an error is an error', () => {
   assert.deepEqual(rows('No result found.\n', ['a']), []);
+  assert.deepEqual(rows('Row: 0 a=hi\nNo result found.', ['a']), [{ a: 'hi\nNo result found.' }], 'a message may say so itself');
   assert.throws(() => rows('Error while accessing provider: sms\njava.lang.SecurityException', ['a']), /cannot read a/);
   assert.throws(() => rows('', ['a']), /no answer/);
 });
