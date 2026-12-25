@@ -190,6 +190,29 @@ private func row(_ type: Int, _ label: String, _ x: Int, _ y: Int, _ w: Int, _ h
         #expect(fake_open_devices == before)
     }
 
+    /// Tasks that start and stop as fast as somebody can press the buttons, with looks that nobody waits for any more.
+    @Test func startingAndStoppingInAHurryEndsClean() async throws {
+        let before = (fake_open_contexts, fake_open_names, fake_open_devices)
+        for round in 0..<40 {
+            fake_broken_reads = Int32(round % 3)
+            fake_read_ms = 2
+            let late = Task { [link] in try await link.look(withPicture: true) }
+            let move = Task { [link] in await link.send(.type("你好", replacing: true)) }
+            try await Task.sleep(for: .milliseconds(round % 7 * 3))
+            if round % 2 == 0 { link.stop() }
+            await link.close()
+            fake_broken_reads = 0
+            link.resume()
+            #expect(try await link.look(withPicture: false).app == "com.apple.mobilenotes", "round \(round)")
+            #expect(await link.send(.home) == .accepted, "round \(round)")
+            _ = try? await late.value
+            _ = await move.value
+        }
+        await link.close()
+        #expect(fake_dead_uses == 0)
+        #expect((fake_open_contexts, fake_open_names, fake_open_devices) == before)
+    }
+
     @Test func theAppsAreAskedForTwice() async throws {
         fake_empty_app_lists = 1
         try await link.connect()

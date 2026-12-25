@@ -105,10 +105,8 @@ public final class DeviceLink: PhoneLink, @unchecked Sendable {
 
     private func open() async throws {
         await state.withLock { $0.closing }?.value
-        defer {
-            state.withLock { $0.opening = nil }
-            settleFlag()
-        }
+        defer { state.withLock { $0.opening = nil; lowerFlag() } }
+        await call(on: inputs) {}   // an earlier stop lowers its flag there
         nonisolated(unsafe) let device = try await opener(flag)
         rr_device_stop_at(device, flag)
         rr_device_bare_inputs(device, true)
@@ -152,7 +150,7 @@ public final class DeviceLink: PhoneLink, @unchecked Sendable {
 
     private func session() async throws -> Session {
         try await connect()
-        guard let session = state.withLock({ $0.session }) else { throw LinkFault(.notConnected, "not connected") }
+        guard let session = state.withLock({ $0.session }) else { throw LinkFault(.stopped, "closed") }
         return session
     }
 
@@ -162,15 +160,15 @@ public final class DeviceLink: PhoneLink, @unchecked Sendable {
     /// The raised flag ends a drag or a text in the middle. The library also refuses to look while it is up, so it
     /// comes down again as soon as that input has ended. New inputs stay refused by `stopped`.
     public func stop() {
-        state.withLock { $0.stopped = true }
-        rr_flag_raise(flag)
-        settleFlag()
+        state.withLock { state in
+            state.stopped = true
+            rr_flag_raise(flag)
+            // While a connection is being opened the flag stays up, so that the attempt sees it.
+            if state.opening == nil { lowerFlag() }
+        }
     }
 
-    /// While a connection is being opened the flag stays up, so that the attempt sees it.
-    private func settleFlag() {
-        if state.withLock({ $0.opening == nil }) { inputs.async { [self] in rr_flag_lower(flag) } }
-    }
+    private func lowerFlag() { inputs.async { [self] in rr_flag_lower(flag) } }
 
     public func resume() { state.withLock { $0.stopped = false } }
 
@@ -200,8 +198,9 @@ public final class DeviceLink: PhoneLink, @unchecked Sendable {
             // iOS serves one reader at a time and sometimes drops it. One new reader, then give up.
             _ = await call(on: reads, with: { [self] old in
                 guard let fresh = flight_context_new() else { return }
-                state.withLock { $0.session?.context = fresh }
-                flight_context_free(old.context)
+                let taken = state.withLock { $0.session?.context = fresh; return $0.session != nil }
+                // Closed at this very moment: `close` frees the old one.
+                flight_context_free(taken ? old.context : fresh)
             })
             return try await read()
         }
