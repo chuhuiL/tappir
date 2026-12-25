@@ -7,6 +7,7 @@ import android.util.Base64
 import android.util.Log
 import dev.phoneagent.app.shell
 import dev.phoneagent.core.contract.AgentState
+import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.BrainSetup
 import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Detail
@@ -53,6 +54,7 @@ import kotlinx.serialization.json.putJsonArray
  * | setup   | optional: open (Control, Notifications, Background); logs what is done and whether each key can be read |
  * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
+ * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
  * | stop, dismiss, state, shortcuts | none |
  *
  * Every extra is a string. Any text can be given as base64 of UTF-8 instead, with "64" after the name: --es text64 5L2g5aW9.
@@ -161,6 +163,13 @@ class DebugReceiver : BroadcastReceiver() {
                     })
                 }
                 "lang" -> null.also { shell.settings.update { s -> s.copy(lang = Lang.entries.firstOrNull { it.name == text("value") }) } }
+                "look" -> try {
+                    val found = shell.lookAndDo.here {}
+                    log(buildJsonObject { putJsonArray("look") { found.pages.forEach { p -> add("${p.kind} | ${p.title} | ${p.detail} | ${p.open.name} ${p.open.values}") } } })
+                    text("open")?.toIntOrNull()?.let(found.pages::getOrNull)?.let { shell.lookAndDo.open(found, it) }
+                } catch (e: BrainFailure) {
+                    "${e.kind}: ${e.message}"
+                }
                 "stop" -> null.also { agent.stop() }
                 "dismiss" -> null.also { agent.dismiss() }
                 "state" -> null

@@ -9,7 +9,8 @@
 
 - **No computer, no root, no developer options.** On Android you turn on one accessibility switch.
 - **Your own model.** Your API key, no server of ours in between. A model on your own computer (Ollama) works too.
-- **Saved shortcuts need no model.** They cost nothing and run offline. When an app changes, the model takes over once and repairs the route.
+- **Saved shortcuts use no model when they can.** They follow the last route, cost nothing and run offline. Only when an app has changed, or a step depends on what the page says, does the model take over and repair the route.
+- **Do it with this screen.** A cinema ticket in a text message? One tap fills in the calendar, the map or the call. You press save.
 - **It asks when it must.** Before it sends or deletes. Payments, passwords and codes are left to you. That is code, not a prompt.
 
 > **Early version.** Tested on an Android 16 emulator only, not yet on a real phone. The iPhone app runs in the simulator and can't control a real iPhone yet.
@@ -28,7 +29,7 @@ A program reads the phone's own data to judge each task, and never takes the age
 
 An exported file holds no contacts, no messages and no pictures. Good ones are welcome in [shortcuts](shortcuts/README.md).
 
-Built in: For my parents (larger text and icons), Bedtime, In a meeting, Heading out, Save battery, Timer.
+Built in: For my parents (text, icons and sound as large as they go), Bedtime, In a meeting, Sound back on, Heading out, Save battery, Timer, I'm there.
 
 ## Try it
 
