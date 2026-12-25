@@ -1,0 +1,185 @@
+package dev.phoneagent.app.shell
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.phoneagent.core.contract.Lang
+import java.util.Locale
+
+/** The same context, but its texts are in the language chosen in the app. */
+fun Context.speaking(lang: Lang): Context = createConfigurationContext(
+    Configuration(resources.configuration).apply { setLocale(if (lang == Lang.Zh) Locale.SIMPLIFIED_CHINESE else Locale.ENGLISH) },
+)
+
+/**
+ * Colours and building blocks of the small windows and sheets. Plain views, not Compose: these windows have no activity
+ * around them, must be there at once, and need the raw touch events.
+ */
+class Look(val context: Context) {
+    private val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    val surface = if (dark) 0xFF25272C.toInt() else 0xFFFFFFFF.toInt()
+    val field = if (dark) 0xFF33363D.toInt() else 0xFFF1F2F5.toInt()
+    val outline = if (dark) 0xFF454952.toInt() else 0xFFDFE1E7.toInt()
+    val ink = if (dark) 0xFFF3F4F6.toInt() else 0xFF1A1C20.toInt()
+    val quiet = if (dark) 0xFFB4B8C1.toInt() else 0xFF565B66.toInt()
+    val accent = if (dark) 0xFFA9BCFF.toInt() else 0xFF2F55D4.toInt()
+    val onAccent = if (dark) 0xFF0E1B4D.toInt() else 0xFFFFFFFF.toInt()
+    val stop = if (dark) 0xFFFFB4AB.toInt() else 0xFFB3261E.toInt()
+    val onStop = if (dark) 0xFF601410.toInt() else 0xFFFFFFFF.toInt()
+
+    fun tone(tone: Tone): Int = when (tone) {
+        Tone.Busy -> accent
+        Tone.Waiting, Tone.Unsure -> if (dark) 0xFFFFC46B.toInt() else 0xFFA15C00.toInt()
+        Tone.Good -> if (dark) 0xFF7FD99A.toInt() else 0xFF1B7A3D.toInt()
+        Tone.Bad -> stop
+    }
+
+    fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    fun word(id: Int): String = context.getString(id)
+
+    fun box(color: Int, radius: Int, line: Int? = null) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(radius).toFloat()
+        line?.let { setStroke(dp(1), it) }
+    }
+
+    fun text(words: CharSequence, size: Float, color: Int = ink, bold: Boolean = false, lines: Int = Int.MAX_VALUE) =
+        TextView(context).apply {
+            text = words
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+            if (lines != Int.MAX_VALUE) {
+                maxLines = lines
+                ellipsize = TextUtils.TruncateAt.END
+            }
+        }
+
+    enum class Kind { Main, Stop, Plain }
+
+    /** At least 48 dp high, also with the largest text. */
+    fun button(words: CharSequence, kind: Kind, action: () -> Unit) = Button(context, null, 0, 0).apply {
+        val (fill, letters) = when (kind) {
+            Kind.Main -> accent to onAccent
+            Kind.Stop -> stop to onStop
+            Kind.Plain -> field to ink
+        }
+        text = words
+        isAllCaps = false
+        textSize = 16f
+        typeface = Typeface.create(Typeface.DEFAULT, 600, false)
+        setTextColor(letters)
+        gravity = Gravity.CENTER
+        minWidth = dp(52)
+        minHeight = dp(48)
+        setPadding(dp(16), dp(6), dp(16), dp(6))
+        background = RippleDrawable(ColorStateList.valueOf(letters and 0x00FFFFFF or 0x33000000), box(fill, 24), null)
+        isClickable = true
+        isFocusable = true
+        onPress(action)
+    }
+
+    fun column(vararg children: View, gap: Int = 0) = stack(LinearLayout.VERTICAL, children.asList(), gap)
+
+    fun row(vararg children: View, gap: Int = 0) = stack(LinearLayout.HORIZONTAL, children.asList(), gap).apply { gravity = Gravity.CENTER_VERTICAL }
+
+    private fun stack(direction: Int, children: List<View>, gap: Int) = LinearLayout(context).apply {
+        orientation = direction
+        children.forEachIndexed { i, child ->
+            val size = child.layoutParams as? LinearLayout.LayoutParams
+                ?: LinearLayout.LayoutParams(if (direction == LinearLayout.VERTICAL) -1 else WRAP_CONTENT, WRAP_CONTENT)
+            if (i > 0) if (direction == LinearLayout.VERTICAL) size.topMargin = dp(gap) else size.marginStart = dp(gap)
+            addView(child, size)
+        }
+    }
+
+    /** Two buttons side by side, or one above the other when the text is too large for that. */
+    fun buttons(vararg buttons: View): View = object : LinearLayout(context) {
+        private var stacked: Boolean? = null
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val room = MeasureSpec.getSize(widthSpec) - dp(10) * (childCount - 1)
+            var widest = 0
+            for (i in 0 until childCount) {
+                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                getChildAt(i).measure(free, free)
+                widest = maxOf(widest, getChildAt(i).measuredWidth)
+            }
+            arrange(widest * childCount > room)
+            super.onMeasure(widthSpec, heightSpec)
+        }
+
+        private fun arrange(high: Boolean) {
+            if (stacked == high) return
+            stacked = high
+            orientation = if (high) VERTICAL else HORIZONTAL
+            for (i in 0 until childCount) {
+                getChildAt(i).layoutParams = if (high) LinearLayout.LayoutParams(-1, WRAP_CONTENT).apply { if (i > 0) topMargin = dp(8) }
+                else LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(10) }
+            }
+        }
+    }.apply { buttons.forEach { addView(it) } }
+
+    /** Side by side, and on to the next line when a line is full. */
+    fun flow(views: List<View>): View = object : ViewGroup(context) {
+        private val gap = dp(8)
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val width = MeasureSpec.getSize(widthSpec)
+            measureChildren(MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            setMeasuredDimension(width, walk(width) { _, _, _ -> })
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            walk(right - left) { child, x, y -> child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight) }
+        }
+
+        /** Returns the height. */
+        private fun walk(width: Int, place: (View, Int, Int) -> Unit): Int {
+            var x = 0
+            var y = 0
+            var line = 0
+            for (i in 0 until childCount) {
+                val child = getChildAt(i)
+                if (x > 0 && x + child.measuredWidth > width) {
+                    x = 0
+                    y += line + gap
+                    line = 0
+                }
+                place(child, x, y)
+                x += child.measuredWidth + gap
+                line = maxOf(line, child.measuredHeight)
+            }
+            return y + line
+        }
+    }.apply { views.forEach { addView(it) } }
+
+    /** Scrolls once its content is higher than [share] of the display. */
+    fun scroller(content: View, share: Float) = object : ScrollView(context) {
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val most = (context.resources.displayMetrics.heightPixels * share).toInt()
+            val room = MeasureSpec.getSize(heightSpec).takeIf { MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED } ?: most
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(minOf(most, room), MeasureSpec.AT_MOST))
+        }
+    }.apply {
+        isVerticalFadingEdgeEnabled = true
+        addView(content)
+    }
+}
+
+/** Takes the rest of the row. */
+fun <T : View> T.wide(): T = apply { layoutParams = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f) }
