@@ -22,8 +22,14 @@ public enum DeviceReplies {
     public struct Elements: Sendable {
         public var process: Int32
         public var nodes: [LinkNode]
-        /// An alert of iOS lies over the app. Its nodes are in window 1.
+        /// Something that iOS draws lies over the app. Its nodes are in window 1.
+        public var over: Bool
+        /// It is an alert, and gets every tap.
         public var alert: Bool
+
+        public var windows: [LinkWindow] {
+            over ? [LinkWindow(id: 1, kind: alert ? .dialog : .system, app: "com.apple.springboard")] : []
+        }
     }
 
     private struct Reply: Decodable {
@@ -49,7 +55,8 @@ public enum DeviceReplies {
         }
         guard reply.ok, let pid = reply.pid, let rows = reply.elements else {
             let reason = reply.reason ?? "unknown"
-            throw LinkFault(reason == "timeout" || reason == "busy" ? .timedOut : .lost, reason)
+            let kinds: [String: LinkFault.Kind] = ["timeout": .timedOut, "busy": .timedOut, "stopped": .stopped]
+            throw LinkFault(kinds[reason] ?? .lost, reason)
         }
         // The first element is the app itself. Its frame turns points into fractions, for the alert as well.
         guard let whole = rows.first?.frame ?? reply.over?.first?.frame, whole.count == 4, whole[2] > 0, whole[3] > 0 else {
@@ -57,7 +64,10 @@ public enum DeviceReplies {
         }
         let page = nodes(rows, whole, window: 0, firstRef: 1)
         let over = nodes(reply.over ?? [], whole, window: 1, firstRef: 10_001).filter { $0.tappable || !$0.text.isEmpty }
-        return Elements(process: pid, nodes: page + over, alert: !over.isEmpty)
+        // An alert has its buttons in the middle. Banners and the Dynamic Island, where our own Live Activity shows, hang
+        // at the top and cover only what is right under them. Not checked on a phone.
+        let alert = over.contains { $0.kind == .button && $0.box.center.y > 0.2 }
+        return Elements(process: pid, nodes: page + over, over: !over.isEmpty, alert: alert)
     }
 
     private static func nodes(_ rows: [Row], _ whole: [Double], window: Int, firstRef: Int) -> [LinkNode] {
@@ -79,6 +89,7 @@ public enum DeviceReplies {
             case .input:
                 node.secret = row.type == 50
                 node.hint = row.hint.isEmpty ? row.label : row.hint
+                node.label = row.label == node.hint ? "" : row.label
                 node.text = node.secret || row.value == node.hint ? "" : row.value
                 node.editable = true
             case .toggle:

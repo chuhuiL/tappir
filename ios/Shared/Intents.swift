@@ -141,19 +141,11 @@ enum IntentTrouble: Error, CustomLocalizedStringResourceConvertible {
 }
 
 #if !WIDGET_EXTENSION
-import PhoneKit
-
 extension AgentDoor {
     func saved() async -> [SavedShortcut] {
         // iOS may ask right after it has started the app.
         _ = try? await ready(within: .seconds(3))
         return shortcuts.map { SavedShortcut(id: $0.id, name: $0.name, icon: $0.icon, sentence: $0.sentence) }
-    }
-
-    /// "who=Mum; text=I'm home", or just the words when only one blank is open.
-    func values(from words: String?, for id: String) async throws -> [String: String] {
-        guard let words, !words.isEmpty else { return [:] }
-        return FillIn.read(words, only: try await missing(id, [:])?.name)
     }
 
     static func explained(_ work: @MainActor () async throws -> Void) async throws {

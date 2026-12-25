@@ -14,7 +14,6 @@ final class KotlinPhone: NSObject, PhoneDriver, @unchecked Sendable {
     private let hand: Hand
     private let direct: [DirectPages.Page]
     private let lock = NSLock()
-    private var looks: Int64 = 0
     private var listener: (any PhoneListener)?
 
     /// `pages` are offered to the agent; `show` opens one and says whether iOS did.
@@ -27,19 +26,22 @@ final class KotlinPhone: NSObject, PhoneDriver, @unchecked Sendable {
     }
 
     func look(withPicture: Bool) async throws -> RawScreen {
+        // Before looking: what a stop in the middle still lets through belongs to the time before the stop.
+        let number = hand.nextLook()
         do {
             let screen = try await link.look(withPicture: withPicture)
-            let number = lock.withLock { looks += 1; return looks }
             return screen.raw(look: number, atMs: Int64(Date().timeIntervalSince1970 * 1000))
         } catch {
-            if let fault = error as? LinkFault, fault.kind == .lost { report(.lost(fault.localizedDescription)) }
+            // The loop only learns that something broke. The owner hears what it was, above all which step of the setup is
+            // missing. A phone that is slow to answer or was told to stop is not lost.
+            if let fault = error as? LinkFault, [.lost, .notConnected, .notSetUp].contains(fault.kind) { report(.lost(fault.localizedDescription)) }
             throw kotlinError(error)
         }
     }
 
     func act(approved: Approved) async throws -> Touch {
         guard let move = PhoneMove(approved) else { return .refused }
-        switch await hand.carryOut(move, generation: approved.generation) {
+        switch await hand.carryOut(move, generation: approved.generation, look: approved.screen.raw.look) {
         case .sent: return .sent
         case .missed: return .missed
         case .unsure: return .unsure
@@ -126,12 +128,13 @@ extension LinkNode {
     init(_ node: RawNode) {
         self.init(ref: Int(node.ref), kind: Kind(rawValue: node.kind.name.lowercased()) ?? .other, text: node.text, box: LinkBox(node.box))
         window = Int(node.window)
+        label = node.description_
         hint = node.hint
         id = node.viewId
     }
 
     fileprivate var raw: RawNode {
-        RawNode(ref: Int32(ref), parent: Int32(parent), window: Int32(window), kind: kind.kotlin, text: text, description: "", hint: hint,
+        RawNode(ref: Int32(ref), parent: Int32(parent), window: Int32(window), kind: kind.kotlin, text: text, description: label, hint: hint,
                 state: state, viewId: id, box: Box(left: box.left, top: box.top, right: box.right, bottom: box.bottom),
                 tappable: tappable, holdable: holdable, editable: editable, scrollable: scrollable,
                 checked: checked.map { KotlinBoolean(bool: $0) }, selected: selected, focused: focused, enabled: enabled,

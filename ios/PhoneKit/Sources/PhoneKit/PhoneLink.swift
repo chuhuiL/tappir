@@ -52,6 +52,8 @@ public struct LinkNode: Hashable, Sendable {
     public var window = 0
     public var kind: Kind
     public var text: String
+    /// What an input is called, when its grey text says something else.
+    public var label = ""
     public var hint = ""
     public var state = ""
     public var id = ""

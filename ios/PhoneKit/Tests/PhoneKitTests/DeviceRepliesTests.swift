@@ -54,6 +54,31 @@ private func read(_ rows: [[String: Any]], over: [[String: Any]] = []) throws ->
     #expect(try DeviceReplies.allowPaste(read([row(9, "允许粘贴", [0, 0, 100, 40])])) == nil, "a button of the app itself is not iOS asking")
 }
 
+/// A banner, or our own Live Activity in the Dynamic Island. It covers what is right under it and nothing else.
+@Test func whatHangsAtTheTopIsNoDialog() throws {
+    let page = try read([row(9, "发送", [300, 700, 80, 40]), row(9, "搜索", [100, 20, 200, 40])],
+                        over: [row(1, "", [60, 10, 280, 60]), row(48, "正在做…", [80, 20, 120, 40], parent: 1), row(9, "停止", [220, 20, 100, 40], parent: 1)])
+    #expect(!page.alert)
+    var screen = LinkScreen(app: "a", appName: "A", windows: [LinkWindow(id: 0, kind: .app, app: "a")] + page.windows, nodes: page.nodes)
+    let send = try #require(page.nodes.first { $0.text == "发送" }), search = try #require(page.nodes.first { $0.text == "搜索" })
+    #expect(Hand.find(send, on: screen) != nil)
+    #expect(Hand.find(search, on: screen) == nil, "the banner would get this tap")
+    let alert = try read([row(9, "发送", [300, 700, 80, 40])], over: [row(9, "允许粘贴", [200, 450, 150, 44])])
+    screen = LinkScreen(app: "a", appName: "A", windows: [LinkWindow(id: 0, kind: .app, app: "a")] + alert.windows, nodes: alert.nodes)
+    #expect(Hand.find(send, on: screen) == nil)
+}
+
+/// Two fields that both say "required" while they are empty.
+@Test func aFieldKeepsItsLabelBesideItsPlaceholder() throws {
+    let page = try read([row(49, "姓", [20, 100, 360, 40], hint: "必填"), row(49, "名", [20, 150, 360, 40], hint: "必填"), row(49, "搜索", [20, 200, 360, 40], hint: "搜索")])
+    #expect(page.nodes.map(\.label) == ["姓", "名", ""])
+    #expect(page.nodes.map(\.hint) == ["必填", "必填", "搜索"])
+}
+
+@Test func aStopIsNotALostConnection() {
+    #expect(throws: LinkFault(.stopped, "stopped")) { try DeviceReplies.elements(Data(#"{"ok":false,"reason":"stopped"}"#.utf8)) }
+}
+
 @Test func viewsOfOtherProcessesAreMovedToTheirPlace() throws {
     let page = try read([
         row(1, "", [0, 400, 400, 400], traits: 1 << 34),

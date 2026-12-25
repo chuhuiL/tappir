@@ -63,6 +63,25 @@ struct BorderTests {
         #expect(try await phone.act(approved: approve(MoveHome.shared, generation: 4)) == Touch.sent)
     }
 
+    /// The owner presses Stop while the first tap of a task is on its way from Kotlin to Swift.
+    @Test func aStopOvertakesTheFirstMove() async throws {
+        let first = try await approve(MoveOpenApp(name: "时钟"), generation: 2)
+        phone.stop()
+        #expect(try await phone.act(approved: first) == Touch.refused)
+        #expect(link.inputs.isEmpty)
+        #expect(try await phone.act(approved: approve(MoveOpenApp(name: "时钟"), generation: 4)) == Touch.sent)
+    }
+
+    @Test func theOwnerHearsWhichStepIsMissingButNothingAboutAStop() async throws {
+        let listener = Listener()
+        phone.listen(listener: listener)
+        for fault in [LinkFault(.notSetUp, "先允许本机 VPN"), LinkFault(.stopped, "closed"), LinkFault(.timedOut, "timeout")] {
+            link.fail(with: fault)
+            await #expect(throws: (any Error).self) { _ = try await phone.look(withPicture: false) }
+        }
+        #expect(listener.heard == ["lost: 先允许本机 VPN"])
+    }
+
     @Test func aLostPhoneIsAKotlinExceptionAndIsReported() async throws {
         let listener = Listener()
         phone.listen(listener: listener)
@@ -167,6 +186,19 @@ private final class Listener: NSObject, PhoneListener {
         #expect(agent.notes == ["run a [\"内容\": \"到家了\"]", "run b [:]"])
         door.stop()
         #expect(agent.notes.last == "stop")
+    }
+
+    @Test func theWordsGoWhereTheOwnerMeant() async throws {
+        door.open(agent: agent, shortcuts: Store([
+            shortcut("one", ["谁"], usual: ["谁": "妈妈"]), shortcut("two", ["谁", "内容"]), shortcut("none", []),
+            shortcut("usual", ["谁", "内容"], usual: ["谁": "妈妈", "内容": "到家了"]),
+        ]))
+        #expect(try await door.values(from: "爸爸", for: "one") == ["谁": "爸爸"], "not the usual one")
+        #expect(try await door.values(from: "谁=爸爸\n内容=a=b", for: "two") == ["谁": "爸爸", "内容": "a=b"])
+        #expect(try await door.values(from: " ", for: "two") == [:])
+        #expect(try await door.values(from: "随便", for: "none") == [:])
+        await #expect(throws: AgentDoor.Trouble(kind: .needsWords("谁"))) { _ = try await door.values(from: "到家了", for: "two") }
+        await #expect(throws: AgentDoor.Trouble(kind: .needsWords("谁"))) { _ = try await door.values(from: "收件人=爸爸", for: "usual") }
     }
 
     @Test func theStatusSaysNothingAboutTheTask() async throws {

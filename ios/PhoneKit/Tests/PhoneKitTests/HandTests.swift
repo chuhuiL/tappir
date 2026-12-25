@@ -100,6 +100,32 @@ struct Practice {
     #expect(!p.link.phone.alarms[1].on)
 }
 
+/// The first move of a task, approved and on its way when the owner presses Stop. The driver has seen no move of this
+/// generation yet, so only the look it was chosen on tells that it is older than the stop.
+@Test func aStopAlsoVoidsTheFirstMoveOfATask() async throws {
+    let p = try await Practice()
+    let seen = p.hand.nextLook()
+    let clock = try await p.node("时钟")
+    p.hand.stop()
+    #expect(await p.hand.carryOut(.tap(clock), generation: 1, look: seen) == .refused)
+    #expect(p.link.inputs.isEmpty)
+    let next = p.hand.nextLook()
+    #expect(await p.hand.carryOut(.tap(clock), generation: 3, look: next) == .sent)
+    p.hand.stop()
+    #expect(await p.hand.carryOut(.home, generation: 5, look: next) == .refused, "also in a later task")
+    #expect(p.link.phone.app == .clock)
+}
+
+@Test func aStopBeforeAnyMoveEndsTheWaitToo() async throws {
+    let p = try await Practice()
+    let began = ContinuousClock.now
+    async let rest = p.hand.awaitRest(quiet: .seconds(20), limit: .seconds(4))
+    try await Task.sleep(for: .milliseconds(60))
+    p.hand.stop()
+    #expect(!(await rest))
+    #expect(ContinuousClock.now - began < .seconds(2))
+}
+
 @Test func aStopInTheMiddleOfTypingLeavesTheFieldEmpty() async throws {
     let p = try await Practice()
     _ = await p.hand.carryOut(.openApp("备忘录"), generation: 1)

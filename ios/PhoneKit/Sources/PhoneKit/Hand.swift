@@ -30,7 +30,11 @@ public enum TouchOutcome: Sendable { case sent, missed, unsure, refused }
 /// Turns one approved move into finger and keyboard inputs. It holds the rules that every link needs: the target must
 /// still be there, a stop drops everything that was approved before it, and nothing is ever sent twice.
 public final class Hand: Sendable {
-    private struct Gate { var newest: Int64 = .min; var lowest: Int64 = .min }
+    private struct Gate {
+        var newest: Int64 = .min, lowest: Int64 = .min
+        var looks: Int64 = 0, looksAtStop: Int64 = 0
+        var stops = 0
+    }
 
     private let link: any PhoneLink
     private let show: @Sendable (DirectPages.Action) async -> Bool
@@ -44,14 +48,23 @@ public final class Hand: Sendable {
 
     /// Everything approved so far is void. Safe from any thread.
     public func stop() {
-        gate.withLock { $0.lowest = max($0.lowest, $0.newest == .min ? .min : $0.newest + 1) }
+        gate.withLock { gate in
+            if gate.newest != .min { gate.lowest = max(gate.lowest, gate.newest + 1) }
+            gate.looksAtStop = gate.looks
+            gate.stops += 1
+        }
         link.stop()
     }
 
-    /// `generation` grows with every stop. A move from before the last stop is refused.
-    public func carryOut(_ move: PhoneMove, generation: Int64) async -> TouchOutcome {
+    /// Looks are counted here, so that a stop knows which ones came before it.
+    public func nextLook() -> Int64 { gate.withLock { $0.looks += 1; return $0.looks } }
+
+    /// `generation` grows with every stop, and a move from before the last stop is refused. The first move of a task
+    /// brings a generation that was never seen before, also when a stop has overtaken it. That is what `look` is for:
+    /// the number of the look on which the move was chosen.
+    public func carryOut(_ move: PhoneMove, generation: Int64, look: Int64? = nil) async -> TouchOutcome {
         let allowed = gate.withLock { gate in
-            guard generation >= gate.lowest else { return false }
+            guard generation >= gate.lowest, look.map({ $0 > gate.looksAtStop }) ?? true else { return false }
             if generation > gate.newest { link.resume() }
             gate.newest = max(gate.newest, generation)
             return true
@@ -151,7 +164,7 @@ public final class Hand: Sendable {
         let same = screen.nodes.first {
             $0.kind == old.kind && $0.id == old.id && $0.enabled && $0.box.contains(place)
                 // What stands in a field may change while it stays the same field.
-                && ($0.kind == .input ? $0.hint == old.hint : $0.text == old.text)
+                && ($0.kind == .input ? $0.hint == old.hint && $0.label == old.label : $0.text == old.text)
         }
         guard let same else { return nil }
         let left = max(same.box.left, 0), right = min(same.box.right, 1)
@@ -167,13 +180,18 @@ public final class Hand: Sendable {
     }
 
     /// Scrolling down moves the finger up. The stroke stays clear of the edges, where iOS takes it for a gesture of
-    /// its own.
+    /// its own, and it is never so short that iOS takes it for a tap.
     static func stroke(_ direction: ScrollDirection, in box: LinkBox?) -> (LinkPoint, LinkPoint) {
         let area = box ?? LinkBox(0, 0.1, 1, 0.9)
         func inside(_ value: Double) -> Double { min(max(value, 0.08), 0.92) }
         let x = inside(area.center.x), y = inside(area.center.y)
-        let low = inside(area.top + area.height * 0.78), high = inside(area.top + area.height * 0.22)
-        let near = inside(area.left + area.width * 0.78), far = inside(area.left + area.width * 0.22)
+        func span(_ start: Double, _ length: Double) -> (Double, Double) {
+            let from = inside(start + length * 0.78), to = inside(start + length * 0.22), shortest = 0.1
+            guard from - to < shortest else { return (from, to) }
+            let far = min(max((from + to - shortest) / 2, 0.08), 0.92 - shortest)
+            return (far + shortest, far)
+        }
+        let (low, high) = span(area.top, area.height), (near, far) = span(area.left, area.width)
         switch direction {
         case .down: return (LinkPoint(x, low), LinkPoint(x, high))
         case .up: return (LinkPoint(x, high), LinkPoint(x, low))
@@ -186,14 +204,14 @@ public final class Hand: Sendable {
     /// was stopped, or when the phone can't be seen.
     public func awaitRest(quiet: Duration, limit: Duration, every pause: Duration = .milliseconds(80)) async -> Bool {
         let began = ContinuousClock.now
-        let floor = gate.withLock { $0.lowest }
+        let stops = gate.withLock { $0.stops }
         var last: UInt64?, since = began
         while true {
             let stamp = try? await link.stamp()
             let now = ContinuousClock.now
             if stamp == nil || stamp != last { last = stamp; since = now }
             if stamp != nil, now - since >= quiet { return true }
-            if now - began >= limit || gate.withLock({ $0.lowest }) != floor || Task.isCancelled { return false }
+            if now - began >= limit || gate.withLock({ $0.stops }) != stops || Task.isCancelled { return false }
             try? await Task.sleep(for: pause)
         }
     }
