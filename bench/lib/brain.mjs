@@ -9,8 +9,8 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BENCH } from './config.mjs';
 
-const SCREEN = /^(屏幕|当前屏幕|Screen|Current screen)\s*[:：]/m;
-const SAID = /^(?:主人的话|主人说|The owner said|Owner said|Request)\s*[:：]\s*(.+)$/m;
+const SCREEN = /^(屏幕|当前屏幕|Screen|Current screen)\s*[:：]/mi;
+const SAID = /^(?:主人的话|主人说|The owner said|Owner said|Request)\s*[:：]\s*(.+)$/mi;
 const ELEMENT = /^\s*(\d+|-)\s*\[(.*?)\](?:\s(.*))?$/;
 /** The app marks lines from the screen with "│" and lines from the owner with ">", so that no page can pretend to be the owner. */
 const MARK = /^[│>] ?/gm;
@@ -27,7 +27,7 @@ function element(line) {
     return { number: m[1], role: content ? `${role} ${content[0]}` : `${role} 空`, text: text || hint.trim() };
   }
   const states = rest.split(/，|, /), is = (...words) => words.some((w) => states.includes(w));
-  const on = /^(单选|radio)/i.test(role ?? '') ? (is('选中', 'selected') ? '开' : '关') : is('开', 'on') ? '开' : is('关', 'off') ? '关' : '';
+  const on = /^(单选|option|radio)/i.test(role ?? '') ? (is('选中', 'selected') ? '开' : '关') : is('开', 'on') ? '开' : is('关', 'off') ? '关' : '';
   return { number: m[1], role: on ? `开关 ${on}` : m[2], text };
 }
 
