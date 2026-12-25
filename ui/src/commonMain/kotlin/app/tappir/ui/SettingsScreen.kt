@@ -1,10 +1,14 @@
 package app.tappir.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.tappir.core.contract.Lang
@@ -18,7 +22,7 @@ import org.jetbrains.compose.resources.stringResource
 private val TaskLimits = listOf(100_000L, 200_000L, 500_000L, 1_000_000L, 2_000_000L, 5_000_000L, null)
 private val DayLimits = listOf(1_000_000L, 3_000_000L, 5_000_000L, 10_000_000L, 20_000_000L, null)
 
-/** Every setting is a sentence, and the highlighted word is what can be changed. */
+/** Groups of rows, as the phone's own settings have them. */
 @Composable
 fun SettingsScreen(
     settings: Settings,
@@ -33,56 +37,63 @@ fun SettingsScreen(
     val unlimited = stringResource(Res.string.settings_unlimited)
     Page(title = stringResource(Res.string.settings_title), onBack = onBack) {
         val brain = settings.brains.firstOrNull { it.id == settings.brainId }
-        val brainText = brain?.name ?: stringResource(Res.string.settings_pick)
-        SettingLine(stringResource(if (brain == null) Res.string.settings_brain_none else Res.string.settings_brain), brainText) {
-            SlotButton(brainText, stringResource(Res.string.edit), onClick = onBrain)
-        }
-
         @Composable
-        fun limitLine(sentence: String, value: Long?, choices: List<Long?>, change: (Settings, Long?) -> Settings) {
-            val text = value?.let(::dollars) ?: unlimited
-            SettingLine(sentence, text) { SlotMenu(text, stringResource(Res.string.edit), choices.map { it?.let(::dollars) ?: unlimited }) { i -> onChange { change(it, choices[i]) } } }
-        }
-        limitLine(
-            stringResource(if (settings.taskLimit == null) Res.string.settings_task_free else Res.string.settings_task), settings.taskLimit, TaskLimits,
-        ) { s, limit -> s.copy(taskLimit = limit) }
-        limitLine(
-            stringResource(if (settings.dayLimit == null) Res.string.settings_day_free else Res.string.settings_day), settings.dayLimit, DayLimits,
-        ) { s, limit -> s.copy(dayLimit = limit) }
+        fun limitRow(name: String, value: Long?, choices: List<Long?>, change: (Settings, Long?) -> Settings) =
+            PickRow(name, value?.let(::dollars) ?: unlimited, choices.map { it?.let(::dollars) ?: unlimited }) { i -> onChange { change(it, choices[i]) } }
 
-        val languages = listOf(null, Lang.Zh, Lang.En)
-        val names = listOf(stringResource(Res.string.settings_language_phone), "中文", "English")
-        val language = names[languages.indexOf(settings.lang)]
-        SettingLine(stringResource(Res.string.settings_language), language) {
-            SlotMenu(language, stringResource(Res.string.edit), names) { i -> onChange { it.copy(lang = languages[i]) } }
+        SectionTitle(stringResource(Res.string.settings_cost), first = true)
+        Group {
+            ActionRow(stringResource(Res.string.settings_brain), end = brain?.name ?: stringResource(Res.string.settings_pick), arrow = true, onClick = onBrain)
+            Rule()
+            limitRow(stringResource(Res.string.settings_task), settings.taskLimit, TaskLimits) { s, limit -> s.copy(taskLimit = limit) }
+            Rule()
+            limitRow(stringResource(Res.string.settings_day), settings.dayLimit, DayLimits) { s, limit -> s.copy(dayLimit = limit) }
         }
+        Footer(stringResource(Res.string.settings_cost_note))
+
         if (platform == Platform.Android) {
-            val pill = stringResource(if (settings.pill) Res.string.settings_pill_on else Res.string.settings_pill_off)
-            SettingLine(stringResource(Res.string.settings_pill), pill) {
-                SlotButton(pill, stringResource(Res.string.edit)) { onChange { it.copy(pill = !it.pill) } }
-            }
-            val glow = stringResource(if (settings.glow) Res.string.settings_glow_on else Res.string.settings_glow_off)
-            SettingLine(stringResource(Res.string.settings_glow), glow) {
-                SlotButton(glow, stringResource(Res.string.edit)) { onChange { it.copy(glow = !it.glow) } }
+            SectionTitle(stringResource(Res.string.settings_screen))
+            Group {
+                SwitchRow(stringResource(Res.string.settings_glow), settings.glow, stringResource(Res.string.settings_glow_note)) { on -> onChange { it.copy(glow = on) } }
+                Rule()
+                SwitchRow(stringResource(Res.string.settings_pill), settings.pill, stringResource(Res.string.settings_pill_note)) { on -> onChange { it.copy(pill = on) } }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-        Card { ActionRow(stringResource(Res.string.details_title), stringResource(Res.string.settings_details_note), onClick = onDetails) }
+        SectionTitle(stringResource(Res.string.settings_you))
+        Group {
+            val languages = listOf(null, Lang.Zh, Lang.En)
+            val names = listOf(stringResource(Res.string.settings_language_phone), "中文", "English")
+            PickRow(stringResource(Res.string.settings_language), names[languages.indexOf(settings.lang)], names) { i -> onChange { it.copy(lang = languages[i]) } }
+            Rule()
+            ActionRow(stringResource(Res.string.details_title), stringResource(Res.string.settings_details_note), arrow = true, onClick = onDetails)
+        }
+
         if (setup.isNotEmpty()) {
             SectionTitle(stringResource(Res.string.settings_needs))
-            Card {
-                for (step in setup) ActionRow(
-                    setupName(step.id), end = stringResource(if (step.done) Res.string.setup_on else Res.string.setup_off),
-                ) { if (step.id == SetupStepId.Brain) onBrain() else onSetup(step.id) }
+            Group {
+                for (step in setup) {
+                    if (step !== setup.first()) Rule()
+                    ActionRow(setupName(step.id), end = stringResource(if (step.done) Res.string.setup_on else Res.string.setup_off), arrow = true) {
+                        if (step.id == SetupStepId.Brain) onBrain() else onSetup(step.id)
+                    }
+                }
             }
         }
-        Note(stringResource(Res.string.settings_about), Modifier.padding(top = 32.dp))
+        Footer(stringResource(Res.string.settings_about), Modifier.padding(top = 16.dp))
     }
 }
 
+/** A few words under a group. */
 @Composable
-private fun SettingLine(sentence: String, value: String, slot: @Composable () -> Unit) = Column(Modifier.padding(vertical = 13.dp)) {
-    val name = slotNames(sentence).single()
-    Sentence(sentence, spoken = fill(sentence, mapOf(name to value)), title = false) { slot() }
+private fun Footer(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), tone.soft, style = type.foot)
+
+/** A row with a short list behind it. */
+@Composable
+private fun PickRow(name: String, value: String, choices: List<String>, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        ActionRow(name, end = value, arrow = true) { open = true }
+        Box(Modifier.align(Alignment.BottomEnd)) { Choices(open, choices, { open = false }, onPick) }
+    }
 }

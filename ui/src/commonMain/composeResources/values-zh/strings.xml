@@ -14,16 +14,15 @@
     <string name="other_language">English</string>
     <string name="quote">「%1$s」</string>
 
-    <string name="home_say">说一句话，手机自己做</string>
+    <string name="home_say">想让手机做什么？</string>
     <string name="home_send">开始做</string>
-    <string name="home_shortcuts">快捷</string>
-    <string name="home_recent">最近</string>
-    <string name="home_try">比如这样说</string>
+    <string name="home_shortcuts">快捷指令</string>
+    <string name="home_recent">最近任务</string>
+    <string name="home_try">想让小貘做什么？</string>
     <string name="home_example_1">明早七点叫我</string>
-    <string name="home_example_2">明天下午三点看牙医，记到日历里</string>
     <string name="home_example_3">给妈妈发短信，说我到家了</string>
-    <string name="home_example_4">把屏幕调暗，打开勿扰</string>
-    <string name="home_goes_to">开始以后，手机画面会发给 %1$s</string>
+    <string name="home_example_4">打开勿扰模式</string>
+    <string name="home_goes_to">执行时，屏幕内容会发给 %1$s</string>
     <string name="home_stays">画面只留在这台手机上</string>
     <string name="home_no_brain">还没选好用哪个模型</string>
     <string name="home_pick">去选</string>
@@ -56,16 +55,16 @@
     <string name="now_working">正在做</string>
     <string name="now_checking">在核对结果</string>
     <string name="now_paused">你先用，我等着</string>
-    <string name="now_asking">等你决定</string>
+    <string name="now_asking">等你确认</string>
     <string name="now_handed">轮到你了</string>
     <string name="now_replaying">照着存好的步骤走，没用模型</string>
     <string name="step_unsure">不确定这一下点到没有</string>
     <string name="stop">停</string>
 
     <string name="ask_title">要%1$s吗？</string>
-    <string name="ask_to">给</string>
+    <string name="ask_to">收件人</string>
     <string name="ask_what">内容</string>
-    <string name="ask_app">用</string>
+    <string name="ask_app">应用</string>
     <string name="ask_no">先不要</string>
     <string name="ask_silence">不回答，就当你没同意。</string>
     <string name="ask_serious">这一步很难撤回，看清楚再点。</string>
@@ -76,29 +75,28 @@
     <string name="hand_quit">就到这里</string>
 
     <string name="finished_you_said">你说的是</string>
-    <string name="finished_save">存成快捷</string>
-    <string name="finished_save_why">下次点一下就行，不用再说。</string>
+    <string name="finished_save">存成快捷指令</string>
+    <string name="finished_save_why">下次点一下就能再做，还能换个人、换句话。</string>
     <string name="finished_steps">看看它做了什么</string>
 
-    <string name="save_title">存成快捷</string>
+    <string name="save_title">存成快捷指令</string>
     <string name="edit_title">改快捷</string>
     <string name="save_name">名字</string>
     <string name="save_icon">换图标，现在是 %1$s</string>
     <string name="save_icon_own">或者自己打一个表情</string>
-    <string name="save_blanks">亮着的词，每次都会问你。点一下，就固定用现在这个。</string>
+    <string name="save_blanks">蓝色的内容，每次运行前都会问你。</string>
     <string name="save_no_blanks">每次都照这句话做。</string>
     <string name="blank_asked">每次都问</string>
     <string name="blank_fixed">固定不变</string>
     <string name="blank_usual">「%1$s」平时填什么</string>
-    <string name="save_steps">它会这样做</string>
+    <string name="save_steps">执行步骤</string>
     <plurals name="save_dropped">
         <item quantity="other">走过的 %1$d 步弯路已经去掉了。</item>
     </plurals>
     <string name="save_no_name">先起个名字。</string>
     <string name="not_stored">没存上。看看手机是不是满了，再试一次。</string>
     <string name="save_done">存好了。以后点「%1$s」就行。</string>
-    <string name="start_title">从哪里开始</string>
-    <string name="start_app">在这个 App 里</string>
+    <string name="start_title">启动方式</string>
     <string name="start_icon">桌面上的图标</string>
     <string name="start_icon_no">桌面没收下这个图标，有的桌面不让加。</string>
     <string name="start_time">到点自己开始</string>
@@ -167,22 +165,21 @@
     <string name="details_value">填这里</string>
 
     <string name="settings_title">设置</string>
-    <string name="settings_brain">由{brain}来思考。</string>
-    <string name="settings_brain_none">谁来思考？{brain}</string>
     <string name="settings_pick">选一个</string>
-    <string name="settings_task">一件事最多花{limit}，到了先问我。</string>
-    <string name="settings_task_free">一件事花多少，{limit}。</string>
-    <string name="settings_day">一天最多花{limit}。</string>
-    <string name="settings_day_free">一天花多少，{limit}。</string>
+    <string name="settings_cost">模型和花费</string>
+    <string name="settings_brain">模型</string>
+    <string name="settings_task">一件事最多花</string>
+    <string name="settings_day">一天最多花</string>
+    <string name="settings_cost_note">一件事花到上限，小貘会停下来先问你。</string>
+    <string name="settings_screen">屏幕上</string>
+    <string name="settings_glow">四周的光</string>
+    <string name="settings_glow_note">小貘操作手机时亮起</string>
+    <string name="settings_pill">空闲时的小貘</string>
+    <string name="settings_pill_note">趴在屏幕边上，点一下就能说</string>
+    <string name="settings_you">关于你</string>
+    <string name="settings_language">语言</string>
     <string name="settings_unlimited">不设上限</string>
-    <string name="settings_language">跟我说{language}。</string>
-    <string name="settings_language_phone">手机的语言</string>
-    <string name="settings_pill">它做事的时候，屏幕边上的「停」{pill}。</string>
-    <string name="settings_pill_on">一直显示</string>
-    <string name="settings_pill_off">不显示</string>
-    <string name="settings_glow">它操作手机的时候，屏幕四周的光{glow}。</string>
-    <string name="settings_glow_on">亮着</string>
-    <string name="settings_glow_off">不亮</string>
+    <string name="settings_language_phone">跟随手机</string>
     <string name="settings_details_note">填表用，只存在这台手机上</string>
     <string name="settings_needs">它需要这些</string>
     <string name="settings_about">开源项目，Apache-2.0 许可。我们没有服务器。独立开发，与 Google、Apple 和手机厂商都没有关系。</string>
@@ -278,4 +275,11 @@
     <string name="move_ask">问你：%1$s</string>
     <string name="move_hand">换你来：%1$s</string>
     <string name="move_end">结束</string>
+    <string name="home_all">全部</string>
+    <string name="home_less">收起</string>
+    <string name="home_asks">每次填写 %1$d 项</string>
+    <string name="home_one">每次填写 1 项</string>
+    <string name="recent_menu">管理最近任务</string>
+    <string name="completed">已完成 %1$s</string>
+    <string name="trace">查看完整过程</string>
 </resources>

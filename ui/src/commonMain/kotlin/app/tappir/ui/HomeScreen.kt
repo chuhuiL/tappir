@@ -1,6 +1,15 @@
 package app.tappir.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -66,93 +75,93 @@ fun HomeScreen(
     onPickBrain: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
     onClearPast: () -> Unit,
+    microphone: (@Composable () -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
+    val setup = missing ?: SetupStepId.Brain.takeIf { brain == null }
+    var all by remember { mutableStateOf(false) }
     Page(
-        title = stringResource(Res.string.app_name),
-        paperWidth = 860.dp,
-        actions = {
-            IconKey(Icons.Import, stringResource(Res.string.home_import), onImport)
-            IconKey(Icons.Settings, stringResource(Res.string.home_settings), onSettings)
+        paperWidth = 860.dp, light = 1f,
+        header = {
+            Spacer(Modifier.width(8.dp))
+            Image(painterResource(Res.drawable.tappir), null, Modifier.size(42.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(Res.string.app_name), Modifier.weight(1f).semantics { heading() }, tone.text, style = type.display)
+            Row(Modifier.glass().padding(horizontal = 2.dp)) {
+                IconKey(Icons.Import, stringResource(Res.string.home_import), onImport)
+                IconKey(Icons.Settings, stringResource(Res.string.home_settings), onSettings)
+            }
         },
-        desk = { SayDesk(said, onSaid, focus, brain, missing, onStart, onPickBrain, onSetup) },
+        wideBottom = true,
+        bottom = { Composer(said, onSaid, focus, brain, onStart, microphone) },
     ) {
-        // Someone who has not said anything yet needs an example more than a shortcut.
-        if (past.isEmpty()) Examples { onSaid(it); focus.requestFocus() }
+        if (setup != null) Group {
+            val model = setup == SetupStepId.Brain
+            ActionRow(
+                if (model) stringResource(Res.string.home_no_brain) else stringResource(Res.string.home_not_ready, setupName(setup)),
+                icon = Icons.Settings,
+            ) { if (model) onPickBrain() else onSetup(setup) }
+        } else if (past.isEmpty()) Examples { onSaid(it); focus.requestFocus() }
         if (shortcuts.isNotEmpty()) {
-            SectionTitle(stringResource(Res.string.home_shortcuts), first = past.isNotEmpty())
-            ShortcutGrid(shortcuts, onTap, onOpen)
+            Row(Modifier.padding(top = if (past.isEmpty() || setup != null) 20.dp else 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(Res.string.home_shortcuts), Modifier.weight(1f).semantics { heading() }, tone.text, style = type.line)
+                if (shortcuts.size > 4) TextKey(stringResource(if (all) Res.string.home_less else Res.string.home_all)) { all = !all }
+            }
+            Spacer(Modifier.height(4.dp))
+            ShortcutGrid(if (all) shortcuts else shortcuts.take(4), onTap, onOpen)
         }
         if (past.isNotEmpty()) Recent(past, onStart, onClearPast)
     }
 }
 
-/** The one box. Everything starts here. */
 @Composable
-private fun SayDesk(
-    said: String,
-    onSaid: (String) -> Unit,
-    focus: FocusRequester,
-    brain: BrainSetup?,
-    missing: SetupStepId?,
-    onStart: (String) -> Unit,
-    onPickBrain: () -> Unit,
-    onSetup: (SetupStepId) -> Unit,
+private fun Composer(
+    said: String, onSaid: (String) -> Unit, focus: FocusRequester, brain: BrainSetup?,
+    onStart: (String) -> Unit, microphone: (@Composable () -> Unit)?,
 ) {
     val go = { if (said.isNotBlank()) onStart(said.trim()) }
     val prompt = stringResource(Res.string.home_say)
-    Column(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.Bottom) {
+    Column(Modifier.fillMaxWidth().glass(Glass.Composer).padding(start = 20.dp, end = 10.dp, top = 8.dp, bottom = 14.dp)) {
+        Row(Modifier.weight(1f, fill = false), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
                 said,
-                // Enter on a real keyboard sends as well. Pasted text may have lines; a request has one.
                 { if (it == said + "\n") go() else onSaid(it.replace('\n', ' ')) },
                 Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = prompt },
-                textStyle = type.line.copy(color = tone.text), cursorBrush = SolidColor(palette.mark), maxLines = 5,
+                textStyle = type.fact.copy(color = tone.text), cursorBrush = SolidColor(palette.primary), maxLines = 4,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { go() }),
                 decorationBox = { inner ->
-                    Box(Modifier.heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 6.dp), Alignment.CenterStart) {
-                        if (said.isEmpty()) Text(prompt, Modifier.clearAndSetSemantics {}, tone.soft, style = type.line)
+                    Box(Modifier.heightIn(min = 56.dp).padding(vertical = 4.dp), Alignment.CenterStart) {
+                        if (said.isEmpty()) Text(prompt, Modifier.clearAndSetSemantics {}, tone.soft, style = type.fact.copy(fontWeight = FontWeight.Normal))
                         inner()
                     }
                 },
             )
-            Spacer(Modifier.size(12.dp))
+            if (microphone != null) Box(Modifier.size(48.dp), Alignment.Center) { microphone() }
+            Spacer(Modifier.width(8.dp))
             val label = stringResource(Res.string.home_send)
             val ready = said.isNotBlank()
             Box(
-                Modifier.size(60.dp).clip(CircleShape).background(if (ready) palette.mark else tone.card).tap(enabled = ready, onClick = go)
-                    .semantics { contentDescription = label },
-                Alignment.Center,
-            ) { Icon(Icons.Go, null, Modifier.size(28.dp), if (ready) palette.onMark else tone.soft) }
+                Modifier.size(48.dp).clip(CircleShape).background(if (ready) palette.primary else palette.tokenFill).tap(enabled = ready, onClick = go)
+                    .semantics { contentDescription = label }, Alignment.Center,
+            ) { Icon(Icons.Go, null, Modifier.size(28.dp), if (ready) palette.onPrimary else palette.tokenText) }
         }
-        Spacer(Modifier.height(10.dp))
-        val host = brain?.let { host(it.baseUrl) }
-        when {
-            missing != null && missing != SetupStepId.Brain ->
-                DeskHint(stringResource(Res.string.home_not_ready, setupName(missing)), stringResource(Res.string.home_turn_on)) { onSetup(missing) }
-            brain == null -> DeskHint(stringResource(Res.string.home_no_brain), stringResource(Res.string.home_pick), onPickBrain)
-            host != null -> Note(stringResource(Res.string.home_goes_to, host), Modifier.padding(horizontal = 4.dp))
-            else -> Note(stringResource(Res.string.home_stays), Modifier.padding(horizontal = 4.dp))
+        if (brain != null) {
+            val host = host(brain.baseUrl)
+            Row(Modifier.padding(top = 4.dp, end = 10.dp).heightIn(max = 84.dp).verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Lock, null, Modifier.size(14.dp), tone.soft)
+                Spacer(Modifier.width(6.dp))
+                Text(if (host == null) stringResource(Res.string.home_stays) else stringResource(Res.string.home_goes_to, host), color = tone.soft, style = type.foot)
+            }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DeskHint(text: String, action: String, onClick: () -> Unit) = FlowRow(
-    Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically,
-) {
-    Note(text, Modifier.padding(horizontal = 4.dp))
-    SlotButton(action, action, type.title, onClick)
 }
 
 @Composable
 private fun ShortcutGrid(shortcuts: List<Shortcut>, onTap: (Shortcut) -> Unit, onOpen: (Shortcut) -> Unit) {
     val scale = LocalDensity.current.fontScale
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns = (maxWidth / (150.dp * scale.coerceIn(1f, 1.5f))).toInt().coerceIn(1, 4)
+        val columns = if (scale > 1.3f) 1 else (maxWidth / 160.dp).toInt().coerceIn(1, 4)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             for (row in shortcuts.chunked(columns)) Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 for (s in row) ShortcutCard(s, Modifier.weight(1f).fillMaxHeight(), { onTap(s) }, { onOpen(s) })
@@ -162,27 +171,31 @@ private fun ShortcutGrid(shortcuts: List<Shortcut>, onTap: (Shortcut) -> Unit, o
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShortcutCard(shortcut: Shortcut, modifier: Modifier, onTap: () -> Unit, onOpen: () -> Unit) {
-    Box(modifier.clip(RoundedCornerShape(22.dp)).background(tone.card).tap(stringResource(Res.string.run), onClick = onTap)) {
-        Column(Modifier.heightIn(min = 132.dp).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp)) {
-            ShortcutIcon(shortcut.icon, 30.dp)
-            Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
-            Text(shortcut.name, color = tone.text, style = type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            val asked = shortcut.blanks.filter { it.asked }
-            val at = shortcut.triggers.filterIsInstance<Trigger.AtTime>().firstOrNull { it.on }
-            // What it will ask for, or when it starts by itself: the two things worth knowing before a tap.
-            Spacer(Modifier.height(5.dp))
-            if (asked.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                for (blank in asked) Text(
-                    blank.name, Modifier.clip(RoundedCornerShape(6.dp)).background(palette.mark).padding(horizontal = 6.dp), palette.onMark, style = type.small,
-                )
-            } else Note(if (at == null) "" else clockText(at.hour, at.minute))
+    val tile = Icons.tile(shortcut, palette.dark)
+    val shape = RoundedCornerShape(24.dp)
+    Column(modifier.clip(shape).background(tile?.fill ?: tone.card).border(.5.dp, palette.edge, shape).heightIn(min = 124.dp)) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                if (tile == null) ShortcutIcon(shortcut.icon, 28.dp)
+                else Icon(tile.symbol, null, Modifier.size(28.dp), tile.ink)
+            }
+            IconKey(Icons.More, stringResource(Res.string.home_more, shortcut.name), onOpen)
         }
-        val more = stringResource(Res.string.home_more, shortcut.name)
-        Box(Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape).tap(onClick = onOpen).semantics { contentDescription = more }, Alignment.Center) {
-            Icon(Icons.More, null, tint = tone.soft)
+        // Separate targets: the detail button never shares a pixel with Run.
+        Column(Modifier.fillMaxWidth().weight(1f).heightIn(min = 72.dp).tap(stringResource(Res.string.run), onClick = onTap)
+            .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.Bottom) {
+            Text(shortcut.name, color = tone.text, style = type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val asked = shortcut.blanks.count { it.asked }
+            val at = shortcut.triggers.filterIsInstance<Trigger.AtTime>().firstOrNull { it.on }
+            val meta = when {
+                at != null -> clockText(at.hour, at.minute)
+                asked == 1 -> stringResource(Res.string.home_one)
+                asked > 1 -> stringResource(Res.string.home_asks, asked)
+                else -> null
+            }
+            if (meta != null) Text(meta, color = tone.soft, style = type.foot)
         }
     }
 }
@@ -190,35 +203,41 @@ private fun ShortcutCard(shortcut: Shortcut, modifier: Modifier, onTap: () -> Un
 @Composable
 private fun Examples(onPick: (String) -> Unit) {
     SectionTitle(stringResource(Res.string.home_try), first = true)
-    for (example in listOf(Res.string.home_example_1, Res.string.home_example_2, Res.string.home_example_3, Res.string.home_example_4)) {
-        val text = stringResource(example)
-        Text(
-            text, Modifier.bleed().fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap { onPick(text) }.padding(horizontal = 12.dp, vertical = 11.dp), tone.text, style = type.line,
-        )
+    Group {
+        val examples = listOf(Res.string.home_example_1 to Icons.Alarm, Res.string.home_example_3 to Icons.Message, Res.string.home_example_4 to Icons.Moon)
+        for ((id, icon) in examples) {
+            if (id != examples.first().first) Rule()
+            val text = stringResource(id)
+            ActionRow(text, icon = icon) { onPick(text) }
+        }
     }
 }
 
 @Composable
 private fun Recent(past: List<PastTask>, onStart: (String) -> Unit, onClear: () -> Unit) {
     var open by remember { mutableStateOf<PastTask?>(null) }
-    SectionTitle(stringResource(Res.string.home_recent))
-    for (task in past.take(12)) {
-        val result = if (task.outcome == Outcome.Done) task.result else outcomeText(task.outcome)
-        Column(
-            Modifier.bleed().fillMaxWidth().clip(RoundedCornerShape(14.dp)).tap(stringResource(Res.string.recent_open)) { open = task.takeUnless { open === it } }
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-        ) {
-            Text(task.said, color = tone.text, style = type.body, maxLines = if (open === task) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
-            Note(result)
-            if (open === task) {
-                if (result != task.result) Note(task.result)
-                Note(factsText(task.steps, task.seconds, task.microDollars, task.usedModel))
-                TextKey(stringResource(Res.string.again), icon = Icons.Again) { onStart(task.said) }
-            }
-        }
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(Res.string.home_recent), Modifier.weight(1f).semantics { heading() }, tone.text, style = type.line)
+        IconKey(Icons.More, stringResource(Res.string.recent_menu)) { menu = !menu }
     }
-    Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Note(stringResource(Res.string.recent_note), Modifier.weight(1f))
-        TextKey(stringResource(Res.string.recent_clear), onClick = onClear)
+    if (menu) Group { ActionRow(stringResource(Res.string.recent_clear), stringResource(Res.string.recent_note), Icons.Trash, onClick = onClear) }
+    for ((i, task) in past.take(12).withIndex()) {
+        if (i > 0) Rule()
+        val done = task.outcome == Outcome.Done
+        Row(Modifier.bleed().fillMaxWidth().heightIn(min = 72.dp).clip(RoundedCornerShape(14.dp)).tap(stringResource(Res.string.recent_open)) {
+            open = task.takeUnless { open === it }
+        }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(task.said, color = tone.text, style = type.body, maxLines = if (open === task) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
+                Note(if (done) task.result else outcomeText(task.outcome))
+            }
+            Icon(if (done) Icons.Check else Icons.Next, null, Modifier.size(20.dp), if (done) palette.success else tone.soft)
+        }
+        if (open === task) {
+            if (!done) Note(task.result)
+            Note(factsText(task.steps, task.seconds, task.microDollars, task.usedModel))
+            TextKey(stringResource(Res.string.again), icon = Icons.Again) { onStart(task.said) }
+        }
     }
 }

@@ -29,9 +29,9 @@ fun DetailsScreen(details: List<Detail>, newId: () -> String, onBack: () -> Unit
     val now = draft
     Page(
         title = stringResource(Res.string.details_title), onBack = onBack,
-        desk = {
+        bottom = {
             if (now == null) BigKey(stringResource(Res.string.details_add), Modifier.fillMaxWidth(), icon = Icons.Plus) { draft = Detail(newId(), "", "") }
-            else DeskColumn(text = {
+            else Panel { ActionColumn(text = {
                 Sentence(stringResource(Res.string.details_sentence), spoken = fill(stringResource(Res.string.details_sentence), mapOf("label" to now.label, "value" to now.value))) { slot ->
                     if (slot == "label") SlotField(now.label, stringResource(Res.string.details_label)) { draft = now.copy(label = it) }
                     else SlotField(now.value, stringResource(Res.string.details_value)) { draft = now.copy(value = it) }
@@ -45,7 +45,7 @@ fun DetailsScreen(details: List<Detail>, newId: () -> String, onBack: () -> Unit
                         }
                     },
                 )
-            }
+            } }
         },
     ) {
         Note(stringResource(Res.string.details_note))

@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.RowScope
@@ -190,10 +190,11 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
         }
     }
 
+    val travel = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.roundToPx() }
     AnimatedContent(
         scene,
         // The new page comes in over the old one, so nothing flashes through in between.
-        transitionSpec = { fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 30 } togetherWith ExitTransition.KeepUntilTransitionsFinished },
+        transitionSpec = { fadeIn(tween(220)) + slideInHorizontally(tween(220)) { if (targetState == Scene.Running || targetState == Scene.Saving) 0 else travel } togetherWith ExitTransition.KeepUntilTransitionsFinished },
     ) { here ->
         when (here) {
             Scene.FirstRun -> FirstRun(ports)
@@ -250,7 +251,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
                     shortcut, ports.platform, ::back,
                     onRun = { run(shortcut, it) },
                     onEdit = { open(Scene.Edit(shortcut.id)) },
-                    onShare = { ports.share(shortcut) },
+                    onShare = { ports.share(shortcut); scope.launch { say(getString(Res.string.share_note)) } },
                     onTriggers = { new -> store { keep(shortcut.copy(triggers = new), shortcut)?.let { say(it) } } },
                     onDelete = {
                         store {
@@ -381,7 +382,7 @@ private fun FirstRun(ports: AppPorts) {
     val progress = if (total > 1) "${(total - open.size + 1).coerceIn(1, total)} / $total" else ""
     val actions: @Composable RowScope.() -> Unit = {
         val other = if (LocalLang.current == Lang.Zh) Lang.En else Lang.Zh
-        TextKey(stringResource(Res.string.other_language), Modifier.padding(end = 12.dp)) { scope.store(notices) { ports.settings.update { it.copy(lang = other) } } }
+        PlainKey(stringResource(Res.string.other_language)) { scope.store(notices) { ports.settings.update { it.copy(lang = other) } } }
     }
     val pass = { passed = passed + step.name }
     AnimatedContent(step, transitionSpec = { fadeIn(tween(200)) togetherWith ExitTransition.KeepUntilTransitionsFinished }) { here ->

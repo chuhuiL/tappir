@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,17 +40,14 @@ import org.jetbrains.compose.resources.stringResource
 /** Where a shortcut starts. On the iPhone Apple's Shortcuts app does icons and times, so there we only say so. */
 @Composable
 fun StartRows(platform: Platform, blanks: List<Blank>, triggers: List<Trigger>, onChange: (List<Trigger>) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(Res.string.start_app), Modifier.weight(1f), tone.text, style = type.body)
-        Icon(Icons.Check, null, Modifier.padding(end = 14.dp), tone.text)
-    }
     if (platform == Platform.IPhone) {
-        Note(stringResource(Res.string.start_iphone))
+        Note(stringResource(Res.string.start_iphone), Modifier.padding(vertical = 16.dp))
         return
     }
     SwitchRow(stringResource(Res.string.start_icon), Trigger.Icon in triggers) { on ->
         onChange(if (on) triggers + Trigger.Icon else triggers - Trigger.Icon)
     }
+    Rule()
     val at = triggers.filterIsInstance<Trigger.AtTime>().firstOrNull()
     fun put(new: Trigger.AtTime) = onChange(if (at == null) triggers + new else triggers.map { if (it === at) new else it })
     SwitchRow(stringResource(Res.string.start_time), at?.on == true) { on -> put((at ?: Trigger.AtTime(7, 30)).copy(on = on)) }
@@ -93,14 +89,14 @@ private fun DayPicker(days: Set<Int>, onChange: (Set<Int>) -> Unit) {
         for (day in 1..7) {
             val on = day in chosen
             Box(
-                Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) palette.mark else tone.back)
+                Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) palette.primary else tone.back)
                     // The last day stays on: a schedule without days would read as "every day".
-                    .toggleable(on, remember { MutableInteractionSource() }, ripple(), role = Role.Checkbox) { add ->
+                    .toggleable(on, remember { MutableInteractionSource() }, null, role = Role.Checkbox) { add ->
                         val new = if (add) chosen + day else chosen - day
                         if (new.isNotEmpty()) onChange(if (new.size == 7) emptySet() else new)
                     }.padding(horizontal = 8.dp),
                 Alignment.Center,
-            ) { Text(dayName(day), color = if (on) palette.onMark else tone.soft, style = type.body) }
+            ) { Text(dayName(day), color = if (on) palette.onPrimary else tone.soft, style = type.body) }
         }
     }
 }

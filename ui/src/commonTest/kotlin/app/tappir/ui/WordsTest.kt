@@ -43,7 +43,9 @@ class WordsTest {
             return (hi + 0.05f) / (lo + 0.05f)
         }
         for (p in listOf(LightPalette, DarkPalette)) {
-            val pairs = listOf(p.paper, p.desk).flatMap { listOf(it.text to it.back, it.text to it.card, it.soft to it.back, it.soft to it.card) } + (p.onMark to p.mark) + (p.onStop to p.stop)
+            val quiet = listOf(p.paper.back, p.paper.card, p.field)
+            val pairs = quiet.flatMap { listOf(p.paper.text to it, p.paper.soft to it) } + (p.onPrimary to p.primary) + (p.tokenText to p.tokenFill) +
+                (p.onStop to p.stop) + (p.onPrimary to p.destructive) + listOf(p.success, p.attention, p.destructive, p.primary).map { it to p.paper.card }
             for ((text, back) in pairs) assertTrue(contrast(text, back) >= 4.5f, "$text on $back: ${contrast(text, back)}")
         }
     }

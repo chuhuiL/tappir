@@ -109,32 +109,35 @@ fun BrainScreen(
 
     Page(
         title = title, onBack = onBack, actions = actions,
-        desk = if (now == null && onLater == null) null else ({
-            DeskColumn(text = if (now == null) null else ({ Outlook(now, trial) })) {
-                if (now != null) TwoKeys(
-                    {
-                        BigKey(stringResource(Res.string.brain_test), it, Weight.Plain, enabled = trial != Trial.Running) {
-                            ready { setup, typed ->
-                                trial = Trial.Running
-                                scope.launch {
-                                    val asked = draft to key
-                                    val failure = try {
-                                        test(setup, typed)
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        e as? BrainFailure ?: BrainFailure(BrainFailure.Kind.Other, e.message.orEmpty())
+        bottom = if (now == null && onLater == null) null else ({
+            val keys: @Composable () -> Unit = {
+                ActionColumn(text = if (now == null) null else ({ Outlook(now, trial) })) {
+                    if (now != null) TwoKeys(
+                        {
+                            BigKey(stringResource(Res.string.brain_test), it, Weight.Plain, enabled = trial != Trial.Running) {
+                                ready { setup, typed ->
+                                    trial = Trial.Running
+                                    scope.launch {
+                                        val asked = draft to key
+                                        val failure = try {
+                                            test(setup, typed)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            e as? BrainFailure ?: BrainFailure(BrainFailure.Kind.Other, e.message.orEmpty())
+                                        }
+                                        // An answer about settings that have been changed meanwhile says nothing.
+                                        if (asked == draft to key) trial = if (failure == null) Trial.Works else Trial.Failed(failure)
                                     }
-                                    // An answer about settings that have been changed meanwhile says nothing.
-                                    if (asked == draft to key) trial = if (failure == null) Trial.Works else Trial.Failed(failure)
                                 }
                             }
-                        }
-                    },
-                    { BigKey(stringResource(if (host(now.baseUrl) == null) Res.string.brain_use_local else Res.string.brain_use), it) { ready(onUse) } },
-                )
-                if (onLater != null) TextKey(stringResource(Res.string.first_later), Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onLater)
+                        },
+                        { BigKey(stringResource(if (host(now.baseUrl) == null) Res.string.brain_use_local else Res.string.brain_use), it) { ready(onUse) } },
+                    )
+                    if (onLater != null) TextKey(stringResource(Res.string.first_later), Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onLater)
+                }
             }
+            if (now == null) keys() else Panel { keys() }
         }),
     ) {
         if (progress.isNotEmpty()) Note(progress, Modifier.padding(bottom = 6.dp))
@@ -189,7 +192,7 @@ private fun Choice(name: String, note: String, on: Boolean, onPick: () -> Unit, 
             Note(note)
         }
         Spacer(Modifier.width(12.dp))
-        val mark = palette.mark
+        val mark = palette.primary
         val ring = tone.soft
         Canvas(Modifier.size(22.dp)) { if (on) drawCircle(mark) else drawCircle(ring, size.minDimension / 2 - 1.dp.toPx(), style = Stroke(2.dp.toPx())) }
     }

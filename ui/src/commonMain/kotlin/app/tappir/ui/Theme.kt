@@ -23,35 +23,42 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.tappir.core.contract.Lang
 
-/*
- * One idea carries every screen: a sentence with blanks. What the owner can fill in or change is highlighted,
- * like a word under a marker pen, and so is the one button to press next. Nothing else uses that colour,
- * and red means Stop and nothing else.
- *
- * Each screen is paper above (what was said, what happened) and a desk below (where the hand is).
- */
-
-/** Colours of one surface. Components read them through [tone] and so work on the paper and on the desk. */
 @Immutable
 class Tone(val back: Color, val card: Color, val text: Color, val soft: Color, val line: Color)
 
 @Immutable
-class Palette(val paper: Tone, val desk: Tone, val mark: Color, val onMark: Color, val stop: Color, val onStop: Color, val dark: Boolean)
+class Palette(val dark: Boolean) {
+    private fun pair(light: Long, night: Long) = Color(if (dark) night else light)
 
-private val Ink = Color(0xFF0E1B47)
-private val Mark = Color(0xFF8CB9FF)
+    val paper = Tone(
+        pair(0xFFF5F7FC, 0xFF090F1E), pair(0xFFFFFFFF, 0xFF131F35), pair(0xFF101C34, 0xFFF2F5FF),
+        pair(0xFF535F76, 0xFFA9B7CF), pair(0x1C12264B, 0x24CAD9FF),
+    )
+    val raised = pair(0xFFFAFBFE, 0xFF0E1729)
+    val blue = pair(0xC2AECBFF, 0x802A58C4)
+    val cyan = pair(0x99B2ECFA, 0x5C157A9E)
+    val violet = pair(0x80D5CCFF, 0x574A3FB0)
+    val edge = pair(0x0F193463, 0x14DEEAFF)
+    val field = pair(0xFFEDF1F8, 0xFF1C2A43)
+    val tint = pair(0x6BFFFFFF, 0x8C1B2A52)
+    val dense = pair(0xEBFFFFFF, 0xF2111C30)
+    val rim = pair(0xD9FFFFFF, 0x33FFFFFF)
+    val primary = pair(0xFF2056DC, 0xFF8CBAFF)
+    val onPrimary = pair(0xFFFFFFFF, 0xFF081632)
+    val tokenFill = pair(0xFFD2E2FF, 0xFF1F3D6E)
+    val tokenText = pair(0xFF1547B8, 0xFFB6D4FF)
+    val stop = pair(0xFFFFE7EB, 0xFF4C202B)
+    val onStop = pair(0xFFBC2941, 0xFFFFABAF)
+    /** The track of a switch that is off, and the thumb of one that is on. */
+    val off = pair(0xFFD5DCEA, 0xFF33425F)
+    val thumbOn = pair(0xFFFFFFFF, 0xFF081632)
+    val destructive = pair(0xFFBE2C40, 0xFFFF919B)
+    val success = pair(0xFF107353, 0xFF65DEB0)
+    val attention = pair(0xFF925700, 0xFFFFC875)
+}
 
-val LightPalette = Palette(
-    paper = Tone(Color(0xFFF1F5FD), Color.White, Ink, Color(0xFF55608A), Color(0xFFD3DCF0)),
-    desk = Tone(Ink, Color(0xFF1D2D66), Color(0xFFF4F7FF), Color(0xFFACB9E0), Color(0xFF35467F)),
-    mark = Mark, onMark = Ink, stop = Color(0xFFC9344A), onStop = Color.White, dark = false,
-)
-
-val DarkPalette = Palette(
-    paper = Tone(Color(0xFF070D22), Color(0xFF111A3A), Color(0xFFE9EEFC), Color(0xFF9DAAD2), Color(0xFF25315C)),
-    desk = Tone(Color(0xFF14204D), Color(0xFF22316A), Color(0xFFF4F7FF), Color(0xFFACB9E0), Color(0xFF3A4B87)),
-    mark = Mark, onMark = Ink, stop = Color(0xFFC9344A), onStop = Color.White, dark = true,
-)
+val LightPalette = Palette(false)
+val DarkPalette = Palette(true)
 
 /**
  * Reading text follows the owner's text size all the way. What is large already grows more slowly, as Android 14
@@ -63,12 +70,17 @@ class Type(font: FontFamily, lang: Lang, private val density: Density) {
     private val base = TextStyle(
         fontFamily = font, localeList = LocaleList(if (lang == Lang.Zh) "zh-Hans-CN" else "en-US"), lineBreak = LineBreak.Paragraph,
     )
-    val display = style(34, 46, growth = 0.4f, FontWeight.SemiBold)
-    val sentence = style(27, 40, growth = 0.5f, FontWeight.Medium)
-    val line = style(21, 32, growth = 0.7f, FontWeight.Medium)
-    val title = style(18, 26, growth = 0.8f, FontWeight.SemiBold)
-    val body = style(16, 25)
-    val small = style(14, 21)
+    private val zh = lang == Lang.Zh
+    private val tracking = if (zh) 0.sp else (-0.4).sp
+    val display = style(if (zh) 32 else 34, if (zh) 43 else 41, 0.4f, FontWeight.Bold).copy(letterSpacing = tracking)
+    val result = style(if (zh) 29 else 30, if (zh) 40 else 37, 0.45f, FontWeight.Bold).copy(letterSpacing = tracking)
+    val sentence = style(if (zh) 25 else 26, if (zh) 38 else 35, 0.5f, FontWeight.Medium)
+    val line = style(if (zh) 21 else 22, if (zh) 30 else 28, 0.7f, FontWeight.SemiBold)
+    val title = style(17, if (zh) 24 else 22, weight = FontWeight.SemiBold)
+    val fact = style(19, if (zh) 28 else 25, weight = FontWeight.Medium)
+    val body = style(17, if (zh) 26 else 23)
+    val small = style(15, if (zh) 23 else 21)
+    val foot = style(13, if (zh) 20 else 18)
 
     private fun style(size: Int, height: Int, growth: Float = 1f, weight: FontWeight = FontWeight.Normal): TextStyle {
         val limit = 1 + (density.fontScale - 1).coerceAtLeast(0f) * growth
@@ -101,7 +113,7 @@ fun AppTheme(
     val colours = if (dark) DarkPalette else LightPalette
     // Material supplies ripples and menus only; it gets our colours so that nothing of its own shows through.
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-        primary = colours.paper.text, onPrimary = colours.paper.back, background = colours.paper.back, onBackground = colours.paper.text,
+        primary = colours.primary, onPrimary = colours.onPrimary, background = colours.paper.back, onBackground = colours.paper.text,
         surface = colours.paper.card, onSurface = colours.paper.text, surfaceContainer = colours.paper.card,
     )
     Language(lang, chosen) {
@@ -111,7 +123,7 @@ fun AppTheme(
                 LocalTone provides colours.paper,
                 LocalType provides Type(font, lang, LocalDensity.current),
                 LocalLang provides lang,
-                LocalTextSelectionColors provides TextSelectionColors(colours.mark, colours.mark.copy(alpha = 0.4f)),
+                LocalTextSelectionColors provides TextSelectionColors(colours.primary, colours.primary.copy(alpha = 0.4f)),
                 content = content,
             )
         }

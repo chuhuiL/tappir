@@ -1,5 +1,6 @@
 package app.tappir.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,6 +27,7 @@ import app.tappir.core.contract.Platform
 import app.tappir.core.contract.SetupStepId
 import app.tappir.ui.resources.*
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /** One step of the first run: one page, one thing, one button. The page leaves by itself once the step is done. */
@@ -40,14 +42,15 @@ fun SetupPage(step: SetupStepId, platform: Platform, progress: String, actions: 
     }
     Page(
         title = stringResource(Res.string.app_name), actions = actions,
-        desk = {
+        bottom = {
             Column {
                 BigKey(stringResource(go), Modifier.fillMaxWidth(), onClick = onOpen)
                 TextKey(stringResource(Res.string.first_later), Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onLater)
             }
         },
     ) {
-        Note(progress)
+        Image(painterResource(Res.drawable.tappir), null, Modifier.size(88.dp))
+        Note(progress, Modifier.padding(top = 8.dp))
         when (step) {
             SetupStepId.Control -> if (platform == Platform.Android) AndroidControl() else Plain(Res.string.control_iphone_title, Res.string.control_iphone_lead) { Limits() }
             SetupStepId.Pairing -> { Promise(); Plain(Res.string.pairing_title, Res.string.pairing_lead, first = false) }

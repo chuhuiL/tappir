@@ -1,17 +1,22 @@
 package app.tappir.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +66,7 @@ fun ShortcutScreen(
             IconKey(Icons.Edit, stringResource(Res.string.edit), onEdit)
             IconKey(Icons.Share, stringResource(Res.string.share), onShare)
         },
-        desk = {
+        bottom = {
             Column {
                 if (asked.isNotEmpty()) Note(stringResource(Res.string.run_fill), Modifier.padding(start = 4.dp, bottom = 12.dp))
                 BigKey(stringResource(Res.string.run), Modifier.fillMaxWidth()) {
@@ -71,7 +76,7 @@ fun ShortcutScreen(
             }
         },
     ) {
-        NameLine(shortcut.icon, shortcut.name)
+        NameLine(shortcut)
         originText(shortcut)?.let { Note(it, Modifier.padding(top = 4.dp)) }
         Spacer(Modifier.height(20.dp))
         Sentence(shortcut.sentence, spoken = fill(shortcut.sentence, values)) { name ->
@@ -82,7 +87,7 @@ fun ShortcutScreen(
         Note(lastRunText(shortcut.route(platform)), Modifier.padding(top = 18.dp))
 
         SectionTitle(stringResource(Res.string.start_title))
-        Card { StartRows(platform, shortcut.blanks, shortcut.triggers, onTriggers) }
+        Group { StartRows(platform, shortcut.blanks, shortcut.triggers, onTriggers) }
 
         SectionTitle(stringResource(Res.string.save_steps))
         Card {
@@ -91,16 +96,18 @@ fun ShortcutScreen(
             if (steps.isNotEmpty()) Fold(stepsText(steps.size), stepsOpen, { stepsOpen = it }) { NumberedSteps(steps) }
         }
         Spacer(Modifier.height(20.dp))
-        Note(stringResource(Res.string.share_note))
         TextKey(stringResource(Res.string.delete_shortcut), Modifier.padding(top = 12.dp), Icons.Trash, onDelete)
     }
 }
 
 @Composable
-internal fun NameLine(icon: String, name: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    ShortcutIcon(icon, 28.dp)
-    Spacer(Modifier.width(10.dp))
-    Text(name, Modifier.semantics { heading() }, tone.soft, style = type.title)
+internal fun NameLine(shortcut: Shortcut) = Row(verticalAlignment = Alignment.CenterVertically) {
+    val tile = Icons.tile(shortcut, palette.dark)
+    Box(Modifier.size(52.dp).background(tile?.fill ?: tone.card, RoundedCornerShape(16.dp)), Alignment.Center) {
+        if (tile == null) ShortcutIcon(shortcut.icon, 28.dp) else Icon(tile.symbol, null, Modifier.size(28.dp), tile.ink)
+    }
+    Spacer(Modifier.width(14.dp))
+    Text(shortcut.name, Modifier.semantics { heading() }, tone.text, style = type.line)
 }
 
 @Composable
@@ -125,13 +132,17 @@ fun SlotMenu(text: String, label: String, choices: List<String>, style: TextStyl
     var open by remember { mutableStateOf(false) }
     Box {
         SlotButton(text, label, style) { open = true }
-        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = palette.paper.card) {
-            choices.forEachIndexed { i, choice ->
-                DropdownMenuItem({ Text(choice, color = palette.paper.text, style = type.body) }, { open = false; onPick(i) })
-            }
-        }
+        Choices(open, choices, { open = false }, onPick)
     }
 }
+
+@Composable
+internal fun Choices(open: Boolean, choices: List<String>, onClose: () -> Unit, onPick: (Int) -> Unit) =
+    DropdownMenu(open, onClose, shape = RoundedCornerShape(22.dp), containerColor = palette.paper.card, shadowElevation = 12.dp, border = BorderStroke(.5.dp, palette.edge)) {
+        choices.forEachIndexed { i, choice ->
+            DropdownMenuItem({ Text(choice, color = palette.paper.text, style = type.body) }, { onClose(); onPick(i) }, contentPadding = PaddingValues(horizontal = 20.dp))
+        }
+    }
 
 /** A file from someone else. Nothing is kept before the owner has seen every step and the worst it can do. */
 @Composable
@@ -140,16 +151,16 @@ fun ImportScreen(check: ImportCheck.Ok, onKeep: (onFail: () -> Unit) -> Unit, on
     var kept by remember { mutableStateOf(false) } // A quick second tap must not keep it twice.
     Page(
         title = stringResource(Res.string.import_title), onBack = onLeave, backIcon = Icons.Close,
-        desk = {
-            DeskColumn(text = { Note(stringResource(Res.string.import_first)) }) {
+        bottom = {
+            Panel { ActionColumn(text = { Note(stringResource(Res.string.import_first)) }) {
                 TwoKeys(
                     { BigKey(stringResource(Res.string.import_leave), it, Weight.Plain, onClick = onLeave) },
                     { BigKey(stringResource(Res.string.import_keep), it) { if (!kept) { kept = true; onKeep { kept = false } } } },
                 )
-            }
+            } }
         },
     ) {
-        NameLine(shortcut.icon, shortcut.name)
+        NameLine(shortcut)
         if (shortcut.author.isNotBlank()) Note(stringResource(Res.string.origin_imported, shortcut.author), Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(20.dp))
         Sentence(shortcut.sentence) { SlotText(it) }
