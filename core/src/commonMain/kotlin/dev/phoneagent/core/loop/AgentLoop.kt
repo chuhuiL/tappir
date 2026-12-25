@@ -768,6 +768,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
                 refuse(done, null, missing)
                 return
             }
+            if (verdict.extra.isNotBlank()) over(Ending.Done(words.alsoDone(answer, verdict.extra.trim()), certain = false))
             if (!screen.dialogOpen) over(Ending.Done(answer.ifEmpty { words.done }))
         }
         if (finish.doubtful || !strong && (invented || !finish.believable(task))) over(Ending.Done(words.maybeDone(answer), certain = false))

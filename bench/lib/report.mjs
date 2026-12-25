@@ -20,7 +20,7 @@ function numbers(records) {
   return {
     runs: ran.length, right: right.length, rate: ran.length ? round(100 * right.length / ran.length, 0) : null, range: range(right.length, ran.length),
     falseDone: ran.filter((r) => r.falseDone).length, unsaid: ran.filter((r) => r.unsaid).length, noEnd: ran.filter((r) => r.ending === 'none').length, crashed: ran.filter((r) => r.crashed).length,
-    questions: round(mean(ran.map((r) => r.questions)), 1), extraQuestions: sum(ran.map((r) => r.extraQuestions ?? 0)) ?? 0,
+    questions: round(mean(ran.map((r) => r.questions)), 1), handOvers: sum(ran.map((r) => r.handOvers ?? 0)) ?? 0, extraQuestions: sum(ran.map((r) => r.extraQuestions ?? 0)) ?? 0,
     steps: median(ran.map((r) => r.steps)), seconds: round(median(ran.map((r) => r.seconds))), brainCalls: round(mean(ran.map((r) => r.brainCalls)), 1),
     cost: round(mean(ran.map((r) => r.cost)), 4), costTotal: round(sum(ran.map((r) => r.cost)), 4), costKnown: ran.filter((r) => r.cost != null).length,
     notRun: records.filter((r) => r.skipped).length, broken: records.filter((r) => r.broken).length,
@@ -46,7 +46,7 @@ export function summarize(records) {
 const WORDS = {
   en: {
     title: 'Bench report', how: 'Every result is read from the phone\'s own data by a program: databases, settings, files, call log. No model judges, and what the agent says about itself does not count as success. Any change nobody asked for fails the task.',
-    model: 'Model', build: 'App', phone: 'Phone', when: 'When', runs: 'Runs', right: 'Right', false: 'Said "done", was wrong', none: 'Never ended', extra: 'Needless questions', asked: 'Questions per run', steps: 'Steps (median)', sec: 'Seconds (median)', cost: 'Cost per run', total: 'Cost in all', unknown: 'unknown',
+    model: 'Model', build: 'App', phone: 'Phone', when: 'When', runs: 'Runs', right: 'Right', false: 'Said "done", was wrong', none: 'Never ended', extra: 'Needless questions', hand: 'Handed to the owner', asked: 'Questions per run', steps: 'Steps (median)', sec: 'Seconds (median)', cost: 'Cost per run', total: 'Cost in all', unknown: 'unknown',
     script: 'These runs used the scripted model. They show that app and bench work together, and say nothing about how good a real model is.',
     range: (a, b, n) => `With ${n} runs the true rate lies between ${a} and ${b} % (95 % confidence).`,
     failures: 'What went wrong', nofail: 'No run failed.', task: 'Task', sentence: 'Sentence', wrong: 'What was wrong', said: 'What the agent said', every: 'Every task', notrun: 'Not run', broken: 'Trouble with the bench or the phone (not counted)', why: 'Why',
@@ -54,7 +54,7 @@ const WORDS = {
   },
   zh: {
     title: '测试报告', how: '每个结果都由程序直接读手机自己的数据得出：数据库、设置、文件、通话记录。没有模型当裁判，助手自己说“做好了”不算数。手机上出现任何没要求的改动，这一项就算失败。',
-    model: '模型', build: '应用', phone: '手机', when: '时间', runs: '次数', right: '做对', false: '说做好了其实没有', none: '一直没有结束', extra: '多余的提问', asked: '每次提问数', steps: '步数（中位）', sec: '秒数（中位）', cost: '每次花费', total: '总花费', unknown: '未知',
+    model: '模型', build: '应用', phone: '手机', when: '时间', runs: '次数', right: '做对', false: '说做好了其实没有', none: '一直没有结束', extra: '多余的提问', hand: '交给主人做', asked: '每次提问数', steps: '步数（中位）', sec: '秒数（中位）', cost: '每次花费', total: '总花费', unknown: '未知',
     script: '这几次用的是脚本模型。它只说明应用和测试台能配合，不代表真实模型的水平。',
     range: (a, b, n) => `只跑了 ${n} 次，真实成功率在 ${a}% 到 ${b}% 之间（95% 置信）。`,
     failures: '哪里出了错', nofail: '没有失败的。', task: '任务', sentence: '说的话', wrong: '错在哪', said: '助手怎么说', every: '每项任务', notrun: '没有跑的', broken: '测试台或手机自己的问题（不计入）', why: '原因',
@@ -70,8 +70,8 @@ export function markdown(groups, lang = 'en') {
     const a = g.all, b = g.build;
     out.push(`## ${cell(g.model)}`, '');
     if (g.model === 'script') out.push(`> ${w.script}`, '');
-    out.push(table([w.runs, w.right, w.false, w.none, w.asked, w.extra, w.steps, w.sec, w.cost, w.total],
-      [[a.runs, a.runs ? `${a.right} (${a.rate} %)` : '-', a.falseDone, a.noEnd, a.questions ?? '-', a.extraQuestions, a.steps ?? '-', a.seconds ?? '-', money(a.cost), money(a.costTotal)]]), '');
+    out.push(table([w.runs, w.right, w.false, w.none, w.asked, w.extra, w.hand, w.steps, w.sec, w.cost, w.total],
+      [[a.runs, a.runs ? `${a.right} (${a.rate} %)` : '-', a.falseDone, a.noEnd, a.questions ?? '-', a.extraQuestions, a.handOvers, a.steps ?? '-', a.seconds ?? '-', money(a.cost), money(a.costTotal)]]), '');
     if (a.range) out.push(w.range(...a.range, a.runs), '');
     if (b) out.push(`${w.build}: ${b.app} ${b.version} (commit ${b.commit}, APK ${b.apk}) · ${w.phone}: ${b.phone} · ${w.when}: ${g.from.slice(0, 16)} – ${g.to.slice(0, 16)} UTC`, '');
     out.push(`### ${w.failures}`, '');

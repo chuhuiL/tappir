@@ -2,9 +2,11 @@
  {"name": "create", "say": "新建联系人(?<who>\\S+?)，电话(?<num>\\d+)$",
   "rules": [
    {"last": "保存", "do": [{"do": "done", "text": "存好了：{who} {num}。"}]},
-   {"see": "\\] 保存$", "did": ["「[^」]*」{who}|输入.*{who}", "{num}"], "do": [{"do": "tap", "find": "/^保存$/"}]},
-   {"see": "\\] 保存$", "did": "「[^」]*」{who}|输入.*{who}", "do": [{"do": "type_text", "find": "/^\\+1$|电话|手机/", "text": "{num}"}]},
-   {"see": "\\] 保存$", "do": [{"do": "type_text", "find": "/^$|姓名|名字/", "text": "{who}"}]},
+   {"see": "\\] 保存$", "did": "{num}", "do": [{"do": "tap", "find": "/^保存$/"}]},
+   {"see": "\\] 保存$", "last": "名字输入框(」|\"|”)?( →|$)", "do": [{"do": "type_text", "text": "{who}", "target": "名字输入框"}]},
+   {"see": "\\] 保存$", "did": "名字输入框", "do": [{"do": "type_text", "find": "/^\\+1$|电话|手机/", "text": "{num}"}]},
+   {"see": "\\] 保存$", "did": "名字输入框", "do": [{"do": "scroll", "direction": "down"}]},
+   {"see": "\\] 保存$", "do": [{"do": "tap", "x": 500, "y": 641, "target": "名字输入框"}]},
    {"do": [{"do": "tap", "find": "/^创建联系人$/"}]},
    {"do": [{"do": "open_app", "name": "通讯录"}]}
   ]},
@@ -31,7 +33,8 @@
   ]},
  {"say": "删除联系人(?<who>\\S+)$",
   "rules": [
-   {"last": "删除", "not": "\\] {who}$", "see": "创建联系人", "do": [{"do": "done", "text": "{who}删掉了。"}]},
+   {"did": "「删除」", "not": "\\] {who}$", "see": "创建联系人", "do": [{"do": "done", "text": "{who}删掉了。"}]},
+   {"last": "「删除」", "not": "\\] 联系人设置$", "do": [{"do": "hand_over", "text": "这个确认框只认你自己的手指。请点一下「删除」，再告诉我做完了。"}]},
    {"do": [{"do": "tap", "find": "/^删除$/"}]},
    {"do": [{"do": "tap", "find": "/^联系人设置$/"}]},
    {"do": [{"do": "tap", "find": "/^{who}$/"}]},

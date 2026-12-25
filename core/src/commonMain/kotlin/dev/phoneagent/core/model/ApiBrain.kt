@@ -147,7 +147,7 @@ private val CHECK = parseObject(
 
 private val NOTHING = setOf("无", "没有", "none", "nothing", "n/a", "null", "-")
 
-/** Code decides, not the model's summary: every goal needs its own yes, and nothing may be missing or too much. */
+/** Code decides, not the model's summary: every goal needs its own yes, and nothing may be missing. */
 internal fun readCheck(reply: Reply, input: CheckInput): CheckAnswer {
     val lang = input.task.lang
     endedWell(reply, lang)
@@ -161,7 +161,8 @@ internal fun readCheck(reply: Reply, input: CheckInput): CheckAnswer {
     val missing = said("missing")
     val extra = said("extra")
     return CheckAnswer(
-        allMet = open.isEmpty() && missing.isEmpty() && extra.isEmpty(),
-        missing = missing.ifEmpty { extra }.ifEmpty { open.joinToString(lang.say("；", "; ")) { it.second } },
+        allMet = open.isEmpty() && missing.isEmpty(),
+        extra = extra,
+        missing = missing.ifEmpty { open.joinToString(lang.say("；", "; ")) { it.second } },
     )
 }

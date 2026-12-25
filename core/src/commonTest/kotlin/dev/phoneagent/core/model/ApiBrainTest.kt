@@ -437,7 +437,7 @@ class ApiBrainTest {
             """{"checks":[{"goal":1,"evidence":"a","met":true},{"goal":2,"evidence":"b","met":true}],"extra":"","missing":""}""" to null,
             """{"checks":[{"goal":1,"evidence":"a","met":true}],"extra":"","missing":""}""" to "时间是 14:00",
             """{"checks":[{"goal":1,"evidence":"a","met":true},{"goal":2,"evidence":"b","met":false}],"extra":"","missing":"时间写成了 15:00"}""" to "时间写成了 15:00",
-            """{"checks":[{"goal":1,"evidence":"a","met":true},{"goal":2,"evidence":"b","met":true}],"extra":"还删了一个活动","missing":""}""" to "还删了一个活动",
+            """{"checks":[{"goal":1,"evidence":"a","met":true},{"goal":2,"evidence":"b","met":true}],"extra":"还删了一个活动","missing":""}""" to null,
             """{"checks":[],"extra":"","missing":""}""" to "日历里有周会；时间是 14:00",
         )
         for (wire in Wire.entries) for ((answer, missing) in answers) {
@@ -445,6 +445,7 @@ class ApiBrainTest {
             val check = service.brain(setup(wire)).check(checkInput(task))
             assertEquals(missing == null, check.allMet, answer)
             assertEquals(missing.orEmpty(), check.missing)
+            assertEquals(if ("还删了" in answer) "还删了一个活动" else "", check.extra)
             val sent = service.bodies.single().toString()
             assertFalse("我已经全部做完" in sent || "[x]" in sent, "the agent's own view must not reach the checker")
             assertContains(sent, "周会加好了")

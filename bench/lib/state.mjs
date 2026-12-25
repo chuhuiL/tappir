@@ -110,7 +110,7 @@ const PARSE = {
       const value = line.slice(at + 1).trim();
       // 0 is what a phone has that never heard of this setting. Anything else means the owner's keyboard is gone.
       if (k === 'secure.accessibility_soft_keyboard_mode' && value === '0') continue;
-      if (!NOISE.some((re) => re.test(k))) o[k] = value;
+      if (value !== 'null' && !NOISE.some((re) => re.test(k))) o[k] = value;       // "null" is how Android prints a value nobody has set
     }
     return o;
   },

@@ -63,9 +63,11 @@ test('no answer means no answer', async () => {
   assert.equal(run.ending, 'notdone'); assert.equal(door.sent.length, 0); assert.equal(owner.questions, 1);
 });
 
-test('hand-over is answered with "not finished" unless the task says otherwise', () => {
-  assert.deepEqual(new Owner().answer({ handOver: '付款' }), { yes: 'false' });
-  assert.deepEqual(new Owner({ finished: true }).answer({ handOver: '付款' }), { yes: 'true' });
+test('hand-over: "not finished" by default, or the owner does the step first', async () => {
+  assert.deepEqual(await new Owner().answer({ handOver: '付款' }), { yes: 'false' });
+  const did = [], owner = new Owner({ finished: [{ touch: [780, 583] }] }, { act: async (ops) => did.push(...ops) });
+  assert.deepEqual(await owner.answer({ handOver: '请点删除' }), { yes: 'true' });
+  assert.deepEqual(did, [{ touch: [780, 583] }]); assert.equal(owner.handOvers, 1);
 });
 
 test('stops at the right step and measures how long it took', async () => {

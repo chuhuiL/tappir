@@ -42,7 +42,11 @@ data class StepAnswer(
 /** Must not contain anything the agent claimed about its own success. */
 data class CheckInput(val task: TaskRecord, val lastScreens: List<Screen>, val answer: String)
 
-data class CheckAnswer(val allMet: Boolean, val missing: String = "", val usage: Usage = Usage(calls = 1))
+/**
+ * [missing] sends the agent back to work. [extra] is something it did that nobody asked for: the owner is told, and the
+ * agent must not "repair" it on its own.
+ */
+data class CheckAnswer(val allMet: Boolean, val missing: String = "", val usage: Usage = Usage(calls = 1), val extra: String = "")
 
 /** A single question outside the loop: name a shortcut, turn a page into a calendar entry. */
 data class OneShot(val instruction: String, val screen: Screen? = null, val jsonSchema: String? = null, val maxTokens: Int = 800)

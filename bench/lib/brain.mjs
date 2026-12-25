@@ -96,7 +96,7 @@ function holds(rule, r) {
 export function choose(scripts, body, played = new Map()) {
   const r = read(body);
   for (const script of scripts) {
-    const m = r.head.match(new RegExp(script.say, 'm'));
+    const m = (r.said || r.head).match(new RegExp(script.say, 'm'));
     if (!m) continue;
     const words = { ...script.words, ...m.groups };
     if (script.replay) {
@@ -167,6 +167,8 @@ export class Brain {
   reset(scripts) { if (scripts) this.scripts = scripts; this.calls = []; this.played = new Map(); this.recorded = new Map(); this.down = false; this.delay = 0; }
   /** Everything the app ever sent here, for "this must never reach a model". */
   get saw() { return this.calls.map((c) => c.raw).join('\n'); }
+  /** What the app showed the model last, for looking into a failure. */
+  get lastScreen() { try { return read(JSON.parse(this.calls.at(-1).raw)).screen.slice(0, 5000); } catch { return ''; } }
   get url() { return `http://127.0.0.1:${this.port}/v1`; }
 
   async listen(port = 0, host = '127.0.0.1') {
@@ -203,7 +205,7 @@ export class Brain {
       call.moves = list; call.why = picked.why;
       args = stepAnswer(format, list);
     } else {
-      const script = this.scripts.find((s) => new RegExp(s.say, 'm').test(read(body).head || raw));
+      const script = this.scripts.find((s) => new RegExp(s.say, 'm').test(read(body).said || raw));
       args = format ? example(format, script?.other) : script?.other ?? { answer: 'ok' };
     }
     const text = JSON.stringify(args), message = tool
@@ -235,7 +237,7 @@ export class Brain {
     this.recorded.set(r.said, list);
   }
   /** What was recorded, as a script file. Look through it before sharing: typed texts are in it. */
-  script() { return [...this.recorded].map(([said, replay]) => ({ say: `(主人的话|said|Request).*${said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, replay })); }
+  script() { return [...this.recorded].map(([said, replay]) => ({ say: `${said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, replay })); }
 }
 
 /** Numbers change from run to run, names don't. */

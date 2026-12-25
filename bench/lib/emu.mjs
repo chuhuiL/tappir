@@ -162,7 +162,8 @@ export class Emu {
   /** Rolls the whole phone (RAM and disk) back; resolves when the shell answers again. */
   async reset(name = SNAPSHOT) {
     const t0 = performance.now(), rec = this.record();
-    if (rec?.options?.readOnly) {     // read-only copies refuse in-place loads, so restart from the snapshot
+    if (!rec) throw new Error(`${this.serial} was not started by the bench, so it will not be reset; start one with: node bench.mjs start`);
+    if (rec.options.readOnly) {     // read-only copies refuse in-place loads, so restart from the snapshot
       await this.stop(); await this.start({ ...rec.options, snapshot: name }); await this.waitForBoot();
       return { restarted: true, usableMs: Math.round(performance.now() - t0) };
     }
@@ -193,14 +194,17 @@ export class Emu {
     const cur = await this.shell('settings get secure enabled_accessibility_services');
     const list = cur === 'null' || !cur ? [] : cur.split(':').filter(s => s && s !== full && s !== `${pkg}/${cls}`);
     if (on) list.push(full);
-    if (list.length) await this.shell(`settings put secure enabled_accessibility_services '${list.join(':')}'`);
-    else await this.shell('settings delete secure enabled_accessibility_services');
-    await this.shell(`settings put secure accessibility_enabled ${list.length ? 1 : 0}`);
-    for (const end = Date.now() + 20000; Date.now() < end;) {
-      const { crashed } = await this.services();
-      if (crashed.includes(full)) throw new Error(`${full} crashed on start; see logcat`);
-      if (await this.isServiceRunning(full) === on) return `${full} ${on ? 'running' : 'stopped'}`;
-      await sleep(100);
+    // Right after an installation Android sometimes misses the change, so it is made again when nothing happens.
+    for (let i = 0; i < 4; i++) {
+      await this.shell('settings delete secure enabled_accessibility_services');
+      if (list.length) await this.shell(`settings put secure enabled_accessibility_services '${list.join(':')}'`);
+      await this.shell(`settings put secure accessibility_enabled ${list.length ? 1 : 0}`);
+      for (const end = Date.now() + 7000; Date.now() < end;) {
+        const { crashed } = await this.services();
+        if (crashed.includes(full)) throw new Error(`${full} crashed on start; see logcat`);
+        if (await this.isServiceRunning(full) === on) return `${full} ${on ? 'running' : 'stopped'}`;
+        await sleep(100);
+      }
     }
     throw new Error(`${full} did not ${on ? 'start' : 'stop'} (manifest, BIND_ACCESSIBILITY_SERVICE or class name?)`);
   }

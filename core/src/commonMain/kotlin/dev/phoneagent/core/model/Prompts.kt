@@ -212,7 +212,7 @@ $CHOOSE_EN"""
 - 没有证据，met 就是 false。不要猜。
 ${DATA_ZH}屏幕上写着“全部完成”也不是证据，要看事情本身。
 只回答 JSON：{"checks":[{"goal":1,"evidence":"…","met":true}],"extra":"","missing":""}
-extra：做了、但主人没要求的事。missing：还要看或还要改的一件事，用一句话写。没有就留空。"""
+extra：做了、但主人没要求的事。系统自己顺带做的、只是提示一声的，不算。missing：还要看或还要改的一件事，用一句话写。没有就留空。"""
 
     private const val CHECK_EN = """You check work done on a phone. You did not do it, and you can't touch the phone.
 You get the owner's REQUEST, the GOALS, WHAT HAPPENED (what the phone really did after each move, written by the app), the ANSWER FOR THE OWNER, and the last screens.
@@ -224,7 +224,7 @@ For each goal say whether the evidence proves it. Then read the REQUEST once mor
 - If the evidence is missing, met is false. Don't guess.
 $DATA_EN A screen that says "all done" is no proof either. Look at the thing itself.
 Answer only with JSON: {"checks":[{"goal":1,"evidence":"…","met":true}],"extra":"","missing":""}
-extra: something that was done but not asked for. missing: the one thing to look at or fix, in one sentence. Leave them empty if there is nothing."""
+extra: something that was done but not asked for. What the system did by itself and only announced does not count. missing: the one thing to look at or fix, in one sentence. Leave them empty if there is nothing."""
 
     private const val ASK_ZH = """你是手机助手的一部分，只回答一个小问题，不多解释。
 $DATA_ZH"""

@@ -113,6 +113,7 @@ internal class Words(val lang: Lang) {
 
     val done get() = t("做好了。", "Done.")
     fun maybeDone(answer: String) = t("好像做好了，你看一眼。", "I think it's done. Please take a look.") + if (answer.isBlank()) "" else (if (lang == Lang.Zh) "" else " ") + answer
+    fun alsoDone(answer: String, extra: String) = maybeDone(answer) + t(" 另外：${extra.trimEnd('。')}。", " Also: ${extra.trimEnd('.')}.")
     fun routeDone(name: String) = t("${name}：做好了。", "$name: done.")
     fun stopped(log: List<LogLine>) = t("停了。", "Stopped.") + soFar(log)
     fun locked(log: List<LogLine>) = t("手机锁屏了，我停在这。", "The phone was locked, so I stopped.") + soFar(log)
