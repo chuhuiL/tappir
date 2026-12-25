@@ -192,7 +192,7 @@ class Agent {
     private Hand hand() throws Exception { if (Hand.me == null) throw new Exception("无障碍服务没有打开"); return Hand.me; }
     private float px(JSONObject m, String k) throws Exception { return m.getInt(k) * hand().getResources().getDisplayMetrics().widthPixels / 1000f; }
     private float py(JSONObject m, String k) throws Exception { return m.getInt(k) * 2400f / 1000f; }
-    private static String line(List<Hand.El> s) { StringBuilder b = new StringBuilder(); for (Hand.El e : s) if (e.role.equals("文字") && b.length() < 120) b.append(e.text).append(" "); return b.toString().trim(); }
+    private static String line(List<Hand.El> s) { StringBuilder b = new StringBuilder(); for (Hand.El e : s) if (b.length() < 200) b.append(e.text).append(" "); return b.toString().trim(); }
     private String typed() { for (int i = route.length() - 1; i >= 0; i--) if (route.optJSONObject(i).optString("do").equals("type_text")) return route.optJSONObject(i).optString("text"); return ""; }
 
     // ---- the brain ----
