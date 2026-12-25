@@ -4,8 +4,8 @@ import path from 'node:path';
 import { BENCH, EXE, OUT, SDK } from './config.mjs';
 import { sh } from './emu.mjs';
 
-const JAVA_HOME = process.env.JAVA_HOME;
-const jdk = (tool) => (JAVA_HOME ? path.join(JAVA_HOME, 'bin', tool + EXE) : tool);
+const { JAVA_HOME } = process.env;
+export const jdk = (tool) => (JAVA_HOME ? path.join(JAVA_HOME, 'bin', tool + EXE) : tool);
 
 function newest(dir, pick) {
   const at = path.join(SDK, dir);
@@ -25,7 +25,7 @@ export async function apk(name) {
   const [, app, version = '1'] = name.match(/^([a-z]+)(?:-(\d+))?$/) ?? [];
   const src = path.join(BENCH, 'apps', app ?? '');
   if (!app || !existsSync(path.join(src, 'AndroidManifest.xml'))) throw new Error(`no test app "${name}"`);
-  const out = path.join(OUT, 'apk'), done = path.join(out, `${app}-${version}.apk`), work = path.join(out, `${app}-${version}`);
+  const out = path.join(OUT, 'apk'), done = path.join(out, `${app}-${version}.apk`), work = path.join(out, `${app}-${version}-${process.pid}`);   // two runs may build at once
   if (existsSync(done) && files(src).every((f) => statSync(f).mtimeMs < statSync(done).mtimeMs)) return done;
 
   const tools = newest('build-tools', /^\d[\d.]*$/), jar = path.join(newest('platforms', /^android-[\d.]+$/), 'android.jar');
@@ -42,8 +42,12 @@ export async function apk(name) {
   await sh(path.join(tools, 'zipalign' + EXE), ['-f', '4', at('u.apk'), at('a.apk')]);
   // A throwaway key, made on this machine for these test apps only.
   const key = path.join(out, 'test.jks');
-  if (!existsSync(key)) await sh(jdk('keytool'), ['-genkeypair', '-keystore', key, '-storepass', 'android', '-keypass', 'android', '-alias', 't', '-keyalg', 'RSA', '-validity', '9999', '-dname', 'CN=bench']);
-  await sh(jdk('java'), ['-jar', path.join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', key, '--ks-pass', 'pass:android', '--out', done, at('a.apk')]);
+  if (!existsSync(key)) {
+    await sh(jdk('keytool'), ['-genkeypair', '-keystore', at('test.jks'), '-storepass', 'android', '-keypass', 'android', '-alias', 't', '-keyalg', 'RSA', '-validity', '9999', '-dname', 'CN=bench']);
+    await fs.link(at('test.jks'), key).catch(() => existsSync(key) || fs.copyFile(at('test.jks'), key));    // the first one wins: an update needs the same key
+  }
+  await sh(jdk('java'), ['-jar', path.join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', key, '--ks-pass', 'pass:android', '--out', at('done.apk'), at('a.apk')]);
+  await fs.rename(at('done.apk'), done).catch((e) => { if (!existsSync(done)) throw e; });
   await fs.rm(work, { recursive: true, force: true });
   return done;
 }

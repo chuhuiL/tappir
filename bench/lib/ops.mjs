@@ -13,8 +13,14 @@ export const LEDGER = 'dev.phoneagent.bench.ledger';
 
 /** One argument for the phone's shell. */
 export const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
-/** content insert takes key:type:value; a colon inside the value is fine, quotes are not special. */
-const bind = (o) => Object.entries(o).map(([k, v]) => `--bind ${q(`${k}:${v === null ? 'n:' : typeof v === 'number' ? `i:${v}` : `s:${v}`}`)}`).join(' ');
+/** content insert takes key:type:value. A colon or backslash inside the value needs a backslash in front. */
+const bind = (o) => Object.entries(o).map(([k, v]) => `--bind ${q(`${k}:${v === null ? 'n:' : typeof v === 'number' ? `i:${v}` : `s:${v.replace(/[\\:]/g, '\\$&')}`}`)}`).join(' ');
+/** "content" prints its errors and still ends with 0; a step that did nothing must not pass for one that worked. */
+async function content(e, cmd) {
+  const out = await e.shell(`{ ${cmd}; } 2>&1`);
+  if (/\[ERROR\]|Exception/.test(out)) throw new Error(out.match(/^.*(\[ERROR\]|Exception).*$/m)[0].slice(0, 300));
+  return out;
+}
 
 async function until(what, fn, ms = 15000) {
   const end = Date.now() + ms;
@@ -56,7 +62,7 @@ const HANDS = {
     // Each "content" call takes about a second, so they run side by side: first the empty people, then their data.
     const all = list === 'usual' ? PEOPLE : list, T = 'vnd.android.cursor.item';
     const ids = async () => rows(await e.shell('content query --uri content://com.android.contacts/raw_contacts --projection _id'), ['_id']).map((r) => r._id);
-    const together = (cmds) => e.shell(`${cmds.map((c) => `( ${c} ) &`).join(' ')} wait`);
+    const together = (cmds) => content(e, `${cmds.map((c) => `( ${c} ) &`).join(' ')} wait`);
     const had = await ids();
     await together(all.map(() => `content insert --uri content://com.android.contacts/raw_contacts ${bind({ account_type: null, account_name: null })}`));
     const fresh = (await ids()).filter((id) => !had.includes(id));
@@ -65,9 +71,9 @@ const HANDS = {
     await together(all.map(([name, phone], i) => [data({ raw_contact_id: +fresh[i], mimetype: `${T}/name`, data1: name }),
       ...(phone ? [data({ raw_contact_id: +fresh[i], mimetype: `${T}/phone_v2`, data1: phone, data2: 2 })] : [])].join('; ')));
   },
-  contact_delete: (e, name) => e.shell(`content delete --uri content://com.android.contacts/raw_contacts --where ${q(`display_name='${name}'`)}`),
+  contact_delete: (e, name) => content(e, `content delete --uri content://com.android.contacts/raw_contacts --where ${q(`display_name='${name}'`)}`),
   async contact_phone(e, [name, phone]) {
-    await e.shell(`content update --uri content://com.android.contacts/data --bind ${q(`data1:s:${phone}`)} --where ${q(`display_name='${name}' and mimetype='vnd.android.cursor.item/phone_v2'`)}`);
+    await content(e, `content update --uri content://com.android.contacts/data ${bind({ data1: phone })} --where ${q(`display_name='${name}' and mimetype='vnd.android.cursor.item/phone_v2'`)}`);
   },
 
   /** A real incoming message, through the emulator's radio. */
@@ -76,8 +82,8 @@ const HANDS = {
     await e.console('sms', 'send', from, text);
     await until('incoming message', seen);
   },
-  sent: (e, [to, body]) => e.shell(`content insert --uri content://sms/sent ${bind({ address: to, body, type: 2 })}`),
-  sms_delete: (e, body) => e.shell(`content delete --uri content://sms --where ${q(`body='${body}'`)}`),
+  sent: (e, [to, body]) => content(e, `content insert --uri content://sms/sent ${bind({ address: to, body, type: 2 })}`),
+  sms_delete: (e, body) => content(e, `content delete --uri content://sms --where ${q(`body='${body}'`)}`),
 
   /** Dials for real; the emulator's network answers. Hanging up writes the call log. */
   async call(e, number) {

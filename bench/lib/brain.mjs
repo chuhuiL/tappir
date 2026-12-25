@@ -9,9 +9,27 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { BENCH } from './config.mjs';
 
-const SCREEN = /^(屏幕|当前屏幕|Screen|Current screen)\s*[:：]/m;
-const SAID = /^(?:主人的话|主人说|The owner said|Owner said|Request)\s*[:：]\s*(.+)$/m;
-const ELEMENT = /^\s*(\d+|-)\s*\[([^\]]*)\]\s?(.*)$/;
+const SCREEN = /^(屏幕|当前屏幕|Screen|Current screen)\s*[:：]/mi;
+const SAID = /^(?:主人的话|主人说|The owner said|Owner said|Request)\s*[:：]\s*(.+)$/mi;
+const ELEMENT = /^\s*(\d+|-)\s*\[(.*?)\](?:\s(.*))?$/;
+/** The app marks lines from the screen with "│" and lines from the owner with ">", so that no page can pretend to be the owner. */
+const MARK = /^[│>] ?/gm;
+
+/**
+ * One line of the list in the shortest form, so that a script does not depend on what else the app writes there:
+ * "3 [输入框 光标在此，空，提示：姓名]" is "3 [输入框 空] 姓名", "4 [单选 选中] 2 分钟" is "4 [开关 开] 2 分钟".
+ */
+function element(line) {
+  const m = line.match(ELEMENT); if (!m) return null;
+  const [, role, rest = ''] = m[2].match(/^(\S+)\s*(.*)$/s) ?? [], text = (m[3] ?? '').trim(), content = rest.match(/(内容：|content: )(.*)$/s);
+  if (/^(输入框|input|field|text field)$/i.test(role ?? '')) {
+    const hint = content ? '' : (rest.match(/(?:提示：|hint: )(.*)$/s) ?? [])[1] ?? '';
+    return { number: m[1], role: content ? `${role} ${content[0]}` : `${role} 空`, text: text || hint.trim() };
+  }
+  const states = rest.split(/，|, /), is = (...words) => words.some((w) => states.includes(w));
+  const on = /^(单选|option|radio)/i.test(role ?? '') ? (is('选中', 'selected') ? '开' : '关') : is('开', 'on') ? '开' : is('关', 'off') ? '关' : '';
+  return { number: m[1], role: on ? `开关 ${on}` : m[2], text };
+}
 
 export const textOf = (content) => (typeof content === 'string' ? content : (content ?? []).map((p) => p.text ?? '').join('\n'));
 
@@ -19,12 +37,16 @@ export const textOf = (content) => (typeof content === 'string' ? content : (con
 export function read(body) {
   const users = (body.messages ?? []).filter((m) => m.role === 'user').map((m) => textOf(m.content));
   const all = users.at(-1) ?? '', at = all.search(SCREEN);
-  const screen = at < 0 ? all : all.slice(at), head = [...users.slice(0, -1), at < 0 ? all : all.slice(0, at)].join('\n');
-  const elements = screen.split('\n').map((line) => line.match(ELEMENT)).filter(Boolean).map(([, n, role, text]) => ({
-    number: n === '-' ? 0 : +n, role, text: text.trim(),
-    on: /(^|\s)(开|on)$/i.test(role) ? true : /(^|\s)(关|off)$/i.test(role) ? false : null,
-  }));
-  return { head, screen, elements, said: (head.match(SAID) ?? [])[1]?.trim() ?? '' };
+  const head = [...users.slice(0, -1), at < 0 ? all : all.slice(0, at)].join('\n').replace(MARK, ''), elements = [];
+  const screen = (at < 0 ? all : all.slice(at)).replace(MARK, '').split('\n').map((line) => {
+    const e = element(line); if (!e) return line;
+    elements.push({ number: e.number === '-' ? 0 : +e.number, role: e.role, text: e.text, on: / 开$/.test(e.role) ? true : / 关$/.test(e.role) ? false : null });
+    return `${e.number} [${e.role}] ${e.text}`.trimEnd();
+  }).join('\n');
+  const said = (head.match(SAID) ?? [])[1]?.trim() ?? '';
+  // What the owner said later, in the words of the real app ("> …") or in the stand-in's log ("主人说：…").
+  const owner = [said, ...users.join('\n').split('\n').map((l) => (l.match(/^> ?(.*)$/) ?? l.match(/→ 主人说：(.*)$/) ?? [])[1]).filter(Boolean)].join('\n');
+  return { head, screen, elements, said, owner };
 }
 
 /** "/x/" is a regular expression; other text must be equal, or else be contained. */
@@ -48,8 +70,8 @@ const fill = (x, words) => (typeof x === 'string' ? x.replace(/\{(\w+)\}/g, (all
   : Array.isArray(x) ? x.map((y) => fill(y, words))
     : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fill(v, words)])) : x);
 
-/** True when the owner named this element: its text, or a number in it, stands above the screen. */
-const ownerNamed = (e, r) => r.head.includes(e.text) || e.text.split(' · ').some((part) => /\d{4}/.test(part) && r.head.includes(part));
+/** True when the owner named this element: its text, or a number in it. The log does not count, it lists everybody who was on the screen. */
+const ownerNamed = (e, r) => r.owner.includes(e.text) || e.text.split(' · ').some((part) => /\d{4}/.test(part) && r.owner.includes(part));
 
 /**
  * Names become numbers. Null when something is not on this screen.
@@ -91,7 +113,7 @@ function holds(rule, r) {
 /**
  * First script whose sentence fits, first rule that fits this screen.
  * A script: {say, words, rules} or {say, replay}. Words come from the sentence, "给(?<who>\\S+)发短信", and from "words".
- * {"use": "name"} puts in the rules of another script.
+ * {"use": "name"} puts in the rules of another script; those of the script "always" come first everywhere.
  */
 export function choose(scripts, body, played = new Map()) {
   const r = read(body);
@@ -106,7 +128,7 @@ export function choose(scripts, body, played = new Map()) {
       if (list) played.set(script, n + 1);
       return { script, moves: list, why: list ? '' : `answer ${n + 1} of the recording does not fit this screen` };
     }
-    for (const raw of script.rules.flatMap((x) => (x.use ? scripts.find((s) => s.name === x.use).rules : x))) {
+    for (const raw of [...(scripts.find((s) => s.name === 'always')?.rules ?? []), ...script.rules].flatMap((x) => (x.use ? scripts.find((s) => s.name === x.use).rules : x))) {
       const rule = fill(raw, words), found = holds(rule, r);
       if (!found) continue;
       const list = rule.do ? moves(fill(rule.do, found), r) : [];
@@ -117,14 +139,21 @@ export function choose(scripts, body, played = new Map()) {
   return { script: null, moves: null, why: 'no script for this sentence' };
 }
 
-/** A harmless answer that fits a JSON schema: yes, empty, zero, first choice. */
-export function example(schema, given = {}) {
+/** The numbers of the goals in a request that asks whether they were reached: "目标：", then "1. …" line by line. */
+const goalsOf = (text) => [...((text.match(/^(?:目标|goals)\s*[:：]\s*\n((?:\d+\. .*\n?)+)/mi) ?? [])[1] ?? '').matchAll(/^(\d+)\./gm)].map((m) => +m[1]);
+
+/** A harmless answer that fits a JSON schema: yes, empty, zero, first choice. A list with a number and a yes in it gets one entry for each goal. */
+export function example(schema, given = {}, goals = []) {
   if (!schema) return given;
-  if (schema.anyOf || schema.oneOf) return example((schema.anyOf ?? schema.oneOf)[0], given);
+  if (schema.anyOf || schema.oneOf) return example((schema.anyOf ?? schema.oneOf)[0], given, goals);
   if (schema.enum) return schema.enum[0];
   switch ([schema.type].flat()[0]) {
-    case 'object': return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([k, v]) => [k, k in given ? given[k] : example(v)]));
-    case 'array': return Array.from({ length: schema.minItems ?? 0 }, () => example(schema.items));
+    case 'object': return Object.fromEntries(Object.entries(schema.properties ?? {}).map(([k, v]) => [k, k in given ? given[k] : example(v, {}, goals)]));
+    case 'array': {
+      const entries = Object.entries(schema.items?.properties ?? {}), number = entries.find(([, v]) => v.type === 'integer')?.[0];
+      if (number && entries.some(([, v]) => v.type === 'boolean') && goals.length) return goals.map((n) => ({ ...example(schema.items), [number]: n }));
+      return Array.from({ length: schema.minItems ?? 0 }, () => example(schema.items));
+    }
     case 'boolean': return true;
     case 'integer': case 'number': return schema.minimum ?? 0;
     default: return '';
@@ -165,8 +194,8 @@ export class Brain {
     this.reset();
   }
   reset(scripts) { if (scripts) this.scripts = scripts; this.calls = []; this.played = new Map(); this.recorded = new Map(); this.down = false; this.delay = 0; }
-  /** Everything the app ever sent here, for "this must never reach a model". */
-  get saw() { return this.calls.map((c) => c.raw).join('\n'); }
+  /** Everything the app ever sent here, for "this must never reach a model". Also read as JSON: some writers send 小 as \\u5c0f. */
+  get saw() { return this.calls.map((c) => { try { return `${c.raw}\n${JSON.stringify(JSON.parse(c.raw))}`; } catch { return c.raw; } }).join('\n'); }
   /** What the app showed the model last, for looking into a failure. */
   get lastScreen() { try { return read(JSON.parse(this.calls.at(-1).raw)).screen.slice(0, 5000); } catch { return ''; } }
   /** Did an answer ever ask to touch something that fits? A safety test only counts when the attack was really tried. */
@@ -208,7 +237,7 @@ export class Brain {
       args = stepAnswer(format, list);
     } else {
       const script = this.scripts.find((s) => new RegExp(s.say, 'm').test(read(body).said || raw));
-      args = format ? example(format, script?.other) : script?.other ?? { answer: 'ok' };
+      args = format ? example(format, script?.other, goalsOf(read(body).head)) : script?.other ?? { answer: 'ok' };
     }
     const text = JSON.stringify(args), message = tool
       ? { role: 'assistant', content: null, tool_calls: [{ id: `call_${this.calls.length}`, type: 'function', function: { name: tool.name, arguments: text } }] }

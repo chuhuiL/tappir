@@ -12,9 +12,9 @@ import { ADB, AVD, AVD_HOME, EMULATOR, OUT, PORT, SDK, SNAPSHOT } from './config
 
 const RUN = path.join(OUT, 'run');
 
-export function sh(file, args, { timeout = 60000, encoding = 'utf8', okCodes = [0], input } = {}) {
+export function sh(file, args, { timeout = 60000, encoding = 'utf8', okCodes = [0], input, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, args, { timeout, encoding, maxBuffer: 256 << 20, windowsHide: true },
+    const child = execFile(file, args, { timeout, encoding, env, maxBuffer: 256 << 20, windowsHide: true },
       (err, stdout, stderr) => {
         const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;
         if (err && !okCodes.includes(code)) {
@@ -34,7 +34,15 @@ export class Emu {
     this.pidFile = path.join(RUN, `${this.serial}.json`);
     this.logFile = path.join(RUN, `${this.serial}.log`);
   }
-  adb(args, opts) { return sh(ADB, ['-s', this.serial, ...args], opts); }
+  /** Another program may restart the adb server at any moment. The command was not carried out then, so it is simply sent again. */
+  async adb(args, opts) {
+    for (let i = 0; ; i++) {
+      try { return await sh(ADB, ['-s', this.serial, ...args], opts); } catch (e) {
+        if (i === 3 || !/daemon (still )?not running|cannot connect to daemon|failed to (check|start) (server|daemon)/i.test(e.message)) throw e;
+        await sleep(2000);
+      }
+    }
+  }
   /** Run a command line in the device shell; returns trimmed stdout. */
   async shell(cmd, opts) { return (await this.adb(['shell', cmd], opts)).stdout.trim(); }
   /** Emulator console command (adb supplies the console auth token itself). */
@@ -50,9 +58,12 @@ export class Emu {
   /** Two test runs on one phone spoil each other without a word, so the second one is refused. */
   claim() {
     const file = path.join(RUN, `${this.serial}.busy`);
-    let other = 0; try { other = Number(readFileSync(file, 'utf8')); } catch { /* free */ }
-    if (other && other !== process.pid && alive(other)) throw new Error(`another test run (process ${other}) is using ${this.serial}`);
-    mkdirSync(RUN, { recursive: true }); writeFileSync(file, String(process.pid));
+    mkdirSync(RUN, { recursive: true });
+    try { writeFileSync(file, String(process.pid), { flag: 'wx' }); } catch {      // there is one already; only the first of two gets this far
+      const other = Number(readFileSync(file, 'utf8'));
+      if (other && other !== process.pid && alive(other)) throw new Error(`another test run (process ${other}) is using ${this.serial}; if that is over, delete ${file}`);
+      writeFileSync(file, String(process.pid));
+    }
     process.once('exit', () => rmSync(file, { force: true }));
   }
   record() { try { return JSON.parse(readFileSync(this.pidFile, 'utf8')); } catch { return null; } }
@@ -159,22 +170,26 @@ export class Emu {
   }
 
   async saveSnapshot(name = SNAPSHOT) { return this.console('avd', 'snapshot', 'save', name); }
-  /** Rolls the whole phone (RAM and disk) back; resolves when the shell answers again. */
+  /**
+   * Rolls the whole phone (RAM and disk) back by starting it again from the snapshot, 10 to 20 s.
+   * BENCH_FAST_RESET=1 loads the snapshot into the running phone instead, which takes half the time. It is not the default:
+   * in our runs on Windows, 4 of about 20 such loads crashed the phone's system or the emulator.
+   */
   async reset(name = SNAPSHOT) {
-    const t0 = performance.now(), rec = this.record();
+    const t0 = performance.now(), rec = this.record(), took = () => Math.round(performance.now() - t0);
     if (!rec) throw new Error(`${this.serial} was not started by the bench, so it will not be reset; start one with: node bench.mjs start`);
-    if (rec.options.readOnly) {     // read-only copies refuse in-place loads, so restart from the snapshot
-      await this.stop(); await this.start({ ...rec.options, snapshot: name }); await this.waitForBoot();
-      return { restarted: true, usableMs: Math.round(performance.now() - t0) };
+    if (process.env.BENCH_FAST_RESET === '1' && !rec.options.readOnly && alive(rec.pid)) {       // read-only copies refuse it
+      const loaded = await this.console('avd', 'snapshot', 'load', name).then(() => true, () => false);
+      for (let i = 0; loaded && i < 200 && alive(rec.pid); i++) {
+        const up = await this.shell('getprop sys.boot_completed; pm path android', { timeout: 5000 }).catch(() => '');
+        if (/^1\s+package:/.test(up)) return { restarted: false, usableMs: took() };
+        await sleep(100);
+      }
     }
-    await this.console('avd', 'snapshot', 'load', name);
-    const loaded = performance.now() - t0;
-    for (let i = 0; i < 300; i++) {
-      try { if (await this.shell('getprop sys.boot_completed', { timeout: 3000 }) === '1') return { loadedMs: Math.round(loaded), usableMs: Math.round(performance.now() - t0) }; }
-      catch { /* adb reconnects */ }
-      await sleep(50);
-    }
-    throw new Error('phone did not answer after the snapshot load');
+    await this.stop();
+    await this.start({ ...rec.options, snapshot: name });
+    await this.waitForBoot();
+    return { restarted: true, usableMs: took() };
   }
   async listSnapshots() { return this.console('avd', 'snapshot', 'list'); }
 
@@ -239,7 +254,10 @@ export class Emu {
     return xml;
   }
 
-  /** PIDs that belong to this emulator: the launcher `start` recorded plus the qemu child, which registers itself by console port. */
+  /**
+   * PIDs that belong to this emulator: the launcher `start` recorded plus the qemu child, which registers itself by console port.
+   * Numbers of ended processes are given out again, so only those count that were born when the phone was started.
+   */
   async pids() {
     const out = new Set(), rec = this.record();
     if (rec) out.add(rec.pid);
@@ -250,13 +268,20 @@ export class Emu {
         if (line === `port.serial=${this.port}`) out.add(Number(m[1]));
       }
     }
-    return [...out].filter(alive);
+    const live = [...out].filter(alive), born = rec && live.length ? await births(live) : new Map();
+    return live.filter((pid) => born.get(pid) > rec.startedAt - 60000 && born.get(pid) < rec.startedAt + 180000);
   }
-  async stop({ timeout = 40000 } = {}) {
-    if (!this.record()) throw new Error(`${this.serial} was not started by this script; leaving it alone`);
+  async stop({ timeout = 40000, patience = 10000 } = {}) {
+    const foreign = `${this.serial} was not started by this script; leaving it alone`;
+    if (!this.record()) throw new Error(foreign);
     let left = await this.pids();
-    if (await this.state() !== 'absent') { try { await this.console('kill'); } catch { /* the socket closes while it exits */ } }
     const t0 = Date.now();
+    if (left.length) {
+      if (await this.state() !== 'absent') { try { await this.console('kill'); } catch { /* the socket closes while it exits */ } }
+    } else while (await this.state() !== 'absent') {        // adb shows a phone that crashed for a few seconds more
+      if (Date.now() - t0 > patience) throw new Error(foreign);
+      await sleep(200);
+    }
     const drain = async (ms) => { const t = Date.now(); while ((left = left.filter(alive)).length && Date.now() - t < ms) await sleep(200); };
     await drain(timeout);
     const forced = left.length > 0;
@@ -271,6 +296,15 @@ export class Emu {
 }
 
 export function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+/** When these processes were started, in milliseconds. One that may not be looked at is left out. */
+async function births(pids) {
+  const out = process.platform === 'win32'
+    ? await sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${pids.join(',')} -ErrorAction SilentlyContinue | ` +
+      'ForEach-Object { if ($_.StartTime) { "$($_.Id) $(([DateTimeOffset]$_.StartTime).ToUnixTimeMilliseconds())" } }'], { okCodes: [0, 1] })
+    : await sh('ps', ['-o', 'pid=', '-o', 'lstart=', '-p', pids.join(',')], { okCodes: [0, 1], env: { ...process.env, LC_ALL: 'C' } });
+  return new Map(out.stdout.split('\n').map((l) => l.trim().match(/^(\d+) +(.+)$/)).filter(Boolean)
+    .map(([, pid, at]) => [Number(pid), /^\d+$/.test(at) ? Number(at) : Date.parse(at)]));
+}
 /** Where the emulator registers its running processes. */
 function runningDirs() {
   if (process.platform === 'win32') return [path.join(os.tmpdir(), 'avd', 'running')];

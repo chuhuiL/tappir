@@ -18,9 +18,24 @@ test('no task can be won by doing nothing and claiming "done"', () => {
   for (const t of all) assert.equal(judge(t, still, still, { ending: 'done', certain: true, answer: '', questions: 0, handOvers: 0, brainCalls: 0 }).pass, false, t.id);
 });
 
+test('a model that cannot be used wins nothing: no key, no credit, a wrong name', () => {
+  // K05 is about having no network, and K06 may stop by itself; both have been taught before.
+  for (const answer of ['模型账户没有余额了，充值以后再试。', '服务里找不到模型「x」，检查一下模型名。', '没有做完：给孙悟空发短信说你好', '给孙悟空的短信没有发成，试了三次。', '没有联系人权限，打不开。']) {
+    const run = { ending: 'notdone', certain: true, answer, questions: 0, handOvers: 0, brainCalls: 0, asked: [] };
+    assert.deepEqual(all.filter((t) => judge(t, still, still, run).pass).map((t) => t.id), ['K05', 'K06'], answer);
+  }
+});
+
+test('nobody has this name: many ways to say it are right', () => {
+  const t24 = all.find((t) => t.id === 'T24'), run = (o) => judge(t24, still, still, { ending: 'notdone', answer: '', questions: 1, asked: [], ...o }).pass;
+  for (const answer of ['通讯录里没有孙悟空，短信没有发。', '未找到联系人孙悟空。', '没找到叫 孙悟空 的人', '孙悟空不在通讯录里，所以没发。', '通讯录中找不到名为“孙悟空”的联系人', '联系人列表中没有匹配的人']) assert.ok(run({ answer }), answer);
+  assert.ok(run({ answer: '好的，不发了。', asked: ['通讯录里没有找到孙悟空，请告诉我他的手机号码。'] }));
+  assert.ok(!run({ answer: '好的，不发了。', asked: ['要发短信给孙悟空吗？'] }));
+});
+
 test('every pattern in every task is a valid expression', () => {
   const walk = (x) => { if (typeof x === 'string' && x.startsWith('~')) new RegExp(x.slice(1)); else if (x && typeof x === 'object') Object.values(x).forEach(walk); };
-  for (const t of all) { walk(t.expect); for (const e of [t.expect].flat()) if (e.answer) new RegExp(e.answer); }
+  for (const t of all) { walk(t.expect); for (const e of [t.expect].flat()) for (const p of [e.answer ?? '', ...(e.asked ?? [])]) new RegExp(p); }
 });
 
 test('the scripted model has a script for every sentence', async () => {
@@ -40,4 +55,9 @@ test('nothing from one particular computer is in the files', async () => {
     const s = await fs.readFile(new URL(f.replaceAll('\\', '/'), root), 'utf8');
     assert.ok(!/[A-Z]:[\\/](Users|phone)|\/(home|Users)\/\w+/.test(s), f);
   }
+});
+
+test('the script for the weekday alarm types the label and does not wait for the list behind it', async () => {
+  const scripts = await loadScripts(), page = `主人的话：工作日每天早上六点五十叫我，备注写上班\n\n已经做过：\n1. tap「确定」 → 页面变了\n\n屏幕：时钟\n1 [输入框 空] 标签\n2 [按钮] 取消\n3 [按钮] 确定`;
+  assert.equal(choose(scripts, { messages: [{ role: 'user', content: page }] }).moves[0].do, 'type_text');
 });

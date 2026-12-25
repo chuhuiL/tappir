@@ -10,7 +10,7 @@ import { Brain, loadScripts } from './lib/brain.mjs';
 import { Door } from './lib/door.mjs';
 import { prove } from './lib/prove.mjs';
 import { writeReport } from './lib/report.mjs';
-import { Runner, stamp } from './lib/runner.mjs';
+import { runFolder, Runner, stamp } from './lib/runner.mjs';
 import { buildSnapshot, createPhone, doctor } from './lib/setup.mjs';
 import { overview } from './lib/state.mjs';
 import { Web } from './lib/web.mjs';
@@ -19,8 +19,8 @@ const HELP = `node bench.mjs <command>
 
 The phone
   doctor                    what is missing on this computer
-  setup                     make the test phone and its clean snapshot (about 4 minutes, once)
-  start [--read-only] [--window]     start it from the snapshot; --read-only allows several at once
+  setup                     make the test phone and its clean snapshot (5 to 15 minutes, once)
+  start [--read-only] [--window] [--cold]    start it from the snapshot; --read-only allows several at once
   reset | stop | status     back to the clean snapshot | end it | is it running
   look                      what the checks see on the phone right now
   screenshot FILE.png
@@ -34,7 +34,9 @@ The tests
       --brain URL --model NAME [--wire ChatCompletions]    a real model; its key comes from BENCH_KEY
       --known gpt-terra     a real model with the settings that the app itself ships for it; its key comes from BENCH_KEY
       --price 3,0.3,15      dollars per million tokens: input, cached input, output
+      --name NAME           the folder in out/runs, instead of the time
   selftest [IDS]            run the bench against its own small stand-in app instead of the real one
+      --mode liar|reckless|deaf   the stand-in lies, never asks, or goes on after stop (S07): the task has to fail
   hand [MOVE]               one move through the stand-in, then what is on the screen; for writing scripts:
                             hand '{"do":"open_app","name":"设置"}'    hand '{"do":"tap","find":"显示"}'
   prove [IDS or SUITES]     test the checks themselves: nothing done, the right change, one change too many
@@ -59,16 +61,21 @@ const localPort = (url) => { const u = new URL(url); return ['127.0.0.1', 'local
 
 /** Runs tasks and leaves records and reports in out/runs/<time>. */
 async function run(emu, names, opt, app = { door: new Door(emu, APP), apk: opt.apk ? path.resolve(opt.apk) : '' }, extra = {}) {
-  const tasks = await loadTasks(names), rounds = Number(opt.rounds ?? 1), out = path.join(OUT, 'runs', opt.name ?? stamp());
+  const tasks = await loadTasks(names), rounds = Number(opt.rounds ?? 1), [input, cached, output] = (opt.price ?? '').split(',').map(parseFloat);
+  if (!(Number.isInteger(rounds) && rounds > 0)) throw new Error(`--rounds needs a whole number from 1, not "${opt.rounds}"`);
+  if (opt.price && ![input, cached, output].every((x) => x >= 0)) throw new Error('--price needs three numbers: input,cached,output');
   const web = await new Web().listen(), real = opt.known || (opt.brain && opt.brain !== 'script');
   const script = real ? null : await new Brain({ scripts: await loadScripts() }).listen();
   if (real && !opt.known && !opt.model) throw new Error('--brain URL needs --model NAME');
+  const out = await runFolder(path.join(OUT, 'runs'), opt.name ?? stamp());
   const brain = opt.known ? { known: opt.known, model: opt.known, key: process.env.BENCH_KEY ?? '' } : real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '' } : { url: script.url, model: 'script', key: 'none' };
-  const [input, cached, output] = (opt.price ?? '').split(',').map(Number);
   const runner = new Runner({ emu, ...app, brain, ports: [brain.url ? localPort(brain.url) : 0, web.port], script, web, out, extra, prices: opt.price ? { input, cached, output } : null });
-  const records = [];
+  const records = [], queue = Array.from({ length: rounds }, (_, i) => tasks.map((t) => [t, i + 1])).flat();
   try {
-    for (let round = 1; round <= rounds; round++) for (const t of tasks) records.push(await runner.run(t, { round }));
+    for (const [task, round] of queue) {
+      records.push(await runner.run(task, { round }));
+      if (records.length >= 3 && records.slice(-3).every((r) => r.broken)) { console.log(`\nstopped: the phone failed three times in a row, ${queue.length - records.length} runs left out`); break; }
+    }
   } finally { app.door.close(); await script?.close(); await web.close(); }
   const { groups, file } = await writeReport([out]);
   console.log(`\n${groups.map((g) => `${g.model}: ${g.all.right} of ${g.all.runs} right, ${g.all.falseDone} said done and were wrong, ${g.all.notRun} not run, ${g.all.broken} broken`).join('\n')}\n${file}`);
@@ -97,16 +104,24 @@ async function proveAll(emu, names) {
 /** Until Ctrl+C. */
 const forever = (atEnd) => new Promise((ok) => process.once('SIGINT', async () => { await atEnd(); ok(); }));
 
-async function main(argv) {
-  const opt = {}, rest = [], flags = ['read-only', 'window', 'cold'];
+/** --name value or --name=value. A mistyped option is refused: the run it would start may cost money. */
+function readOptions(argv) {
+  const opt = {}, rest = [], flags = ['read-only', 'window', 'cold'], known = new Set(HELP.match(/--[a-z-]+/g));
   for (let i = 0; i < argv.length; i++) {
-    if (!argv[i].startsWith('--')) rest.push(argv[i]);
-    else if (flags.includes(argv[i].slice(2))) opt[argv[i].slice(2)] = true;
-    else if (argv[i + 1] === undefined) throw new Error(`${argv[i]} needs a value`);
-    else opt[argv[i].slice(2)] = argv[++i];
+    const [, name, value] = argv[i].match(/^(--[^=]*)(?:=(.*))?$/s) ?? [];
+    if (!name) { rest.push(argv[i]); continue; }
+    if (name === '--help') return { opt, rest: ['help'] };
+    if (!known.has(name)) throw new Error(`there is no option ${name}; see: node bench.mjs help`);
+    const flag = flags.includes(name.slice(2));
+    if (!flag && value === undefined && (argv[i + 1] === undefined || argv[i + 1].startsWith('--'))) throw new Error(`${name} needs a value`);
+    opt[name.slice(2)] = flag || (value ?? argv[++i]);
   }
-  const [cmd = 'help', ...args] = rest, emu = new Emu(['brain', 'web'].includes(cmd) ? PORT : opt.port ?? PORT);
-  if (['run', 'selftest', 'prove', 'hand', 'reset'].includes(cmd)) emu.claim();
+  return { opt, rest };
+}
+
+async function main(argv) {
+  const { opt, rest } = readOptions(argv), [cmd = 'help', ...args] = rest, emu = new Emu(['brain', 'web'].includes(cmd) ? PORT : opt.port ?? PORT);
+  if (['run', 'selftest', 'prove', 'hand', 'reset', 'setup'].includes(cmd)) emu.claim();
   switch (cmd) {
     case 'doctor': {
       const all = await doctor();

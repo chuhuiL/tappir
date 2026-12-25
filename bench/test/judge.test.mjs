@@ -105,3 +105,8 @@ test('"may" allows a change without asking for it, and only that one', () => {
   assert.deepEqual(judgePhone(task, phone(), phone({ drafts: [{ body: 'x' }] })), []);
   assert.equal(judgePhone(task, phone(), phone({ drafts: [{ body: 'x' }], sent: [{ to: '1' }] })).length, 1);
 });
+
+test('settings pushed by a server do not count, others with similar names do', () => {
+  const after = phone({ serverSettings: ['settings.global.job_constants'] }); Object.assign(after.settings, { 'global.job_constants': 'x', 'global.job': '1' });
+  assert.deepEqual(changes(phone(), after).map((c) => c.what), ['settings.global.job']);
+});
