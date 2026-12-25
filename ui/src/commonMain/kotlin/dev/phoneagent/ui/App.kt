@@ -372,7 +372,7 @@ private fun FirstRun(ports: AppPorts) {
     var passed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val open = setup.filter { it.needed && !it.done && it.id.name !in passed }.map { it.id }
     val total = rememberSaveable(setup.isEmpty()) { open.size }
-    LaunchedEffect(setup.isEmpty(), open.isEmpty()) {
+    LaunchedEffect(setup.isEmpty(), open.isEmpty(), passed) {
         // No steps at all: most likely they are not known yet.
         if (setup.isEmpty()) delay(3000)
         if (open.isEmpty()) scope.store(notices) { ports.settings.update { it.copy(setupDone = true) } }

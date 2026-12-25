@@ -605,6 +605,20 @@ class InteractionTest {
         assertEquals("到家了", ports.shortcuts.all.value.last().name)
     }
 
+    /** Leaving the first run is stored as well. When that fails, another tap has to try again. */
+    @Test
+    fun theFirstRunCanBeLeftOnceThereIsRoomAgain() {
+        val ports = FakePorts(settings = Settings(), setup = demo.setup(Platform.Android, done = false).take(1))
+        ports.storing = { error("no space left on device") }
+        onStage(ports) {
+            tap("以后再说")
+            onNodeWithText("没存上。看看手机是不是满了，再试一次。").assertExists()
+            ports.storing = {}
+            tap("以后再说")
+            assertTrue(ports.settings.settings.value.setupDone)
+        }
+    }
+
     /** The list of steps may still be on its way when the window opens. */
     @Test
     fun theFirstRunIsNotSkippedWhileNothingIsKnownYet() {
