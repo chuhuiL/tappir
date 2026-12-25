@@ -25,7 +25,7 @@ internal class FinishCheck(private val words: Words) {
         val why = when {
             screen.dialogOpen -> words.dialogOpen(screen.title)
             // Some apps save by themselves, so the same text is held against the model once only.
-            open.isNotEmpty() -> words.unsent(open.entries.joinToString("，") { (k, v) -> "$k: ${v.short(30)}" }).takeIf { told.add(open.toString()) }
+            open.isNotEmpty() -> words.unsent(words.list(open.map { (k, v) -> "$k: ${v.short(30)}" })).takeIf { told.add(open.toString()) }
             task.log.none { it.worked } && !question(task.said) -> words.nothingDone().takeIf { told.add("nothing") }
             else -> return null
         }

@@ -318,7 +318,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Found.Yes -> found
             is Found.No -> return refuse(asked, null, found.why)
         }
-        alreadySubmitted(move, element)?.let { return refuse(move, element, words.already(it.step, it.fields.values.joinToString("，")), deadEnd = true) }
+        alreadySubmitted(move, element)?.let { return refuse(move, element, words.already(it.step, words.list(it.fields.values)), deadEnd = true) }
         objection(move, element)?.let { return refuse(move, element, it) }
         if (!ownerAgrees(move, element)) return false
 
@@ -440,7 +440,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Move.Hold -> if (move.element > 0) onScreen(move.element) { e -> move.copy(e.number, null, move.target.ifBlank { e.text }) }
                 else if (ok(move.at) && brain.info.seesPictures) Found.Yes(move, null) else Found.No(words.noPlace())
             is Move.Type -> {
-                fun into(e: Element) = move.copy(e.number, target = move.target.ifBlank { fieldName(e) })
+                fun into(e: Element) = move.copy(e.number, target = move.target.ifBlank { e.text.ifBlank { e.hint } })
                 if (move.element > 0) {
                     val found = onScreen(move.element, ::into)
                     if (found is Found.Yes && found.element?.canType != true) Found.No(words.notAField(move.element)) else found
@@ -512,7 +512,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             move is Move.OpenPage -> Repeats.whileTyping(task, null, title, move.values.values)
             move == Move.Enter || (move is Move.Tap && element != null && !element.canType && submits(element.text)) -> {
                 val inputs = screen.elements.filter { it.canType && !isSearch(it) }.map { it.content }.filter { it.isNotBlank() }
-                if (inputs.isEmpty() && task.typed.isEmpty()) Repeats.nothingSince(task, screen.app)
+                if (inputs.isEmpty() && task.typed.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty())
                 else Repeats.beforeSubmit(task, screen.app, title, task.typed.values.ifEmpty { inputs })
             }
             else -> null
@@ -670,6 +670,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         if (passage !is Passage.Moved || passage.touch == Touch.Refused) return false
         val moved = !eyes.settle(before, Move.Scroll(direction), emptyMap()).nothing && screen.fingerprint != before.fingerprint
         depth = if (moved) scrolledTo(direction) else if (direction == Direction.Up) 0 else depth
+        if (!strong && wholePage.knows(screen)) wholePage.add(screen)
         return moved
     }
 
@@ -680,18 +681,18 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             if (!screen.moreBelow || screen.dialogOpen || screen.blind) return Offer(screen)
             report.show(Phase.Acting, words.readingList, task)
             wholePage.start(screen)
-            var pages = 0
-            while (pages++ < 6 && scroll(Direction.Down) && wholePage.knows(screen)) wholePage.add(screen)
+            for (page in 1..6) if (!scroll(Direction.Down) || !wholePage.knows(screen)) break
         }
         return wholePage.offer(screen)
     }
 
     private suspend fun bringIntoView(number: Int, offer: Offer): Element? {
         val selector = offer.far[number] ?: return null
-        val direction = if (offer.isAbove(number)) Direction.Up else Direction.Down
-        repeat(8) {
-            if (!scroll(direction)) return null
-            reader.find(screen, selector)?.takeIf { it.number > 0 }?.let { return it }
+        for (direction in listOf(Direction.Up, Direction.Down)) {
+            var pages = 0
+            while (pages++ < 8 && (direction == Direction.Down || depth > 0) && scroll(direction)) {
+                reader.find(screen, selector)?.takeIf { it.number > 0 }?.let { return it }
+            }
         }
         return null
     }
@@ -704,10 +705,10 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private fun appOf(move: Move, screen: Screen) = if (move is Move.OpenApp) move.name else screen.app
 
     private fun addPage() {
-        val inside = screen.elements.map { it.text }.filter { it.isNotBlank() && it != screen.title }.take(3).joinToString("、") { it.short(12) }
+        val inside = screen.elements.map { it.text }.filter { it.isNotBlank() && it != screen.title }.take(3).map { it.short(12) }
         val name = screen.title.ifBlank { screen.raw.appName }
-        if (name.isBlank() || task.pages.any { it.substringBefore("（") == name }) return
-        task = task.copy(pages = (task.pages + (if (inside.isEmpty()) name else "$name（$inside）").short(60)).takeLast(30))
+        if (name.isBlank() || task.pages.any { it == name || it.startsWith(name + words.aside("").first()) }) return
+        task = task.copy(pages = (task.pages + (if (inside.isEmpty()) name else name + words.aside(words.list(inside))).short(60)).takeLast(30))
     }
 
     private companion object {

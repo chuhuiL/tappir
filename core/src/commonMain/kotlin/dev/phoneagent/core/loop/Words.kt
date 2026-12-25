@@ -15,6 +15,10 @@ import kotlinx.datetime.isoDayNumber
 internal class Words(val lang: Lang) {
     private fun t(zh: String, en: String) = if (lang == Lang.Zh) zh else en
 
+    fun list(items: Collection<String>) = items.joinToString(t("、", ", "))
+
+    fun aside(s: String) = t("（$s）", " ($s)")
+
     private fun q(s: String) = if (lang == Lang.Zh) "「$s」" else "“$s”"
 
     // ---- For the owner: what is going on
@@ -63,7 +67,7 @@ internal class Words(val lang: Lang) {
             is Move.Drag -> t("拖动$x", "Dragged $x")
             is Move.OpenApp -> t("打开${move.name}", "Opened ${move.name}")
             is Move.OpenPage -> t("打开${move.name}", "Opened ${move.name}") +
-                if (move.values.isEmpty()) "" else move.values.entries.joinToString("，", "（", "）") { "${it.key}: ${it.value.short(30)}" }
+                if (move.values.isEmpty()) "" else aside(list(move.values.map { "${it.key}: ${it.value.short(30)}" }))
             Move.Back -> t("返回", "Went back")
             Move.Home -> t("回到桌面", "Went home")
             Move.Enter -> t("按回车", "Pressed enter")
@@ -88,7 +92,7 @@ internal class Words(val lang: Lang) {
     val forget get() = t("算了", "Never mind")
     val useIt get() = t("可以用", "Use it")
     val wrong get() = t("不对", "That's wrong")
-    val again get() = t("再点一次", "Tap it again")
+    val again get() = t("再来一次", "Do it again")
     val better get() = t("先别", "Don't")
     val begin get() = t("开始", "Start")
     val notNow get() = t("不了", "Not now")
@@ -145,7 +149,7 @@ internal class Words(val lang: Lang) {
     /** What the phone keeps from this task. */
     private fun soFar(log: List<LogLine>): String {
         val kept = log.filter { it.worked && it.risk >= Risk.Edit }.map { it.did }.distinct().takeLast(3)
-        return if (kept.isEmpty()) "" else t("已经做了：${kept.joinToString("、")}。", " Already done: ${kept.joinToString("; ")}.")
+        return if (kept.isEmpty()) "" else t("已经做了：${list(kept)}。", " Already done: ${kept.joinToString("; ")}.")
     }
 
     // ---- For the model: result lines
@@ -159,7 +163,7 @@ internal class Words(val lang: Lang) {
     fun ownerDid(page: String) = t("主人自己做了这一步。现在是 $page", "The owner did this step. Now at $page")
     fun fieldSays(text: String) = t("输入框里现在是${q(text.short(60))}，和要输入的不一样", "The field now says ${q(text.short(60))}, which is not what was typed")
     fun wholeList(rows: List<String>, complete: Boolean) =
-        (if (complete) t("从上到下（全部）：", "All rows from top to bottom: ") else t("从上到下（后面还有，没读完）：", "Rows from top to bottom, more were not read: ")) + rows.joinToString("；").short(3000)
+        (if (complete) t("从上到下（全部）：", "All rows from top to bottom: ") else t("从上到下（后面还有，没读完）：", "Rows from top to bottom, more were not read: ")) + rows.joinToString(t("；", "; ")).short(3000)
     fun listPart(n: Int, of: Int, text: String) = t("刚读完的列表（$n/$of）：$text", "The list just read ($n/$of): $text")
     fun listBelow() = t("整个列表读完了，只给你看这一次。要用的内容记进 note。", "The whole list was read and is shown only this once. Put what you need in the note.")
 

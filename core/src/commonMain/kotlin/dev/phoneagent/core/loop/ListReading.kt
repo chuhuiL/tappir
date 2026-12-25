@@ -49,8 +49,6 @@ internal class Offer(
     fun onDisplay(number: Int): Element? = if (here == null) shown.element(number) else here[number]
 
     fun numberOf(real: Int): Int? = if (here == null) real else here.entries.firstOrNull { it.value.number == real }?.key
-
-    fun isAbove(number: Int) = here != null && number < (here.keys.minOrNull() ?: 0)
 }
 
 /**
@@ -58,11 +56,13 @@ internal class Offer(
  * it searched the visible rows again and again until the steps ran out.
  */
 internal class WholePage(private val reader: ScreenReader) {
-    private class Row(val element: Element, val selector: Selector)
+    private class Row(var element: Element, var selector: Selector)
 
     private var page: Screen? = null
     private var mark: PageMark? = null
     private val rows = mutableListOf<Row>()
+    /** In the newest look. */
+    private var visible = setOf<Selector>()
 
     fun knows(screen: Screen): Boolean {
         val p = page ?: return false
@@ -79,22 +79,29 @@ internal class WholePage(private val reader: ScreenReader) {
         add(screen)
     }
 
-    fun add(screen: Screen) {
-        for (e in screen.elements) {
-            val s = selector(screen, e)
-            if (rows.none { it.selector == s }) rows += Row(e, s)
+    /** After every scroll. */
+    fun add(screen: Screen) = add(screen, scrolled = true)
+
+    private fun add(screen: Screen, scrolled: Boolean) {
+        val now = screen.elements.map { it to selector(screen, it) }
+        for ((e, s) in now) {
+            val row = rows.firstOrNull { it.selector == s }
+                // "WLAN · 关" that says "WLAN · 开" now is still one row.
+                ?: rows.firstOrNull { r -> !scrolled && r.selector in visible && r.element.role == e.role && r.element.box == e.box && now.none { it.second == r.selector } }
+            if (row == null) rows += Row(e, s) else { row.element = e; row.selector = s }
         }
+        visible = now.map { it.second }.toSet()
     }
 
     fun offer(screen: Screen): Offer {
         if (!knows(screen)) return Offer(screen)
-        add(screen)
-        val visible = screen.elements.associateBy { selector(screen, it) }
+        add(screen, scrolled = false)
+        val inSight = screen.elements.associateBy { selector(screen, it) }
         val here = mutableMapOf<Int, Element>()
         val far = mutableMapOf<Int, Selector>()
         var n = 0
         val list = rows.map { row ->
-            val now = visible[row.selector]
+            val now = inSight[row.selector]
             val e = now ?: row.element
             if (e.number == 0 || e.role == Role.Title) return@map e.copy(number = 0)
             n++

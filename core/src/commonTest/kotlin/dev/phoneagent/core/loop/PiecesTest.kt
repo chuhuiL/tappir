@@ -55,6 +55,15 @@ class PiecesTest {
     }
 
     @Test
+    fun theNextButtonOfAPageThatAsksMoreIsNotARepeat() {
+        val saved = LogLine(4, Move.Tap(2), "点「保存」", "", "contacts", trace = Trace(PageMark("contacts"), Selector(Role.Button, "保存")))
+        val task = TaskRecord("t", "", Lang.Zh, 0, log = listOf(saved), submitted = listOf(Submitted(4, "contacts", mapOf("姓名" to "赵敏"))))
+        assertNotNull(Repeats.sameButton(task, "contacts", "保存"))
+        assertNull(Repeats.sameButton(task, "contacts", "完成"))
+        assertNull(Repeats.sameButton(task.copy(log = listOf(saved, saved.copy(step = 5))), "contacts", "保存"), "it did something else since")
+    }
+
+    @Test
     fun appNames() {
         val apps = listOf(AppInfo("a", "日历"), AppInfo("b", "时钟", listOf("Clock")), AppInfo("c", "微信"), AppInfo("d", "微信读书"))
         assertEquals("b", Names.app("clock", apps)?.id)

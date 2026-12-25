@@ -290,6 +290,25 @@ class AgentLoopTest {
         assertEquals("第2项", list.opened)
     }
 
+    @Test
+    fun aMergedListShowsTheNewStateOfASwitch() = runTest {
+        val on = mutableSetOf<Int>()
+        var top = 0
+        val rig = Rig(this, FakePage("settings", "设置", "全部", {
+            (top until top + 3).map { i -> row(i - top + 1, "第 $i 项 · ${if (i in on) "开" else "关"}") } +
+                RawNode(99, kind = NodeKind.List, scrollable = true, state = if (top < 5) "more" else "", box = Box(0.0, 0.0, 1.0, 1.0))
+        }) { m, n ->
+            if (m is Move.Scroll) top = if (m.direction == Direction.Down) minOf(top + 2, 5) else maxOf(top - 2, 0)
+            if (m is Move.Tap && n != null) on += top + n.ref - 1
+        })
+        val brain = ScriptedBrain(false, tap("第 1 项 · 关"), tap("第 6 项 · 关"), say(Move.Done("好了")))
+        rig.run(brain)
+        assertEquals(setOf(1, 6), on)
+        val rows = brain.inputs[2].screen.elements.map { it.text }
+        assertEquals(8, rows.size, "$rows")
+        assertTrue("第 1 项 · 开" in rows && "第 6 项 · 开" in rows, "$rows")
+    }
+
     // ---- Loops and limits
 
     @Test

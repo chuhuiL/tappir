@@ -21,9 +21,11 @@ internal object Repeats {
             now.any { it.length >= 4 || it.length >= 2 && !it.all(Char::isDigit) } && (old.containsAll(now) || now.containsAll(old))
         }
 
-    /** 发送 pressed again on the emptied page, straight after it was sent. */
-    fun nothingSince(task: TaskRecord, app: String): Submitted? =
-        task.submitted.lastOrNull()?.takeIf { s -> s.app == app && task.log.none { it.step > s.step && it.worked } }
+    /** The same button again on the emptied page, straight after it sent something. */
+    fun sameButton(task: TaskRecord, app: String, label: String): Submitted? = task.submitted.lastOrNull()?.takeIf { s ->
+        s.app == app && task.log.none { it.step > s.step && it.worked } &&
+            task.log.firstOrNull { it.step == s.step }?.trace?.selector?.text.orEmpty() == label
+    }
 
     private fun find(
         task: TaskRecord, app: String?, title: String, values: Collection<String>,
