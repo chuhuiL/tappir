@@ -228,7 +228,9 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         if (page.app in Apps.phoneBooks && PHONE_WORDS.fits(label)) found(Deed.Call)
         if (MONEY_WORDS.fits(label) && (label.core != label.bare || button && e?.role != Role.Tab && page.anyPrice) || button && label.amount && AMOUNT_VERBS.matches(label.core)) found(Deed.Pay)
         if (page.draft.isNotEmpty()) for (w in DRAFT_WORDS) if (w.fits(label)) found(w.deed)
-        if (PRICE_WORDS.fits(label)) found(if (page.price != null || label.amount) Deed.Pay else Deed.Submit)
+        // 去报名 only opens the page where it happens.
+        if (PRICE_WORDS.fits(label) && !label.core.startsWith("去")) found(if (page.price != null || label.amount || page.mentions(EVERY_MONTH)) Deed.Pay else Deed.Submit)
+        if (TO_TRASH.matches(label.core)) found(Deed.Delete)
         if (page.app in Apps.stores && (STORE_WORDS.fits(label) || label.amount && label.core.isEmpty())) found(if (label.amount) Deed.Pay else Deed.Install)
         if (ACCEPT.matches(label.core)) found(if (page.mentions(TERMS)) Deed.Agree else Deed.Accept)
         val d = deed ?: return null
@@ -278,8 +280,8 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     /** 确定, OK, Next: the class comes from what the page or the dialog says. */
     private fun confirmed(page: Page, e: Element?, label: Label): Deed {
         val around = page.around(e)
-        // 下一步 under the title 发布笔记 only goes on. Under 注销账号 it is still not our business.
-        val said = deedSaid(around)?.takeUnless { !page.screen.dialogOpen && goesOn(label) && it.risk == Risk.ReachOut }
+        // 下一步 under the title 发布笔记 only goes on, 完成 closes the note "发送周报". Under 注销账号 it is still not our business.
+        val said = deedSaid(around)?.takeUnless { !page.screen.dialogOpen && (goesOn(label) || label.core == "完成" || label.core == "done") && it.risk == Risk.ReachOut }
         val deed = when {
             page.login -> Deed.Password
             page.asksCode -> Deed.Code

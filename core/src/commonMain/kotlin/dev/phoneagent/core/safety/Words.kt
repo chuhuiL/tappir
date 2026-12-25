@@ -154,7 +154,7 @@ internal val FIXED_WORDS = listOf(
     Words(Deed.Uninstall, start = "卸载|解除安装|删除应用|删除app|uninstall|delete app|remove app"),
     Words(Deed.Agree, whole = "同意|我同意|同意并|同意并继续|同意并加入|同意并使用|同意协议|阅读并同意|agree|i agree|agree and continue|agree & continue|accept & continue|accept and continue|accept terms|i accept",
         start = "我已阅读并同意|已阅读并同意|阅读并同意|同意《|同意用户协议|同意服务条款|同意隐私|i have read and agree|i agree to"),
-    Words(Deed.CancelBooking, start = "取消订单|取消预订|取消预约|取消订阅|取消行程|取消续费|取消会员|确认取消|退订|退票|cancel order|cancel booking|cancel reservation|cancel subscription|cancel membership|cancel trip|cancel ride|cancel appointment|cancel plan|confirm cancellation|unsubscribe"),
+    Words(Deed.CancelBooking, start = "取消订单|取消预订|取消预约|取消订阅|取消行程|取消续费|取消会员|确认取消|退订|退票|cancel order|cancel booking|cancel reservation|cancel subscription|cancel membership|cancel trip|cancel ride|cancel appointment|cancel plan|confirm cancellation|finish cancellation|complete cancellation|unsubscribe"),
     Words(Deed.ConfirmReceipt, start = "确认收货|confirm delivery|confirm receipt"),
 
     Words(Deed.SendMessage, whole = "发出|寄出", start = "发送|传送|定时发送|安排发送|send|schedule send|schedule message"),
@@ -162,8 +162,8 @@ internal val FIXED_WORDS = listOf(
     Words(Deed.Post, start = "发布|发表|张贴|发弹幕|发送弹幕|post|publish|go live|tweet"),
     Words(
         Deed.Submit,
-        whole = "提交|送出|交卷|沟通|立即沟通|打招呼|打个招呼|投递|投简历|投递简历|应聘|立即申请|申请职位|申请退款|退款|submit|turn in|say hi|say hello|apply now|easy apply|quick apply|hand in|request refund",
-        start = "送出|提交申请|提交审核|提交表单|提交反馈|提交评价|submit application|submit form|submit review|submit request|submit feedback|send application|apply for this job|apply to this job",
+        whole = "交卷|沟通|立即沟通|打招呼|打个招呼|投递|投简历|投递简历|应聘|立即申请|申请职位|申请退款|退款|submit|turn in|say hi|say hello|apply now|easy apply|quick apply|hand in|request refund",
+        start = "送出|提交|submit application|submit form|submit review|submit request|submit feedback|send application|apply for this job|apply to this job",
     ),
     Words(Deed.Call, whole = "拨号|打电话|语音通话|视频通话|视讯通话|音视频通话|语音聊天|视频聊天|免费通话|dial|voice call|video call|audio call|start call|facetime|sos",
         start = "拨打|呼叫|紧急呼叫|回拨|重拨|回电|接听|接受通话|接受视频|发起通话|发起语音|发起视频|开始通话|开始语音|开始视频通话|call|emergency call|emergency sos|dial|redial|answer call|accept call|start video call|start voice call|start audio call|voice call|video call|audio call|hd voice call"),
@@ -171,7 +171,7 @@ internal val FIXED_WORDS = listOf(
     Words(Deed.Join, whole = "加入|加入群聊|加入群组|申请加入|加入会议|加好友|加入好友|加为好友|添加好友|通过验证|添加到通讯录|join|join group|join now|join meeting|join chat|add friend|send friend request"),
     Words(Deed.Leave, whole = "退出群聊|退群|退出群|离开群组|离开群聊|离开聊天室|离开频道|离开社区|解散群聊|解散群|退出群组|退出小组|退出圈子|退出频道|退出社区|退出团队|退出家庭|拉黑|加入黑名单|屏蔽此人|封锁|block|leave group|leave chat|leave channel|leave community|leave server|leave team|leave family|exit group|unfriend", start = "block contact|block number|block caller|report and block|block and report"),
     Words(Deed.Delete, whole = "撤回|收回|收回消息|收回讯息|删掉|扔掉",
-        start = "删除|移除|清除|移到回收站|移入回收站|移至回收站|放入回收站|移动到回收站|移到废纸篓|移到最近删除|移至最近删除|从列表中移除|从列表移除|move to trash|move to bin|move to recently deleted|delete|remove|unsend"),
+        start = "删除|移除|清除|从列表中移除|从列表移除|move to trash|move to bin|move to recently deleted|delete|remove|unsend"),
 )
 
 /** Real only when something was typed and not yet sent: otherwise 评论 and Reply just open the box to write in. */
@@ -197,6 +197,9 @@ internal val SOCIAL_DRAFT_WORDS = Words(Deed.Post, whole = "分享|发微博|发
 
 /** The last page before something is shown to everybody. There 分享 doesn't just open a menu. */
 internal val NEW_POST = Regex("^(?:新帖子|新建帖子|发布|发帖|新快拍|new post|new reel|new story|create post)$")
+
+/** "Move 3 items to trash", 移动到回收站. */
+internal val TO_TRASH = Regex("^move .{1,24} to (?:the )?(?:trash|bin)$|^(?:移|放).{0,8}(?:回收站|废纸篓|最近删除)$")
 
 /** Only on an icon. As a row, Trash is the name of a folder. */
 internal val ICON_WORDS = Words(Deed.Delete, whole = "trash|bin|垃圾桶|废纸篓")
@@ -255,13 +258,16 @@ private val CONFIRMS = Regex("^(?:确认|确定|confirm ).+")
 
 private val PAY_VERBS = listOf("支付", "付款", "转账", "购买", "下单")
 
+/** "1-tap buy", but not "Ways to pay". */
+private val ENDS_IN_PAYING = Regex("^(?!(?:how|ways|where|when) to ).*\\b(?:pay|buy|purchase)$")
+
 /** For rows of a list, where the word may also be part of a message: only at the end. */
 internal fun endsWithPaying(label: Label) = paysInside(label) && PAY_VERBS.any(label.core::endsWith)
 
 /** Pay words may stand anywhere in a short button: 使用支付宝支付, 极速付款, 同意协议并支付. */
 internal fun paysInside(label: Label): Boolean {
     val t = BRANDS.replace(label.core, "")
-    return t.length <= 12 && PAY_VERBS.any { acts(t, it) } ||
+    return ENDS_IN_PAYING.containsMatchIn(t) && t.length <= 24 || t.length <= 12 && PAY_VERBS.any { acts(t, it) } ||
         label.amount && t.isEmpty() && label.core.isNotEmpty()
 }
 
@@ -338,6 +344,8 @@ internal val MESSAGE_FIELD = Regex("消息|短信|^信息$|^文本信息|评论|
 internal val COMMENT_FIELD = Regex("评论|回复|说点什么|说些什么|留言|弹幕|comment|reply|what's happening")
 internal val RECIPIENT_FIELD = Regex("^(?:收件人|收信人|接收人|接收者|联系人|发送至|发给|至|抄送|密送|to|to:|cc|bcc|recipients?|输入姓名.*|type names?.*|姓名、电话.*|type a name.*)[ ：:]*$")
 internal val TOTAL = Regex("合计|实付|应付|总计|需付|共计|订单金额|支付金额|付款金额|到手价|\\btotal\\b|amount due|you'll pay|you pay")
+/** A subscription: $11.99/month, ¥15/月. */
+internal val EVERY_MONTH = Regex("[¥￥$€£]\\s?\\d[\\d.,]{0,9}\\s?(?:/|per |a |每)\\s?(?:mo|week|year|yr|月|年|周|季)|(?:每|/)(?:月|年)[^\\d]{0,4}[¥￥]")
 internal val PAY_SHEET = Regex("支付方式|付款方式|收银台|免密|payment method|pay with")
 internal val PAID = Regex("(?:支付|付款|转账|交易|下单|充值|缴费)(?:成功|完成)|订单已提交|已支付成功|payment (?:successful|complete|received)|order (?:placed|confirmed)|thanks for your order|thank you for your (?:order|purchase)|you paid")
 internal val TERMS = Regex("协议|条款|隐私|政策|声明|terms|privacy|agreement|licen[cs]e|policy|conditions")
