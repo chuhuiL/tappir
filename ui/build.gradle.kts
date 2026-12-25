@@ -14,7 +14,7 @@ kotlin {
 
     android {
         namespace = "app.tappir.ui"
-        compileSdk { version = release(36) { minorApiLevel = 1 } }
+        compileSdk { version = release(37) { minorApiLevel = 1 } }
         minSdk = 30
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
         // Compose resources reach the APK only with this switch on.
@@ -37,6 +37,9 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.resources)
+            // Blur and bent light behind the glass, Apache-2.0.
+            implementation(libs.haze)
+            implementation(libs.haze.glass)
             // The back key and the back swipe, on both phones.
             implementation("org.jetbrains.compose.ui:ui-backhandler:${libs.versions.compose.multiplatform.get()}")
         }

@@ -1,9 +1,10 @@
 [versions]
 kotlin = "2.5.0"
 agp = "9.4.1"
-# 1.12.x needs compileSdk 37.0 and 1.13.x needs 37.1. 1.11.1 is the newest line that builds with 36.1.
-compose-multiplatform = "1.11.1"
-compose-material3 = "1.11.0-alpha07"
+# 1.13.x needs compileSdk 37.1.
+compose-multiplatform = "1.13.0"
+compose-material3 = "1.13.0"
+haze = "2.3.0"
 ktor = "3.6.3"
 coroutines = "1.11.0"
 serialization = "1.13.0"
@@ -26,6 +27,8 @@ datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.ref = "d
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "compose-material3" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+haze-glass = { module = "dev.chrisbanes.haze:haze-glass", version.ref = "haze" }
 compose-resources = { module = "org.jetbrains.compose.components:components-resources", version.ref = "compose-multiplatform" }
 compose-ui-test = { module = "org.jetbrains.compose.ui:ui-test", version.ref = "compose-multiplatform" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }

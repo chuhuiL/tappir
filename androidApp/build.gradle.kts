@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "app.tappir"
-    compileSdk { version = release(36) { minorApiLevel = 1 } }
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId = "app.tappir"
