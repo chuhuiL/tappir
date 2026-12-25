@@ -24,7 +24,8 @@ class Parts(
     val lookAndDo: LookAndDo,
     /** From the task that just finished. */
     val draft: () -> SaveDraft?,
-    val knownBrains: List<BrainSetup>,
+    /** In the language that is chosen now. */
+    val knownBrains: () -> List<BrainSetup>,
     val testBrain: suspend (BrainSetup, key: String?) -> BrainFailure?,
     /** The app came to the front: ask whether to go on with a task that a crash or a lock cut off. */
     val offerUnfinished: () -> Unit = {},
@@ -45,7 +46,7 @@ class Ports(private val shell: Shell, private val parts: Parts) : AppPorts {
     override fun share(shortcut: Shortcut) = shell.exchange.share(shortcut)
     override suspend fun pickImport() = shell.exchange.pickImport()
     override fun pin(shortcut: Shortcut) = shell.icons.pin(shortcut)
-    override fun knownBrains() = parts.knownBrains
+    override fun knownBrains() = parts.knownBrains()
 
     override suspend fun testBrain(setup: BrainSetup, key: String?): BrainFailure? {
         if (!safeToSendKey(setup.baseUrl)) return BrainFailure(BrainFailure.Kind.Other, shell.words(R.string.shell_needs_https))

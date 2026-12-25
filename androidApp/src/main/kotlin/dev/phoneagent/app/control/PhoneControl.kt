@@ -7,32 +7,23 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** The way into this package for the rest of the app. */
 object PhoneControl {
-    private val on = MutableStateFlow(false)
+    private val service = MutableStateFlow<PhoneControlService?>(null)
 
     /**
      * The running service, null while the owner has it switched off. It is a [PhoneDriver] and also the context for
      * windows of the type TYPE_ACCESSIBILITY_OVERLAY. Don't keep it: after a restart there is a new one.
      */
-    @Volatile var instance: PhoneControlService? = null
-        private set
+    val running: StateFlow<PhoneControlService?> = service
 
-    val connected: StateFlow<Boolean> = on
+    val instance: PhoneControlService? get() = service.value
 
     /** Set by whoever draws windows over other apps, so that they get out of the way of pictures and touches. */
     @Volatile var ownWindows: OwnWindows? = null
 
-    internal fun connect(service: PhoneControlService) {
-        instance = service
-        on.value = true
-    }
+    internal fun connect(started: PhoneControlService) { service.value = started }
 
     /** A service that was switched off and on quickly may say goodbye after its successor has arrived. */
-    internal fun disconnect(service: PhoneControlService): Boolean {
-        if (instance !== service) return false
-        instance = null
-        on.value = false
-        return true
-    }
+    internal fun disconnect(ended: PhoneControlService): Boolean = service.compareAndSet(ended, null)
 }
 
 interface OwnWindows {

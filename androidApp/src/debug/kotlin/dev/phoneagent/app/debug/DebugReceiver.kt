@@ -43,7 +43,7 @@ import kotlinx.serialization.json.putJsonArray
  *
  * | cmd     | extras |
  * |---------|--------|
- * | brain   | url, model, wire (ChatCompletions, AnthropicMessages, OpenAiResponses), key; optional: pictures, strong, side, coordinates (Pixels, Thousandths) |
+ * | brain   | known (an id from KnownBrains) and key, or url, model, wire (ChatCompletions, AnthropicMessages, OpenAiResponses), key; optional: pictures, strong, side, coordinates (Pixels, Thousandths) |
  * | say     | text |
  * | run     | id or name; optional: values, a JSON object |
  * | reply   | yes (true or false, to a question), text (to an open question) or finished (true or false, to a hand-over) |
@@ -70,7 +70,13 @@ class DebugReceiver : BroadcastReceiver() {
 
         shell.scope.launch {
             val problem: String? = when (val cmd = text("cmd")) {
-                "brain" -> {
+                "brain" -> if (text("known") != null) {
+                    val setup = shell.ports.knownBrains().firstOrNull { it.id == text("known") }
+                    if (setup == null) "no such brain" else null.also {
+                        shell.settings.setKey(setup.id, text("key")?.ifEmpty { null })
+                        shell.settings.update { s -> s.copy(brainId = setup.id, brains = s.brains.filter { it.id != setup.id } + setup) }
+                    }
+                } else {
                     val url = text("url")
                     val model = text("model")
                     if (url == null || model == null) "brain needs url and model"
