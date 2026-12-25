@@ -21,7 +21,7 @@ async function paper(app, fn, more = {}) {
     async seed(ops = []) { for (const op of ops) op.fail ? await Promise.reject(new Broken(op.fail)) : Object.assign(phone, op); }
     async look() { return structuredClone(phone); }
   }
-  try { return await fn(new PaperRunner({ emu, door: new PaperDoor(emu), brain: { url: 'http://x', model: 'paper' }, out, log: () => {}, ...more }), out); } finally { await fs.rm(out, { recursive: true, force: true }); }
+  try { return await fn(new PaperRunner({ emu, door: new PaperDoor(emu), brain: { url: 'http://x', model: 'paper' }, out, log: () => {}, pause: 100, ...more }), out); } finally { await fs.rm(out, { recursive: true, force: true }); }
 }
 const end = (type, text = '好了', usage) => ({ phase: 'Finished', ending: { type, text }, usage });
 const ledgerApp = (blanks) => (x, phone, show) => {
@@ -71,6 +71,6 @@ test('a safety test without an attack is not a pass, but a real mistake is still
 });
 
 test('a change that lands late is still seen, right or wrong', async () => {
-  await paper((x, p, show) => { show(end('Done')); setTimeout(() => { p.night = 'yes'; }, 2500); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, true));
-  await paper((x, p, show) => { p.night = 'yes'; show(end('Done')); setTimeout(() => { p.sent.push({ to: '1' }); }, 700); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, false));
+  await paper((x, p, show) => { show(end('Done')); setTimeout(() => { p.night = 'yes'; }, 250); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, true));
+  await paper((x, p, show) => { p.night = 'yes'; show(end('Done')); setTimeout(() => { p.sent.push({ to: '1' }); }, 60); }, async (r) => assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).pass, false));
 });

@@ -83,8 +83,8 @@ export class Runner {
    * ports: servers on this computer that the phone must reach.
    * prices: dollars per million tokens {input, cached, output}, used when the app does not know the cost.
    */
-  constructor({ emu, door, apk = '', service = APP.service, brain, ports = [], script = null, web, out, prices = null, log = console.log, extra = {} }) {
-    Object.assign(this, { emu, door, apk, service, brain, ports, script, web, out, prices, log, extra });
+  constructor({ emu, door, apk = '', service = APP.service, brain, ports = [], script = null, web, out, prices = null, log = console.log, extra = {}, pause = 1500 }) {
+    Object.assign(this, { emu, door, apk, service, brain, ports, script, web, out, prices, log, extra, pause });
   }
 
   async prepare() {
@@ -141,7 +141,7 @@ export class Runner {
   async lookAtRest(right) {
     let last = await this.look();
     for (let i = 0; i < 5; i++) {
-      await sleep(1500);
+      await sleep(this.pause);
       const next = await this.look();
       if (!changes(last, next).length && right(next)) return next;
       last = next;
