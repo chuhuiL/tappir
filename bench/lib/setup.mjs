@@ -40,6 +40,7 @@ export async function createPhone() {
     'avd.ini.encoding': 'UTF-8', AvdId: AVD, 'avd.ini.displayname': AVD, 'PlayStore.enabled': 'no', target,
     'image.sysdir.1': `system-images/${target}/${tag}/${abi}/`, 'tag.id': tag, 'abi.type': abi, 'hw.cpu.arch': abi === 'arm64-v8a' ? 'arm64' : abi,
     'hw.cpu.ncore': 4, 'hw.ramSize': '4096M', 'vm.heapSize': '228M', 'disk.dataPartition.size': '6G', 'sdcard.size': '512M',
+    'hw.device.manufacturer': 'Google', 'hw.device.name': 'pixel_7',   // decides the height of the status bar, and some scripts tap by place
     'hw.lcd.width': 1080, 'hw.lcd.height': 2400, 'hw.lcd.density': 420, 'hw.keyboard': 'no', 'hw.mainKeys': 'no',
     'hw.gpu.enabled': 'yes', 'hw.gpu.mode': 'swiftshader', 'hw.camera.back': 'emulated', 'hw.gsmModem': 'yes', 'hw.gps': 'yes',
   };
