@@ -15,14 +15,19 @@ settings:
   base:
     # Swift 5 mode for the code that touches Kotlin and Apple's older callbacks; PhoneKit is checked in Swift 6 mode.
     SWIFT_VERSION: '5.0'
-    TARGETED_DEVICE_FAMILY: '1'
     CODE_SIGN_STYLE: Automatic
     SUPPORTS_MACCATALYST: NO
     # Kotlin is built for Apple silicon only.
     EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 
 targetTemplates:
+  # iPhone only. It has to stand in every target: XcodeGen writes "iPhone and iPad" there, which beats the project's setting.
+  IPhone:
+    settings:
+      base:
+        TARGETED_DEVICE_FAMILY: '1'
   App:
+    templates: [IPhone]
     type: application
     platform: iOS
     sources: [App, Shared]
@@ -101,6 +106,7 @@ targets:
 
   # Leads packets for 10.7.0.1 back to this iPhone. It forwards nothing.
   PhoneAgentRoute:
+    templates: [IPhone]
     type: app-extension
     platform: iOS
     sources: [Tunnel]
@@ -129,6 +135,7 @@ targets:
 
   # The Live Activity and the Control Center buttons. No Kotlin in here: extensions get little memory.
   PhoneAgentWidgets:
+    templates: [IPhone]
     type: app-extension
     platform: iOS
     sources: [Widgets, Shared]
@@ -154,6 +161,7 @@ targets:
   # Runs by itself, not inside the app: the Kotlin framework is static, and two copies of it in one process would
   # be two Kotlin worlds.
   PhoneAgentTests:
+    templates: [IPhone]
     type: bundle.unit-test
     platform: iOS
     sources: [Tests, App/Border, Shared/TaskStatus.swift]
