@@ -78,7 +78,6 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         val orb = orb(face.tone, 26)
         val gleam = Gleam(words).takeIf { face.tone == Tone.Busy }
         moving = { t ->
-            glass.turn = t * 0.14f
             orb.time = t
             gleam?.move(t)
         }
@@ -94,7 +93,6 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         val glass = look.glass(28, colorsOf(face.tone))
         val orb = orb(face.tone, 22)
         moving = { t ->
-            glass.turn = t * 0.14f
             orb.time = t
         }
         line = title

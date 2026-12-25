@@ -19,15 +19,15 @@
     <string name="shell_save">存成快捷方式</string>
     <string name="shell_close">关闭</string>
     <string name="shell_not_now">先不做</string>
-    <string name="shell_yes">是</string>
-    <string name="shell_no">否</string>
+    <string name="shell_no">先不要</string>
+    <string name="shell_more_below">下面还有</string>
     <string name="shell_go">去做</string>
     <string name="shell_send">发送</string>
     <string name="shell_open_app">打开应用</string>
 
     <string name="shell_may_i">要%1$s吗？</string>
     <string name="shell_app">应用</string>
-    <string name="shell_recipient">对象</string>
+    <string name="shell_recipient">给</string>
     <string name="shell_content">内容</string>
     <string name="shell_hard_to_undo">这一步很难撤回，看清楚再点。</string>
     <string name="shell_finger_only">这里只认你在屏幕上的手指</string>

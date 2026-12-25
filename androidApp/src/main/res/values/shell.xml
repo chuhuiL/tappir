@@ -21,8 +21,8 @@
     <string name="shell_save">Save shortcut</string>
     <string name="shell_close">Close</string>
     <string name="shell_not_now">Not now</string>
-    <string name="shell_yes">Yes</string>
-    <string name="shell_no">No</string>
+    <string name="shell_no">Don’t</string>
+    <string name="shell_more_below">More below</string>
     <string name="shell_go">Go</string>
     <string name="shell_send">Send</string>
     <string name="shell_open_app">Open app</string>
@@ -31,7 +31,7 @@
     <string name="shell_may_i">%1$s?</string>
     <string name="shell_app">App</string>
     <string name="shell_recipient">To</string>
-    <string name="shell_content">Content</string>
+    <string name="shell_content">Says</string>
     <string name="shell_hard_to_undo">This is hard to undo. Read it before you say yes.</string>
     <string name="shell_finger_only">Only your finger on the screen counts here</string>
     <string name="shell_answer_hint">Or type your answer</string>

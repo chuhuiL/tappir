@@ -12,23 +12,22 @@
         android:translateX="18"
         android:translateY="18">
         <path
-            android:pathData="M66 312C66 244 118 204 186 204H262V396H142C96 396 66 362 66 312ZM142 371a25 25 0 0 1 50 0V399a25 25 0 0 1 -50 0Z"
+            android:pathData="M66 312C66 244 118 206 186 206H250V396H142C96 396 66 362 66 312Z"
             android:fillType="evenOdd"
             android:fillColor="#8CFFFFFF" />
         <path
-            android:pathData="M190 230C194 160 236 112 294 112C342 112 370 136 386 172C400 202 424 220 434 254C443 286 442 326 420 332C399 337 392 314 386 298C374 306 358 310 344 308C330 338 298 354 262 356V402C262 418 249 430 232 430C215 430 202 418 202 402V340C190 306 187 268 190 230ZM294 214a24 24 0 1 0 48 0a24 24 0 1 0 -48 0Z"
+            android:pathData="M190 232C194 162 236 114 294 114C342 114 370 138 386 172C400 202 421 217 431 246C440 271 442 296 428 309C420 316 408 315 401 307C394 299 391 289 386 282C375 296 358 304 344 304C330 334 298 352 262 355V402C262 418 249 430 232 430C215 430 202 418 202 402V340C190 306 187 268 190 232ZM293 214a25 25 0 1 0 50 0a25 25 0 1 0 -50 0Z"
             android:fillType="evenOdd"
             android:fillColor="#FFFFFFFF" />
         <path
-            android:pathData="M86 377a30 30 0 0 1 60 0V401a30 30 0 0 1 -60 0Z"
+            android:pathData="M84 379a29 29 0 0 1 58 0V401a29 29 0 0 1 -58 0Z"
+            android:fillColor="#FFFFFFFF" />
+        <path
+            android:pathData="M207 146C190 128 186 100 200 82C211 68 230 70 245 84C260 98 266 120 259 138C251 156 221 162 207 146ZM219 138C207 125 205 106 214 96C222 88 233 92 241 101C250 111 252 124 247 134C241 144 228 147 219 138Z"
             android:fillType="evenOdd"
             android:fillColor="#FFFFFFFF" />
         <path
-            android:pathData="M184 112a40 40 0 1 0 80 0a40 40 0 1 0 -80 0ZM204 116a22 22 0 1 0 44 0a22 22 0 1 0 -44 0Z"
-            android:fillType="evenOdd"
-            android:fillColor="#FFFFFFFF" />
-        <path
-            android:pathData="M376 340a40 40 0 1 0 80 0a40 40 0 1 0 -80 0Z"
+            android:pathData="M383 322a38 38 0 1 0 76 0a38 38 0 1 0 -76 0Z"
             android:strokeLineCap="round"
             android:strokeWidth="9"
             android:strokeColor="#FFFFFFFF" />

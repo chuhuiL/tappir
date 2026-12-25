@@ -64,21 +64,13 @@ class Beat(private val view: View, private val move: (Float) -> Unit) : View.OnA
 
 /**
  * What all our windows over other apps are made of: dark glass, in light and in dark mode, so that nobody takes them for
- * a part of the app below. With [light] a thin line of these colours runs along the edge.
+ * a part of the app below. With [light] the edge catches a thin line of these colours. It stands still: the orb is what moves.
  */
 class Glass(private val radius: Float, private val dp: Float, private val light: IntArray? = null) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val turned = Matrix()
     private var sweep: SweepGradient? = null
     private var highlight: LinearGradient? = null
-
-    /** Once around is 1. */
-    var turn = 0f
-        set(value) {
-            field = value
-            invalidateSelf()
-        }
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val (top, bottom) = bounds.top.toFloat() to bounds.bottom.toFloat()
@@ -99,8 +91,6 @@ class Glass(private val radius: Float, private val dp: Float, private val light:
         edge.shader = highlight
         outline(dp, 255)
         val colors = sweep ?: return
-        turned.setRotate(turn * 360f, bounds.exactCenterX(), bounds.exactCenterY())
-        colors.setLocalMatrix(turned)
         edge.shader = colors
         outline(1.25f * dp, 190)
     }

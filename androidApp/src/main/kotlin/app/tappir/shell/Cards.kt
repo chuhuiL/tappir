@@ -1,6 +1,7 @@
 package app.tappir.shell
 
 import android.text.InputFilter
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -18,19 +19,30 @@ import app.tappir.core.contract.SuggestionKind
 class Cards(private val look: Look) {
     /** Yes and no to one move. Shows facts only, never the model's words. */
     fun question(question: Question, answer: (Boolean) -> Unit, stop: () -> Unit): View {
+        // Who gets it and what they get come first, in the same order as in the app.
         val facts = listOfNotNull(
-            fact(R.string.shell_app, question.app),
             fact(R.string.shell_recipient, question.recipient),
             fact(R.string.shell_content, question.content),
+            fact(R.string.shell_app, question.app),
         )
+        val read = look.scroller(look.column(*facts.toTypedArray(), gap = 12), 0.36f)
+        // Nobody can say yes to what they haven't seen: until the end of the facts was on the screen, the key scrolls.
+        var seen = false
+        val yes = look.button(question.action, Look.Kind.Main) { if (seen) answer(true) else read.smoothScrollBy(0, read.height * 4 / 5) }.apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        fun check() {
+            if (read.height > 0 && !read.canScrollVertically(1)) seen = true
+            yes.text = plain(if (seen) question.action else look.word(R.string.shell_more_below))
+        }
+        read.setOnScrollChangeListener { _, _, _, _, _ -> check() }
+        read.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> read.post { check() } }
         return card(
             header(look.context.getString(R.string.shell_may_i, question.action), stop),
-            look.scroller(look.column(*facts.toTypedArray(), gap = 10), 0.32f),
+            read,
             look.text(look.word(R.string.shell_hard_to_undo), 15f, look.stop).takeIf { question.risk >= Risk.Serious },
             refusal(),
             look.buttons(
                 look.button(look.word(R.string.shell_no), Look.Kind.Plain) { answer(false) },
-                look.button(look.word(R.string.shell_yes), Look.Kind.Main) { answer(true) },
+                yes,
             ),
         )
     }
