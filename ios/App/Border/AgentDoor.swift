@@ -78,13 +78,21 @@ import PhoneKit
 
     private func find(_ id: String) async throws -> Shortcut {
         _ = try await ready()
-        // The list arrives right after the agent.
+        guard let found = await known([id]).first else { throw Trouble(kind: .unknownShortcut) }
+        return found
+    }
+
+    /// The saved shortcuts with these ids, or all of them. iOS may ask right after it has started the app, and the owner's
+    /// own ones come a moment after the agent, when their files have been read.
+    func known(_ ids: [String]? = nil) async -> [Shortcut] {
+        _ = try? await ready(within: .seconds(3))
         let end = ContinuousClock.now + .seconds(2)
-        while true {
-            if let found = shortcuts.first(where: { $0.id == id }) { return found }
-            guard ContinuousClock.now < end else { throw Trouble(kind: .unknownShortcut) }
-            try await Task.sleep(for: .milliseconds(50))
+        while ContinuousClock.now < end {
+            let here = Set(shortcuts.map(\.id))
+            if ids.map({ here.isSuperset(of: $0) }) ?? !here.isEmpty { break }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { break }
         }
+        return ids.map { ids in shortcuts.filter { ids.contains($0.id) } } ?? shortcuts
     }
 
     func stop() { agent?.stop() }

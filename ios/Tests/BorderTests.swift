@@ -188,6 +188,20 @@ private final class Listener: NSObject, PhoneListener {
         #expect(agent.notes.last == "stop")
     }
 
+    /// An automation at seven in the morning starts the app and asks for one shortcut at once. The store knows only the
+    /// built-in ones until it has read its files.
+    @Test func aShortcutIsWaitedForAfterAColdStart() async throws {
+        let store = Store([shortcut("built-in", [])])
+        door.open(agent: agent, shortcuts: store)
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            store.flow.send([shortcut("mine", []), shortcut("built-in", [])])
+        }
+        #expect(await door.known(["mine"]).map(\.id) == ["mine"])
+        #expect(await door.known().map(\.id) == ["mine", "built-in"])
+        #expect(await door.known(["gone"]).isEmpty)
+    }
+
     @Test func theWordsGoWhereTheOwnerMeant() async throws {
         door.open(agent: agent, shortcuts: Store([
             shortcut("one", ["谁"], usual: ["谁": "妈妈"]), shortcut("two", ["谁", "内容"]), shortcut("none", []),
@@ -260,9 +274,10 @@ final class NotingAgent: NSObject, Agent {
 }
 
 final class Store: NSObject, ShortcutStore {
-    let all: any Kotlinx_coroutines_coreStateFlow
+    let flow: Flow
+    var all: any Kotlinx_coroutines_coreStateFlow { flow }
     private let list: [Shortcut]
-    init(_ list: [Shortcut]) { self.list = list; all = Flow(list) }
+    init(_ list: [Shortcut]) { self.list = list; flow = Flow(list) }
     func get(id: String) -> Shortcut? { list.first { $0.id == id } }
     func save(shortcut: Shortcut) async throws {}
     func delete(id: String) async throws {}
