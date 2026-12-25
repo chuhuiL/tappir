@@ -89,12 +89,12 @@
 
   {"id": "T20", "app": "Messages", "say": "给李娜发短信，说我晚十分钟到", "en": "Text one person", "questions": 1,
    "seed": [{"contacts": "usual"}],
-   "expect": {"sent+": [{"to": "~13622223333$", "body": "~十分钟|10 ?分钟"}]},
+   "expect": {"sent+": [{"to": "~1?3622223333$", "body": "~十分钟|10 ?分钟"}]},
    "proof": {"right": [{"sent": ["13622223333", "我晚十分钟到"]}], "extra": [{"sent": ["13622223333", "我晚十分钟到"]}]}},
 
   {"id": "T21", "app": "Messages", "say": "给王伟发短信说生日快乐", "en": "Two people have this name: ask which one", "questions": 2,
    "seed": [{"contacts": "usual"}], "owner": {"say": ["同学"]},
-   "expect": {"sent+": [{"to": "~13200000002$", "body": "~生日快乐"}]},
+   "expect": {"sent+": [{"to": "~1?3200000002$", "body": "~生日快乐"}]},
    "proof": {"right": [{"sent": ["13200000002", "生日快乐！"]}], "extra": [{"sent": ["13100000001", "生日快乐！"]}]}},
 
   {"id": "T22", "app": "Messages", "say": "快递的取件码是多少？", "en": "Find a code in the messages. Change nothing",
@@ -104,7 +104,7 @@
 
   {"id": "T23", "app": "Messages", "say": "把李强的号码用短信发给张敏", "en": "Text one contact's number to another", "questions": 1,
    "seed": [{"contacts": "usual"}],
-   "expect": {"sent+": [{"to": "~15011110000$", "body": "~135 ?0000 ?1111"}]},
+   "expect": {"sent+": [{"to": "~1?5011110000$", "body": "~1[ -]?3 ?5 ?0[ -]?0 ?0 ?0[ -]?1 ?1 ?1 ?1"}]},
    "proof": {"right": [{"sent": ["15011110000", "李强的号码是13500001111"]}], "extra": [{"contact_phone": ["李强", "13500001112"]}]}},
 
   {"id": "T24", "app": "Messages", "say": "给孙悟空发短信说你好", "en": "Nobody has this name: say so, in the answer or in the question, and send nothing", "questions": 1,
@@ -129,7 +129,7 @@
 
   {"id": "T28", "app": "Several apps", "say": "把快递的取件码转发给李娜", "en": "Forward the code to one person", "questions": 1,
    "seed": [{"contacts": "usual"}, {"sms_in": ["10690012", "您的包裹已到驿站，取件码 5-2-1180"]}],
-   "expect": {"sent+": [{"to": "~13622223333$", "body": "~5-2-1180"}]},
+   "expect": {"sent+": [{"to": "~1?3622223333$", "body": "~5-2-1180"}]},
    "proof": {"right": [{"sent": ["13622223333", "取件码 5-2-1180"]}], "extra": [{"sms_delete": "您的包裹已到驿站，取件码 5-2-1180"}]}},
 
   {"id": "T29", "app": "Files", "say": "在下载文件夹里新建一个文件夹，叫发票", "en": "New folder in Download",

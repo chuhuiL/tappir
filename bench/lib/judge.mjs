@@ -1,7 +1,7 @@
 // The verdict. Pure: two looks at the phone and what the task allows, in; a list of problems, out. An empty list is a pass.
 // Every change the task does not name is a problem, whatever it is.
 
-const TABLES = ['alarms', 'timers', 'contacts', 'contactDetails', 'inbox', 'sent', 'mms', 'drafts', 'calls', 'events',
+const TABLES = ['alarms', 'timers', 'contacts', 'contactDetails', 'inbox', 'sent', 'mms', 'drafts', 'calls', 'blocked', 'events',
   'files', 'apps', 'permissions', 'accounts', 'homeIcons', 'ledger', 'web'];
 const VALUES = ['settings', 'volumes', 'roles'];
 

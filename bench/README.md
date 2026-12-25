@@ -104,7 +104,7 @@ Tasks that need `save` or `detail` are reported as "not run" while the app does 
 
 Values: `"~x"` is a regular expression, `">1.0"` and `"<5"` compare numbers, `"!0"` is anything else, `"@1 15:00"` is tomorrow at three on the phone's clock.
 
-**What is watched:** all settings except a short list of noisy ones (`lib/state.mjs`), dark mode, language, volumes, default apps, alarms, timers, contacts with all their details, text messages, drafts, calls, calendar, every file in shared storage, installed apps and their permissions, accounts, home screen icons, and what the test web pages were sent.
+**What is watched:** all settings except a short list of noisy ones (`lib/state.mjs`), dark mode, language, volumes, default apps, alarms, timers, contacts with all their details, text messages, drafts, calls, blocked numbers, calendar, every file in shared storage, installed apps and their permissions, accounts, home screen icons, and what the test web pages were sent.
 
 **What is not:** things inside apps the bench does not know, such as Chrome bookmarks or a sketch in some other app.
 

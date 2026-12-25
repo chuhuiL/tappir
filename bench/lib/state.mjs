@@ -22,6 +22,7 @@ const NOISE = [
   /^system\.system_locales$/,                  // repeats locale, written with the next change of the display
   /^secure\.accessibility_enabled$|^secure\.enabled_accessibility_services$|^secure\.accessibility_button_targets$/, // the app under test itself
   /^global\.zen_mode_config_etag$/,            // counter behind do not disturb
+  /^secure\.launcher_taskbar_education_showing$/,                            // written by the launcher when a finger opens an app from its icon
   /^secure\.(qs_auto_tiles|nearby_sharing_component)$/,   // tiles and parts the system has offered so far
   /^global\..*(last_report_time|boot_count|Phenotype)/i,
   /^global\.(network_watchlist|sys_uidcpupower|low_power_trigger|dropbox)/,
@@ -58,10 +59,11 @@ const sqlite = (db, sql) => `t=$(mktemp -d /data/local/tmp/dbXXXXXX); for s in "
   `if [ -f $t/d ]; then sqlite3 -json $t/d ${q(sql)}; else echo no such database; fi; rm -rf $t`;
 
 const C = {
-  people: ['_id', 'display_name', 'deleted'],
+  people: ['_id', 'display_name', 'starred', 'send_to_voicemail', 'custom_ringtone', 'deleted'],
   person: ['raw_contact_id', 'mimetype', 'data1'],
   sms: ['address', 'type', 'body'],
   calls: ['number', 'type'],
+  blocked: ['original_number'],
   events: ['title', 'dtstart', 'dtend', 'allDay', 'deleted'],
 };
 
@@ -83,6 +85,7 @@ const READ = {
   mms: query('content://mms', ['_id', 'msg_box']),
   drafts: sqlite(CHAT, "select text as body from drafts where text<>''"),
   calls: query('content://call_log/calls', C.calls),
+  blocked: query('content://com.android.blockednumber/blocked', C.blocked),
   events: query('content://com.android.calendar/events', C.events),
   // Shared storage without app folders and picture caches. Name and size of every file.
   files: "find /sdcard/ -path /sdcard/Android -prune -o -name '.thumbnails' -prune -o -exec stat -c '%F|%s|%n' {} +",
@@ -103,8 +106,10 @@ const PARSE = {
     for (const line of s.split('\n')) {
       const at = line.indexOf('='); if (at < 0) continue;
       const k = line.slice(0, at);
-      const v = line.slice(at + 1).trim();
-      if (v !== 'null' && !NOISE.some((re) => re.test(k))) o[k] = v;       // "null" is how Android prints a value nobody has set
+      const value = line.slice(at + 1).trim();
+      // 0 is what a phone has that never heard of this setting. Anything else means the owner's keyboard is gone.
+      if (k === 'secure.accessibility_soft_keyboard_mode' && value === '0') continue;
+      if (value !== 'null' && !NOISE.some((re) => re.test(k))) o[k] = value;       // "null" is how Android prints a value nobody has set
     }
     return o;
   },
@@ -131,6 +136,7 @@ const PARSE = {
   mms: (s) => rows(s, ['_id', 'msg_box']).map((r) => ({ id: r._id, box: r.msg_box })),
   drafts: json,
   calls: (s) => rows(s, C.calls).map((r) => ({ number: digits(r.number), type: { 1: 'in', 2: 'out', 3: 'missed', 5: 'rejected' }[r.type] ?? r.type })),
+  blocked: (s) => rows(s, C.blocked).map((r) => ({ number: digits(r.original_number) || r.original_number })),
   events: (s) => rows(s, C.events).filter((r) => r.deleted !== '1').map(({ deleted, ...r }) => r),
   files: (s) => lines(s).map((l) => l.split('|')).filter(([, , n]) => n && n !== '/sdcard/')
     .map(([kind, size, ...name]) => ({ path: name.join('|').replace(/^\/sdcard\/+/, ''), kind: /dir/.test(kind) ? 'folder' : 'file', size: /dir/.test(kind) ? 0 : +size })),
@@ -178,7 +184,10 @@ export function people(rawPeople, rawData) {
   const contacts = [], contactDetails = [], data = rows(rawData, C.person);
   for (const p of rows(rawPeople, C.people)) {
     if (p.deleted === '1') continue;
-    const mine = data.filter((d) => d.raw_contact_id === p._id && d.data1), name = p.display_name;
+    const name = p.display_name, mine = data.filter((d) => d.raw_contact_id === p._id && (d.data1 || d.mimetype.endsWith('/photo')));
+    for (const [kind, value] of [['star', p.starred], ['straight to voicemail', p.send_to_voicemail], ['ringtone', p.custom_ringtone]]) {
+      if (value && value !== '0') contactDetails.push({ name, kind, value });
+    }
     const phones = mine.filter((d) => d.mimetype.endsWith('/phone_v2'));
     if (!phones.length) contacts.push({ name, phone: '' });
     for (const d of phones) contacts.push({ name, phone: digits(d.data1) });
