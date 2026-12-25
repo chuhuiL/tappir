@@ -131,6 +131,12 @@ export async function perform(emu, ops = [], more = {}) {
   }
 }
 
+/** Two in the afternoon, always: "tomorrow at half past seven" means something else at six in the morning. */
+export async function afternoon(emu) {
+  await emu.root();
+  await emu.shell('settings put global auto_time 0; date $(date +%m%d)1400$(date +%Y).00 >/dev/null');
+}
+
 /** Closes everything, so that no task starts on a page the preparation left open. */
 export async function tidy(emu) {
   await emu.shell('input keyevent KEYCODE_HOME; am kill-all; cmd statusbar collapse; cmd notification cancel_all 2>/dev/null; true');

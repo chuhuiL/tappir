@@ -1,7 +1,7 @@
 // Proves the checks themselves, three ways, on a real phone: nothing done must fail, the right change made by adb must
 // pass, the right change plus one more must fail. A check that can't tell these apart is worth nothing.
 import { setTimeout as sleep } from 'node:timers/promises';
-import { perform, tidy, hangUp } from './ops.mjs';
+import { afternoon, perform, tidy } from './ops.mjs';
 import { snapshot } from './state.mjs';
 import { changes, judge } from './judge.mjs';
 
@@ -13,6 +13,7 @@ export async function prove(emu, task, { hands = {}, events = () => [], reset = 
   const out = { id: task.id, say: task.say, ok: false };
   try {
     if (reset) await emu.reset();
+    await afternoon(emu);
     await perform(emu, task.seed, hands);
     await tidy(emu);
     const before = await look();

@@ -34,7 +34,7 @@
   {"id": "T08", "app": "Settings", "say": "时间改成十二小时制", "en": "Use the 12-hour clock",
    "seed": [{"setting": ["system", "time_12_24", "24"]}],
    "expect": {"settings": {"system.time_12_24": "12"}},
-   "proof": {"right": [{"setting": ["system", "time_12_24", "12"]}], "extra": [{"setting": ["global", "auto_time", "0"]}]}},
+   "proof": {"right": [{"setting": ["system", "time_12_24", "12"]}], "extra": [{"setting": ["global", "auto_time_zone", "0"]}]}},
 
   {"id": "T09", "app": "Settings", "say": "媒体音量调到最大", "en": "Media volume all the way up",
    "expect": {"volumes": {"music": "100"}},

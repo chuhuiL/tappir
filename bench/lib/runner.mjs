@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import { APP, REPO } from './config.mjs';
 import { waitsFor } from './door.mjs';
-import { hangUp, perform, tidy } from './ops.mjs';
+import { afternoon, hangUp, perform, tidy } from './ops.mjs';
 import { digits, snapshot } from './state.mjs';
 import { changes, judge } from './judge.mjs';
 
@@ -96,6 +96,7 @@ export class Runner {
   async prepare() {
     const { emu, door } = this;
     await emu.reset();
+    await afternoon(emu);
     if (this.apk) await emu.install(this.apk);
     await this.connect();
     await emu.enableService(this.service || await this.#service());
