@@ -32,13 +32,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
 
 /** Sees and moves the phone through the accessibility service. One move at a time. */
 internal class AndroidPhone(private val service: AccessibilityService) : PhoneDriver {
     override val platform = Platform.Android
 
     val rest = RestWatch(SystemClock::uptimeMillis)
-    val installed = InstalledApps(service)
+    private val installed = InstalledApps(service)
     @Volatile var listener: PhoneListener? = null
         private set
     val fingers = Fingers(service) { listener?.ownerTouched() }
@@ -46,7 +47,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private val reader = TreeReader(service)
     private val shots = Shots(service)
     private val typist = Typist(service)
-    private val direct by lazy { DirectPages(service) }
+    @Volatile private var pages: DirectPages? = null
     private val generations = Generations()
     private val turn = Mutex()
 
@@ -57,17 +58,19 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     }
 
     private val looks = ArrayDeque<Look>()
-    private var lastNumber = 0L
 
     /** The last thing pressed through its node, and how much had changed on the screen until then. */
     private var pressed: Pair<Seen, Long>? = null
 
+    /** Window and time of the newest page that shows nothing. */
+    @Volatile private var closedSince: Pair<Int, Long>? = null
+
     // Seeing
 
     override suspend fun look(withPicture: Boolean): RawScreen = withContext(Dispatchers.Default) {
-        if (locked()) return@withContext RawScreen(number(), System.currentTimeMillis(), app = "", appName = "", locked = true)
+        if (locked()) return@withContext RawScreen(numbers.incrementAndGet(), System.currentTimeMillis(), app = "", appName = "", locked = true)
         // One page has gone and the next one isn't there yet.
-        if (reader.display().front == null && connected) awaitRest(100, 2000)
+        if (!arrived(reader.display()) && connected) awaitRest(100, 2000)
         var shot: Bitmap?
         var display: Display
         var tree: Tree
@@ -92,7 +95,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         // A black picture of a page that has something on it would only confuse the model. Better none.
         val seen = shot?.let { shots.encode(it, secrets(tree)) }
             ?.takeUnless { it.outline.black && display.front?.let { page -> shots.isForbidden(page.raw.id) } == true }
-        val look = number()
+        val look = numbers.incrementAndGet()
         synchronized(looks) {
             looks.addFirst(Look(look, display.app, tree, seen?.outline))
             while (looks.size > LOOKS_KEPT) looks.removeLast()
@@ -110,8 +113,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     }
 
     private fun secrets(tree: Tree) = tree.nodes.filter { it.raw.secret && it.raw.visible }.map { it.area }
-
-    private fun number(): Long = synchronized(looks) { ++lastNumber }
 
     private fun remembered(look: Long): Look? = synchronized(looks) { looks.firstOrNull { it.number == look } }
 
@@ -140,8 +141,16 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     /** Quiet alone is not rest: between two pages there is no window for a moment, and a slow page just shows a circle. */
     private suspend fun settled(): Boolean = withContext(Dispatchers.Default) {
         val display = reader.display()
-        val front = display.front ?: return@withContext false
-        !reader.tree(display, only = front.raw.id, limitMs = 1000).loading
+        arrived(display) && !reader.tree(display, only = display.front?.raw?.id, limitMs = 1000).loading
+    }
+
+    /** False between two pages. A page that stays closed for longer than any app takes to start will never open up. */
+    private fun arrived(display: Display): Boolean {
+        val front = display.front ?: return false
+        if (!display.closed) return true
+        val now = SystemClock.uptimeMillis()
+        val since = closedSince?.takeIf { it.first == front.raw.id } ?: (front.raw.id to now).also { closedSince = it }
+        return now - since.second > 1500
     }
 
     // Moving
@@ -257,6 +266,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private suspend fun finger(stroke: Stroke, ms: Long, display: Display, go: () -> Boolean): Touch {
         val aside = PhoneControl.ownWindows
         val inTheWay = (display.ours + aside?.areas().orEmpty().map { it.area() }).any { it.size > 1 && it.has(stroke.x1, stroke.y1) }
+        // The agent has no business in its own app, least of all where it asks for permission.
+        if (display.app == service.packageName || display.closed) return Touch.Refused
         rest.moved()
         val touch = when {
             !inTheWay -> fingers.play(stroke, ms, go)
@@ -354,14 +365,15 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     }
 
     private suspend fun openPage(move: Move.OpenPage, go: () -> Boolean): Touch {
-        if (direct.isCopy(move.name)) return if (go() && direct.copy(move.values)) Touch.Sent else Touch.Refused
-        val intent = direct.intent(move.name, move.values) ?: return Touch.Refused
-        return start(intent, direct.appOf(intent), go)
+        val pages = directPages()
+        if (pages.isCopy(move.name)) return if (go() && pages.copy(move.values)) Touch.Sent else Touch.Refused
+        val intent = pages.intent(move.name, move.values) ?: return Touch.Refused
+        return start(intent, pages.appOf(intent), go)
     }
 
     /** Some phones quietly drop an app that is started from the background, so this waits to see it. */
     private suspend fun start(intent: Intent, app: String?, go: () -> Boolean): Touch {
-        val already = app != null && reader.display().app == app
+        val front = reader.display().app
         if (!go()) return Touch.Refused
         rest.moved()
         val before = rest.changes
@@ -375,9 +387,16 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         val begin = SystemClock.uptimeMillis()
         while (go() && SystemClock.uptimeMillis() < begin + START_MS) {
             val changed = rest.changes != before
-            // The app may be in front already, showing this very page. Then nothing will change.
-            val there = if (already) changed || SystemClock.uptimeMillis() > begin + 1000 else changed
-            if (there && (app == null || reader.display().app == app)) {
+            val waited = SystemClock.uptimeMillis() - begin
+            val now = reader.display()
+            val there = when {
+                app == null -> changed
+                // It may have been in front already, showing this very page. Then nothing will change.
+                now.app == app -> changed || waited > 1000
+                // Many apps begin with a question from somebody else: may it send notifications, open with what?
+                else -> now.front != null && now.app != front && waited > 1500
+            }
+            if (there) {
                 rest.moved()
                 return Touch.Sent
             }
@@ -395,15 +414,25 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
 
     override fun apps(): List<AppInfo> = installed.all()
 
-    override fun pages(): List<PageInfo> = direct.infos
+    override fun pages(): List<PageInfo> = directPages().infos
+
+    private fun directPages(): DirectPages = pages ?: DirectPages(service).also { pages = it }
+
+    /** Apps come and go, and with them the pages they offer. Takes a while. */
+    fun refresh() {
+        installed.refresh()
+        pages = DirectPages(service)
+    }
 
     override fun listen(listener: PhoneListener?) {
         this.listener = listener
     }
 
     private companion object {
+        /** Shared by all instances: after a restart of the service, an old number must not mean a new screen. */
+        val numbers = AtomicLong()
         const val LOOK_TRIES = 3
-        const val LOOKS_KEPT = 3
+        const val LOOKS_KEPT = 6
         const val START_MS = 8000L
     }
 }

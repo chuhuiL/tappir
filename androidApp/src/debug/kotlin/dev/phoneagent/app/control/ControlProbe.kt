@@ -1,5 +1,6 @@
 package dev.phoneagent.app.control
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -192,6 +193,7 @@ class ControlProbe : BroadcastReceiver() {
         )
         val events: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
         var newest = System.currentTimeMillis()
+        @SuppressLint("StaticFieldLeak") // Debug builds only, and taken away by hand.
         var pill: View? = null
     }
 }
