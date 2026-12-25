@@ -41,3 +41,8 @@ test('nothing from one particular computer is in the files', async () => {
     assert.ok(!/[A-Z]:[\\/](Users|phone)|\/(home|Users)\/\w+/.test(s), f);
   }
 });
+
+test('the script for the weekday alarm types the label and does not wait for the list behind it', async () => {
+  const scripts = await loadScripts(), page = `主人的话：工作日每天早上六点五十叫我，备注写上班\n\n已经做过：\n1. tap「确定」 → 页面变了\n\n屏幕：时钟\n1 [输入框 空] 标签\n2 [按钮] 取消\n3 [按钮] 确定`;
+  assert.equal(choose(scripts, { messages: [{ role: 'user', content: page }] }).moves[0].do, 'type_text');
+});
