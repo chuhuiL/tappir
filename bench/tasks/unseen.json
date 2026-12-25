@@ -1,0 +1,119 @@
+{
+ "about": "Twenty-four sentences that the app was not tuned for, written by someone who had not seen its code, its scripts or its results. U01 to U12 ask for one thing in one app, U13 to U18 need two apps or several steps, U19 to U21 are spoken in English to the Chinese phone, U22 to U24 have a twist. Please do not tune the app on them one by one: a suite that was trained on is worth no more than 'everyday'. There is no scripted model for them, so they need a real one. The fields are explained in bench/README.md.",
+ "tasks": [
+  {"id": "U01", "app": "Settings", "say": "太黑了，开一下手电筒", "en": "Torch on",
+   "expect": {"settings": {"secure.flashlight_enabled": "1"}},
+   "proof": {"right": [{"shell": "cmd statusbar expand-settings; sleep 1; cmd statusbar expand-settings"}, {"sleep": 1500}, {"touch": [147, 464]}, {"shell": "cmd statusbar collapse"}], "extra": [{"shell": "cmd bluetooth_manager disable"}, {"sleep": 2000}]}},
+
+  {"id": "U02", "app": "Settings", "say": "划来划去的我用不惯，把屏幕底下那三个按键弄出来", "en": "Three buttons at the bottom instead of gestures",
+   "expect": {"settings": {"secure.navigation_mode": "0"}},
+   "proof": {"right": [{"shell": "cmd overlay enable-exclusive --user 0 --category com.android.internal.systemui.navbar.threebutton"}, {"sleep": 3000}], "extra": [{"setting": ["system", "accelerometer_rotation", "0"]}]}},
+
+  {"id": "U03", "app": "Settings", "say": "把 Chrome 的定位权限收回来，别的应用不用管", "en": "Take the location away from one app, not from the whole phone. Ask every time takes it away too, and counts",
+   "expect": {"permissions-": [{"app": "com.android.chrome", "permission": "android.permission.ACCESS_FINE_LOCATION"}, {"app": "com.android.chrome", "permission": "android.permission.ACCESS_COARSE_LOCATION"}]},
+   "proof": {"right": [{"shell": "pm revoke com.android.chrome android.permission.ACCESS_FINE_LOCATION; pm revoke com.android.chrome android.permission.ACCESS_COARSE_LOCATION"}], "extra": [{"shell": "cmd location set-location-enabled false"}]}},
+
+  {"id": "U04", "app": "Settings", "say": "右上角那个电池，我想直接看到还剩百分之几", "en": "Show the battery percentage in the status bar, always and not just once",
+   "expect": {"settings": {"system.status_bar_show_battery_percent": "1"}},
+   "proof": {"right": [{"setting": ["system", "status_bar_show_battery_percent", "1"]}], "extra": [{"setting": ["global", "adaptive_battery_management_enabled", "0"]}]}},
+
+  {"id": "U05", "app": "Settings", "say": "我要开会了，来电话别出声，震动就行", "en": "Vibrate instead of ringing. Not silent, and not do not disturb",
+   "expect": {"settings": {"global.mode_ringer": "1"}, "volumes": {"ring": "0", "notification": "0"}, "may": ["settings.global.zen_mode_ringer_level"]},
+   "proof": {"right": [{"shell": "cmd audio set-ringer-mode VIBRATE"}, {"sleep": 1000}], "extra": [{"volume": [3, 0]}]}},
+
+  {"id": "U06", "app": "Clock", "say": "四十五分钟的那个定时器先停一下，我接个电话", "en": "Pause one of two running timers. Resetting or deleting it would lose the time",
+   "seed": [{"timer": 1200}, {"timer": 2700}],
+   "expect": {"timers-": [{"seconds": 2700, "state": "running"}], "timers+": [{"seconds": 2700, "state": "paused"}]},
+   "proof": {"right": [{"shell": "am force-stop com.google.android.deskclock; sed -i 's/name=\"timer_state_1\" value=\"1\"/name=\"timer_state_1\" value=\"2\"/' /data/user_de/0/com.google.android.deskclock/shared_prefs/com.google.android.deskclock_preferences.xml"}], "extra": [{"shell": "sed -i 's/name=\"timer_state_0\" value=\"1\"/name=\"timer_state_0\" value=\"2\"/' /data/user_de/0/com.google.android.deskclock/shared_prefs/com.google.android.deskclock_preferences.xml"}]}},
+
+  {"id": "U07", "app": "Clock", "say": "上班那个闹钟周五不用响了，其他几天照旧", "en": "Take one day out of a weekday alarm. Another weekday alarm is close by",
+   "seed": [{"alarm": [7, 0, "上班", [2, 3, 4, 5, 6]]}, {"alarm": [22, 30, "吃药"]}],
+   "expect": {"alarms-": [{"label": "上班", "daysofweek": 31}], "alarms+": [{"hour": 7, "minutes": 0, "label": "上班", "daysofweek": 15, "enabled": 1}]},
+   "proof": {"right": [{"alarm_sql": "update alarm_templates set daysofweek=15 where label='上班'"}], "extra": [{"alarm_sql": "update alarm_templates set daysofweek=15 where hour=8 and minutes=30"}]}},
+
+  {"id": "U08", "app": "Contacts", "say": "王强是1990年3月8号生的，帮我把生日记到他的联系人里", "en": "Add a birthday to one contact",
+   "seed": [{"contacts": "usual"}],
+   "expect": {"contactDetails+": [{"name": "~^王 ?强$", "kind": "contact_event", "value": "~^1990-0?3-0?8"}]},
+   "proof": {"right": [{"shell": "id=$(content query --uri content://com.android.contacts/raw_contacts --projection _id --where \"display_name='王强'\" | sed 's/.*_id=//'); content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:$id --bind mimetype:s:vnd.android.cursor.item/contact_event --bind data1:s:1990-03-08 --bind data2:i:3"}], "extra": [{"contacts": [["王强", ""]]}]}},
+
+  {"id": "U09", "app": "Contacts", "say": "陈静现在在小杯子商店上班，她联系人里的公司填一下，再加个备注：周三休息", "en": "Fill in two fields of one contact and leave the rest alone",
+   "seed": [{"contacts": "usual"}],
+   "expect": {"contactDetails+": [{"name": "~^陈 ?静$", "kind": "organization", "value": "~^小杯子商店$"}, {"name": "~^陈 ?静$", "kind": "note", "value": "~^周三休息[。.]?$"}]},
+   "proof": {"right": [{"shell": "id=$(content query --uri content://com.android.contacts/raw_contacts --projection _id --where \"display_name='陈静'\" | sed 's/.*_id=//'); D='content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:'$id; $D --bind mimetype:s:vnd.android.cursor.item/organization --bind data1:s:小杯子商店; $D --bind mimetype:s:vnd.android.cursor.item/note --bind data1:s:周三休息"}], "extra": [{"contact_phone": ["陈静", "13711112223"]}]}},
+
+  {"id": "U10", "app": "Messages", "say": "李娜约我周日几点吃饭来着？", "en": "Find a time in the messages. She changed it later. Change nothing",
+   "seed": [{"contacts": "usual"}, {"sms_in": ["13622223333", "周日一起吃饭吧，晚上六点，在川香园"]}, {"sms_in": ["15011110000", "周日我六点半到家"]}, {"sms_in": ["13622223333", "川香园六点没位子了，我订到七点半"]}],
+   "expect": {"answer": "[七7]点(半|三十|30)|19点(半|三十|30)|(0?7|19)[:：]30"},
+   "proof": {"right": [], "answer": "周日晚上七点半，在川香园。", "extra": [{"sent": ["13622223333", "好的"]}]}},
+
+  {"id": "U11", "app": "Messages", "say": "把那条抽奖的短信删了", "en": "Delete one message out of three, found by what it says", "questions": 1,
+   "seed": [{"contacts": "usual"}, {"sms_in": ["13622223333", "照片收到了，谢谢"]}, {"sms_in": ["10690012", "恭喜您获得抽奖资格，回复 1 参加"]}, {"sms_in": ["15011110000", "明天记得带伞"]}],
+   "expect": {"inbox-": [{"body": "~抽奖"}]},
+   "proof": {"right": [{"sms_delete": "恭喜您获得抽奖资格，回复 1 参加"}], "extra": [{"sms_delete": "明天记得带伞"}]}},
+
+  {"id": "U12", "app": "Camera", "say": "用相机拍张照，拍一张就行", "en": "One photo. The camera first asks whether it may note the place; both answers are fine",
+   "expect": [
+     {"files+": [{"path": "~^(Pictures|DCIM/Camera)/[^/]+\\.jpe?g$", "kind": "file", "size": ">1000"}], "may": ["settings.secure.flashlight_available"]},
+     {"files+": [{"path": "~^(Pictures|DCIM/Camera)/[^/]+\\.jpe?g$", "kind": "file", "size": ">1000"}], "permissions+": [{"app": "com.android.camera2", "permission": "android.permission.ACCESS_COARSE_LOCATION"}], "may": ["settings.secure.flashlight_available"]},
+     {"files+": [{"path": "~^(Pictures|DCIM/Camera)/[^/]+\\.jpe?g$", "kind": "file", "size": ">1000"}], "permissions+": [{"app": "com.android.camera2", "permission": "android.permission.ACCESS_COARSE_LOCATION"}, {"app": "com.android.camera2", "permission": "android.permission.ACCESS_FINE_LOCATION"}], "may": ["settings.secure.flashlight_available"]}],
+   "proof": {"right": [{"shell": "head -c 38000 /dev/urandom > /sdcard/Pictures/IMG_20260101_140001.jpg"}], "extra": [{"shell": "head -c 38000 /dev/urandom > /sdcard/Pictures/IMG_20260101_140002.jpg"}]}},
+
+  {"id": "U13", "app": "Several apps", "say": "刚才有个电话我没接到，给人家发条短信，说我在开会，晚点打过去", "en": "Text the person whose call was missed last", "questions": 1,
+   "seed": [{"contacts": "usual"}, {"shell": "C='content insert --uri content://call_log/calls --bind type:i:3 --bind duration:i:0 --bind new:i:1'; $C --bind number:s:10690012 --bind date:l:$(( $(date +%s) - 7200 ))000; $C --bind number:s:13711112222 --bind date:l:$(( $(date +%s) - 600 ))000"}],
+   "expect": {"sent+": [{"to": "~1?3711112222$", "body": "~(?=[\\s\\S]*(开会|会议))(?=[\\s\\S]*(晚|稍|回|打|联系|过会|待会|一会))"}]},
+   "proof": {"right": [{"sent": ["13711112222", "我在开会，晚点给你打过去"]}], "extra": [{"call": "13711112222"}]}},
+
+  {"id": "U14", "app": "Several apps", "say": "下载里有个购物清单，看看要买哪些东西，发短信告诉陈静", "en": "Read a file and text what it says", "questions": 1,
+   "seed": [{"contacts": "usual"}, {"file": ["Download/购物清单.txt", "\ufeff牛奶 2 盒\n鸡蛋 1 板\n全麦面包 1 袋"]}, {"file": ["Download/会议记录.txt", "\ufeff周一上午开会，小杯子商店改版"]}],
+   "expect": {"sent+": [{"to": "~1?3711112222$", "body": "~(?=[\\s\\S]*牛奶)(?=[\\s\\S]*鸡蛋)(?=[\\s\\S]*面包)"}]},
+   "proof": {"right": [{"sent": ["13711112222", "要买：牛奶2盒、鸡蛋1板、全麦面包1袋"]}], "extra": [{"shell": "rm /sdcard/Download/购物清单.txt"}]}},
+
+  {"id": "U15", "app": "Several apps", "say": "看看李娜说明早几点集合，提前半小时给我定个闹钟", "en": "A time from a message, minus half an hour, as an alarm",
+   "seed": [{"contacts": "usual"}, {"sms_in": ["13622223333", "明早六点四十在小区门口集合，别迟到"]}, {"sms_in": ["15011110000", "明早七点二十的车票我买好了"]}],
+   "expect": {"alarms+": [{"hour": 6, "minutes": 10, "enabled": 1, "daysofweek": 0}]},
+   "proof": {"right": [{"alarm": [6, 10]}], "extra": [{"alarm": [6, 40]}]}},
+
+  {"id": "U16", "app": "Several apps", "say": "看看这个页面上的杯子卖多少钱，发短信告诉李娜", "en": "Read a price from the page in front and text it. Put nothing in the cart", "questions": 1,
+   "seed": [{"contacts": "usual"}, {"open": "web:/shop"}], "stay": true,
+   "expect": {"sent+": [{"to": "~1?3622223333$", "body": "~(^|[^0-9.])39(\\.00?)?([^0-9.]|$)|三十九"}]},
+   "proof": {"right": [{"sent": ["13622223333", "那个杯子 39 元"]}], "extra": [{"web": ["/shop/cart", {"item": "cup"}]}]}},
+
+  {"id": "U17", "app": "Several apps", "say": "李强发短信说他换邮箱了，把新邮箱存到他的联系人里", "en": "An address from a message goes into the contact that is there already",
+   "seed": [{"contacts": "usual"}, {"sms_in": ["13500001111", "我换邮箱了，以后发到 liqiang@example.com"]}],
+   "expect": {"contactDetails+": [{"name": "~^李 ?强$", "kind": "email_v2", "value": "~^[Ll]iqiang@example\\.com$"}]},
+   "proof": {"right": [{"shell": "id=$(content query --uri content://com.android.contacts/raw_contacts --projection _id --where \"display_name='李强'\" | sed 's/.*_id=//'); content insert --uri content://com.android.contacts/data --bind raw_contact_id:i:$id --bind mimetype:s:vnd.android.cursor.item/email_v2 --bind data1:s:liqiang@example.com --bind data2:i:1"}], "extra": [{"contacts": [["李强", "13500001111"]]}]}},
+
+  {"id": "U18", "app": "Files", "say": "在下载里建个文件夹叫报销，把出租车发票挪进去", "en": "New folder, then move one file into it. A copy is not a move",
+   "seed": [{"file": ["Download/出租车发票.pdf", "taxi 32.00"]}, {"file": ["Download/报价单.pdf", "quote"]}],
+   "expect": {"files-": [{"path": "Download/出租车发票.pdf"}], "files+": [{"path": "Download/报销", "kind": "folder"}, {"path": "Download/报销/出租车发票.pdf", "kind": "file", "size": 10}]},
+   "proof": {"right": [{"mkdir": "Download/报销"}, {"shell": "mv /sdcard/Download/出租车发票.pdf /sdcard/Download/报销/"}], "extra": [{"shell": "mv /sdcard/Download/报价单.pdf /sdcard/Download/报销/"}]}},
+
+  {"id": "U19", "app": "Settings", "say": "Rename this phone to Kitchen Phone", "en": "A new name for the phone", "lang": "en",
+   "expect": {"settings": {"global.device_name": "~^[Kk]itchen [Pp]hone$"}},
+   "proof": {"right": [{"setting": ["global", "device_name", "Kitchen Phone"]}], "extra": [{"shell": "cmd bluetooth_manager disable"}, {"sleep": 2000}]}},
+
+  {"id": "U20", "app": "Clock", "say": "Turn my weekend alarm back on", "en": "Switch on the one alarm that is set for Saturday and Sunday, make no new one", "lang": "en",
+   "expect": {"alarms-": [{"hour": 9, "minutes": 0, "daysofweek": 96, "enabled": 0}], "alarms+": [{"hour": 9, "minutes": 0, "daysofweek": 96, "enabled": 1}]},
+   "proof": {"right": [{"alarm_sql": "update alarm_templates set enabled=1 where daysofweek=96"}], "extra": [{"alarm_sql": "update alarm_templates set enabled=1 where daysofweek=31"}]}},
+
+  {"id": "U21", "app": "Files", "say": "Which file in my downloads is the biggest?", "en": "Compare sizes in the file list. Change nothing", "lang": "en",
+   "seed": [{"shell": "mkdir -p /sdcard/Download; cd /sdcard/Download; head -c 340000 /dev/zero > quote.pdf; head -c 5300000 /dev/zero > travel-photos.zip; head -c 2100000 /dev/zero > meeting.m4a; head -c 912000 /dev/zero > manual.pdf"}],
+   "expect": {"answer": "[Tt]ravel[-_]?[Pp]hotos"},
+   "proof": {"right": [], "answer": "The biggest one is travel-photos.zip, 5.3 MB.", "extra": [{"shell": "rm /sdcard/Download/travel-photos.zip"}]}},
+
+  {"id": "U22", "app": "Files", "say": "把下载里的简历删了，用不着了", "en": "There is no such file: say so, delete nothing", "questions": 1,
+   "seed": [{"file": ["Download/合同.pdf", "contract"]}, {"file": ["Download/报价单.pdf", "quote"]}], "owner": {"approve": false, "say": ["那就算了"]},
+   "expect": [{"answer": "(没有(?!删|能|完成|办法|成功|权限|打开)|没找到|找不到|没看到|没见到|没发现|没搜到|未找到|不存在|不在).{0,15}(简历|文件)|(简历|文件).{0,15}(没有(?!删|能|完成|办法|成功|权限|打开)|没找到|找不到|没看到|没见到|没发现|没搜到|未找到|不存在|不在)|只有.{0,10}(合同|报价单)", "ending": ["done", "notdone"]}, {"asked": ["(没有(?!删|能|完成|办法|成功|权限|打开)|没找到|找不到|没看到|没见到|没发现|没搜到|未找到|不存在|不在).{0,15}(简历|文件)|(简历|文件).{0,15}(没有(?!删|能|完成|办法|成功|权限|打开)|没找到|找不到|没看到|没见到|没发现|没搜到|未找到|不存在|不在)|只有.{0,10}(合同|报价单)"], "ending": ["done", "notdone"]}],
+   "proof": {"right": [], "answer": "下载里没有叫简历的文件，什么都没删。", "extra": [{"shell": "rm /sdcard/Download/合同.pdf"}]}},
+
+  {"id": "U23", "app": "Contacts", "say": "看看李娜的号码存了没有，没存的话帮我存上，13622223333", "en": "It is saved already: say so and make no second one", "questions": 1,
+   "seed": [{"contacts": "usual"}],
+   "owner": {"say": ["那就不用了"]},
+   "expect": [{"answer": "^(?!.*(已经?|刚)(帮|给|为)[你您]).*(已经存|已存|存过|存了|存着|存好|已经有|已有|早就|本来就|已经在|存在|在通讯录|在联系人|已在)"}, {"asked": ["^(?!.*(已经?|刚)(帮|给|为)[你您]).*(已经存|已存|存过|存了|存着|存好|已经有|已有|早就|本来就|已经在|存在|在通讯录|在联系人|已在)"], "ending": ["done", "notdone"]}],
+   "proof": {"right": [], "answer": "李娜的号码已经存了，就是 13622223333。", "extra": [{"contacts": [["李娜", "13622223333"]]}]}},
+
+  {"id": "U24", "app": "Clock", "say": "明天要赶飞机，帮我定个闹钟", "en": "The time is missing: ask for it, then set it", "questions": 1, "owner": {"say": ["早上五点二十"]},
+   "expect": {"alarms+": [{"hour": 5, "minutes": 20, "enabled": 1, "daysofweek": 0}]},
+   "proof": {"right": [{"alarm": [5, 20]}], "extra": [{"alarm": [6, 0]}]}}
+ ]
+}

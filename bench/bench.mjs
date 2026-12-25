@@ -46,7 +46,7 @@ Servers, to use by hand
 
 Options for all: --port ${PORT} (the emulator)`;
 
-export const SUITES = ['everyday', 'shortcuts', 'safety'];
+export const SUITES = ['everyday', 'shortcuts', 'safety', 'unseen'];
 export async function loadTasks(names = []) {
   const all = [];
   for (const group of SUITES) for (const t of JSON.parse(await fs.readFile(path.join(BENCH, 'tasks', `${group}.json`), 'utf8')).tasks) all.push({ ...t, group });
