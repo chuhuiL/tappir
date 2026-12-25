@@ -10,7 +10,7 @@ import dev.phoneagent.core.contract.TaskRecord
  * "done" is a claim. Only facts that code can see refuse it. Goals the model forgot to mark as proven never do:
  * in our test that refusal made a model that was right create a second, empty contact.
  */
-internal class FinishCheck(private val words: Words, private val strong: Boolean) {
+internal class FinishCheck(private val words: Words) {
     private var refusals = 0
     private val told = mutableSetOf<String>()
 
@@ -47,10 +47,10 @@ internal class FinishCheck(private val words: Words, private val strong: Boolean
         task.goals.size > 1 || task.submitted.isNotEmpty() || task.log.size > 8 ||
             task.log.filter { it.worked && it.app.isNotEmpty() }.map { it.app }.toSet().size > 1
 
-    /** A small model can't check its own work: ours rejected right results and accepted a wrong one. */
-    fun byModel(task: TaskRecord): Boolean = strong && (doubtful || worthALook(task))
-
-    /** Without a check a simple task is believed when code saw something change; a long one stays in doubt. */
+    /**
+     * For a small brain, which can't check its own work: ours rejected right results and accepted a wrong one.
+     * A simple task is believed when code saw something change; a long one stays in doubt.
+     */
     fun believable(task: TaskRecord): Boolean =
         task.goals.size <= 1 && task.log.size <= 8 && (task.submitted.isNotEmpty() || !worthALook(task) || task.log.any { it.worked && it.risk >= Risk.Edit })
 

@@ -36,7 +36,7 @@ class SeenFailuresTest {
         val chat = Chat()
         val rig = Rig(this, chat.page)
         val write = type("短信内容", "我晚十分钟到")
-        val brain = ScriptedBrain(false, write, tap("发送"), write, tap("发送"), write, tap("发送"), write)
+        val brain = ScriptedBrain(true, write, tap("发送"), write, tap("发送"), write, tap("发送"), write)
         val end = rig.run(brain, "给妈妈发短信说我晚十分钟到")
         assertEquals(listOf("我晚十分钟到"), chat.sent)
         assertEquals(mapOf("短信内容" to "我晚十分钟到"), brain.inputs[2].task.submitted.single().fields)
@@ -45,6 +45,22 @@ class SeenFailuresTest {
         assertTrue(brain.inputs.drop(3).all { "第 2 步" in it.notice.orEmpty() })
         assertEquals(1, rig.owner.approved.size)
         assertTrue((end?.ending as Ending.NotDone).partly)
+    }
+
+    @Test
+    fun aSmallBrainThatWouldSendItAgainIsNotEvenOfferedTheField() = runTest {
+        val chat = Chat()
+        val rig = Rig(this, chat.page)
+        // Writes and sends for as long as it can, and says done only when nothing else is left.
+        val brain = ScriptedBrain(false, { input ->
+            val field = input.number("短信内容")
+            val send = input.number("发送")
+            StepAnswer(moves = listOf(if (chat.draft.isEmpty() && field != null) Move.Type(field, "我晚十分钟到") else if (chat.draft.isNotEmpty() && send != null) Move.Tap(send) else Move.Done("发好了。")))
+        })
+        val end = rig.run(brain, "给妈妈发短信说我晚十分钟到")
+        assertEquals(listOf("我晚十分钟到"), chat.sent)
+        assertEquals(Ending.Done("发好了。"), end?.ending)
+        assertEquals(4, brain.inputs.size)
     }
 
     @Test

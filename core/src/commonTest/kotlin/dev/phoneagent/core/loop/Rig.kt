@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.TimeZone
 
 /** Reads the fake phone in the simplest way that still behaves like the real one. */
@@ -72,7 +73,8 @@ class FakeGate(private val phone: FakePhone, private val owner: Owner, private v
         if (r == Risk.OwnerOnly) return Passage.HandedBack(owner.takeOver("付款"))
         if (r >= Risk.ReachOut) {
             val q = Question(++questions, r, element?.text ?: "发送", content = task.typed.values.joinToString())
-            if (!owner.approve(q)) return Passage.Declined(q)
+            // The real gate has the same time limit as the runner, and is first.
+            if (withTimeoutOrNull(90_000) { owner.approve(q) } != true) return Passage.Declined(q)
         }
         beforeAct()
         if (!open || mine != generation) return Passage.Interrupted
@@ -140,13 +142,13 @@ class Rig(test: TestScope, first: FakePage) {
     var limits = Limits()
     val saves = mutableListOf<TaskRecord>()
 
-    suspend fun run(brain: Brain, said: String = "试一下", notice: String? = null, task: TaskRecord = TaskRecord("t", said, Lang.Zh, clock.nowMs())): LoopEnd? {
+    suspend fun run(brain: Brain, said: String = "试一下", notice: String? = null, task: TaskRecord = TaskRecord("t", said, Lang.Zh, clock.nowMs()), spending: Spending = Spending(files, clock)): LoopEnd? {
         gate.open()
         val report = object : LoopReport {
             override suspend fun save(task: TaskRecord) { saves += task }
             override fun show(phase: Phase, now: String, task: TaskRecord) = Unit
         }
-        return AgentLoop(LoopParts(gate, owner, FakeReader(), clock, Spending(files, clock), { settings }, { apps }, { pages }, limits = limits), brain, task, Sources(), report).run(notice)
+        return AgentLoop(LoopParts(gate, owner, FakeReader(), clock, spending, { settings }, { apps }, { pages }, limits = limits), brain, task, Sources(), report).run(notice)
     }
 }
 
@@ -184,8 +186,9 @@ class FakeShortcuts : ShortcutStore {
 
 class FakeMaker : ShortcutMaker {
     var steps: (TaskRecord) -> List<RouteStep> = { t -> t.log.mapNotNull { l -> l.trace?.let { RouteStep(it.before, l.move, it.selector, it.after) } } }
+    var blanks: () -> List<Blank> = { emptyList() }
     override fun draft(task: TaskRecord, ending: Ending, platform: Platform, appVersion: String): SaveDraft? =
-        if (ending !is Ending.Done) null else SaveDraft(Shortcut(id = "new", name = task.said, sentence = task.said, routes = listOf(Route(platform, "sms", appVersion, steps(task)))), 0)
+        if (ending !is Ending.Done) null else SaveDraft(Shortcut(id = "new", name = task.said, sentence = task.said, blanks = blanks(), routes = listOf(Route(platform, "sms", appVersion, steps(task)))), 0)
 }
 
 fun page(title: String, vararg nodes: RawNode, app: String = "sms", appName: String = "信息", onMove: (Move, RawNode?) -> Unit = { _, _ -> }) =

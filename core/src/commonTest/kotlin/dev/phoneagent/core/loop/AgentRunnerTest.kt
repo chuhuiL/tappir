@@ -1,8 +1,9 @@
 package dev.phoneagent.core.loop
 
 import dev.phoneagent.core.contract.*
+import dev.phoneagent.core.fake.FakeClock
 import dev.phoneagent.core.fake.FakeFiles
-import dev.phoneagent.core.fake.FakePage
+import dev.phoneagent.core.fake.FakePhone
 import dev.phoneagent.core.fake.row
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +14,8 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -152,11 +155,11 @@ class AgentRunnerTest {
             val chat = Chat()
             val scope = CoroutineScope(Dispatchers.Default + Job())
             lateinit var gate: FakeGate
-            val phone = dev.phoneagent.core.fake.FakePhone(chat.page)
+            val phone = FakePhone(chat.page)
             val runner = AgentRunner(
                 scope, { o -> FakeGate(phone, o).also { gate = it } }, FakeReader(), { ScriptedBrain(true, { yield(); StepAnswer(moves = listOf(Move.Back)) }) },
                 object : RouteWalker { override suspend fun walk(route: Route, task: TaskRecord, gate: MoveGate, onStep: (TaskRecord, String) -> Unit) = Walk.Finished(task) },
-                FakeShortcuts(), FakeMaker(), FakeFiles(), dev.phoneagent.core.fake.FakeClock(), Platform.Android, { Settings() }, { Lang.Zh }, { emptyList() }, { emptyList() },
+                FakeShortcuts(), FakeMaker(), FakeFiles(), FakeClock(), Platform.Android, { Settings() }, { Lang.Zh }, { emptyList() }, { emptyList() },
             )
             repeat(300) { i ->
                 runner.start("任务 $i")
@@ -172,6 +175,25 @@ class AgentRunnerTest {
             assertEquals(moves, phone.moves.size)
             assertIs<Ending.Stopped>(runner.state.value.ending)
             assertIs<Passage.Interrupted>(gate.pass(Move.Back, FakeReader().read(phone.look(false), Lang.Zh), TaskRecord("x", "", Lang.Zh, 0), Lang.Zh))
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun stopFromOneThreadWhileAnotherStarts() = runTest {
+        withContext(Dispatchers.Default) {
+            val phone = FakePhone(Chat().page)
+            val scope = CoroutineScope(Dispatchers.Default + Job())
+            val runner = AgentRunner(
+                scope, { o -> FakeGate(phone, o) }, FakeReader(), { ScriptedBrain(true, { delay(1); StepAnswer(moves = listOf(Move.Back)) }) },
+                object : RouteWalker { override suspend fun walk(route: Route, task: TaskRecord, gate: MoveGate, onStep: (TaskRecord, String) -> Unit) = Walk.Finished(task) },
+                FakeShortcuts(), FakeMaker(), FakeFiles(), FakeClock(), Platform.Android, { Settings() }, { Lang.Zh }, { emptyList() }, { emptyList() },
+            )
+            repeat(300) { i ->
+                listOf(launch { runner.start("甲 $i") }, launch { runner.start("乙 $i") }, launch { runner.stop() }).joinAll()
+                runner.stop()
+                assertNotNull(runner.state.value.ending, "round $i hangs: ${runner.state.value}")
+            }
             scope.cancel()
         }
     }
@@ -365,6 +387,46 @@ class AgentRunnerTest {
         val mine = saved.routes.first { it.platform == Platform.Android }
         assertEquals(2, mine.steps.size)
         assertEquals(0, mine.misses)
+    }
+
+    @Test
+    fun aRepairKeepsTheOwnersNamesForTheBlanks() = runTest {
+        val chat = Chat()
+        val rig = RunnerRig(this, chat.page) { ScriptedBrain(true, *send) }.with(shortcut)
+        rig.walk = { _, t, _, _ -> Walk.Lost(t, 0, "") }
+        // The maker finds its own names.
+        rig.maker.blanks = { listOf(Blank("人", usual = "妈妈"), Blank("话", usual = "我到了")) }
+        rig.maker.steps = { listOf(RouteStep(PageMark("sms", "信息 · {人}"), Move.Type(text = "{话}"), Selector(Role.Input, "短信内容"))) }
+        rig.runner.runShortcut("s", mapOf("内容" to "我到了"))
+        advanceTimeBy(8_000)
+        rig.runner.reply(Reply.Approve(rig.state.question!!.id, true))
+        advanceUntilIdle()
+        val step = rig.shortcuts.get("s")!!.routes.first { it.platform == Platform.Android }.steps.single()
+        assertEquals(RouteStep(PageMark("sms", "信息 · {谁}"), Move.Type(text = "{内容}"), Selector(Role.Input, "短信内容")), step)
+    }
+
+    @Test
+    fun aFingerDuringAReplayPausesItAndTheModelGoesOn() = runTest {
+        val brain = ScriptedBrain(true, say(Move.GiveUp("到这")))
+        val rig = RunnerRig(this, Chat().page) { brain }.with(shortcut)
+        rig.walk = { _, t, gate, onStep ->
+            var task = t
+            while (gate.pass(Move.Back, FakeReader().read(gate.look(false), Lang.Zh), t, Lang.Zh) != Passage.Interrupted) {
+                task = task.copy(log = task.log + LogLine(task.log.size + 1, Move.Back, "返回", "", "sms"))
+                onStep(task, "正在返回")
+                try { delay(100) } catch (_: kotlinx.coroutines.CancellationException) { }
+            }
+            Walk.Ended(task, Ending.Stopped("停了"))
+        }
+        rig.runner.runShortcut("s", mapOf("内容" to "x"))
+        advanceTimeBy(1_050)
+        rig.runner.ownerTouched()
+        runCurrent()
+        assertEquals(Phase.Paused, rig.state.phase)
+        advanceUntilIdle()
+        assertEquals("到这", rig.state.ending?.text)
+        assertTrue("不要重做" in brain.inputs.single().notice!!)
+        assertTrue(brain.inputs.single().task.log.size > 5)
     }
 
     @Test

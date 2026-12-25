@@ -138,7 +138,8 @@ internal class Words(val lang: Lang) {
         BrainFailure.Kind.BadAnswer -> t("模型连着几次答非所问，停在这了。换个模型试试。", "The model kept giving answers I can't use. Try another model.")
         BrainFailure.Kind.Refused -> t("模型不肯做这件事。换个说法，或换个模型。", "The model declined to do this. Rephrase it or choose another model.")
         BrainFailure.Kind.TooLong -> t("这一屏的内容太多，这个模型装不下。换个更大的模型。", "There is too much on this screen for this model. Choose a larger one.")
-        BrainFailure.Kind.Other -> t("模型出错了：", "The model failed: ") + f.message.orEmpty().short(120)
+        // The brain says it in words for the owner. When it broke instead, there is nothing useful to quote.
+        BrainFailure.Kind.Other -> f.message?.short(160)?.ifEmpty { null } ?: t("模型出错了，停在这了。再试一次，或换个模型。", "The model failed, so I stopped. Try again, or choose another model.")
     }
 
     /** What the phone keeps from this task. */
@@ -158,7 +159,9 @@ internal class Words(val lang: Lang) {
     fun ownerDid(page: String) = t("主人自己做了这一步。现在是 $page", "The owner did this step. Now at $page")
     fun fieldSays(text: String) = t("输入框里现在是${q(text.short(60))}，和要输入的不一样", "The field now says ${q(text.short(60))}, which is not what was typed")
     fun wholeList(rows: List<String>, complete: Boolean) =
-        t("从上到下：", "From top to bottom: ") + rows.joinToString("；").short(3000) + if (complete) t("。已经到底。", ". That is the end.") else t("。后面还有，没有读完。", ". There is more that was not read.")
+        (if (complete) t("从上到下（全部）：", "All rows from top to bottom: ") else t("从上到下（后面还有，没读完）：", "Rows from top to bottom, more were not read: ")) + rows.joinToString("；").short(3000)
+    fun listPart(n: Int, of: Int, text: String) = t("刚读完的列表（$n/$of）：$text", "The list just read ($n/$of): $text")
+    fun listBelow() = t("整个列表读完了，只给你看这一次。要用的内容记进 note。", "The whole list was read and is shown only this once. Put what you need in the note.")
 
     // ---- For the model: warnings, one at a time
 
@@ -192,8 +195,9 @@ internal class Words(val lang: Lang) {
 
     fun resumed(minutes: Long, unsureStep: Int?) =
         (if (minutes > 0) t("停了 $minutes 分钟，屏幕可能变了。", "Paused for $minutes minutes. The screen may have changed.") else t("刚才停了一下，屏幕可能变了。", "There was a short pause. The screen may have changed.")) +
-            if (unsureStep == null) "" else t("第 $unsureStep 步不确定有没有做成，先看结果，不要直接重做。", " It is not certain that step $unsureStep worked. Look at the result first. Don't just repeat it.")
-    fun routeLost(why: String) = t("前面的步骤已经照上次的路线做完，不要重做。从这一页接着做。$why", "The steps so far followed a saved route and are done. Don't repeat them. Go on from this page. $why").trim()
+            if (unsureStep == null) "" else (if (lang == Lang.Zh) "" else " ") + unsureStep(unsureStep)
+    fun unsureStep(n: Int) = t("第 $n 步不确定有没有做成，先看结果，不要直接重做。", "It is not certain that step $n worked. Look at the result first. Don't just repeat it.")
+    val routeSoFar get() = t("前面的步骤已经照上次的路线做完，不要重做。从这一页接着做。", "The steps so far followed a saved route and are done. Don't repeat them. Go on from this page.")
 
     fun now(at: LocalDateTime): String {
         val time = "${at.hour.toString().padStart(2, '0')}:${at.minute.toString().padStart(2, '0')}"

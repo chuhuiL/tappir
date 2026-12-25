@@ -44,6 +44,19 @@ class AgentLoopTest {
     }
 
     @Test
+    fun aDraftLeftInAnotherAppIsNotForgottenButNotMixedInEither() = runTest {
+        val chat = Chat()
+        val rig = Rig(this, chat.page)
+        rig.apps = listOf(AppInfo("notes", "备忘录"))
+        val notes = page("列表", row(1, "购物清单"), app = "notes", appName = "备忘录")
+        val brain = ScriptedBrain(true, type("短信内容", "我到了"), { rig.phone.show(notes); StepAnswer(moves = listOf(Move.OpenApp("备忘录"))) }, say(Move.Done("发好了")), say(Move.GiveUp("够了")))
+        rig.run(brain, "给妈妈发短信说我到了")
+        assertEquals(mapOf("短信内容" to "我到了"), brain.inputs[1].task.typed)
+        assertTrue(brain.inputs[2].task.typed.isEmpty())
+        assertTrue("我到了" in brain.inputs[3].notice!!)
+    }
+
+    @Test
     fun anAppThatSavesByItselfDoesNotTrapTheTask() = runTest {
         var text = ""
         val rig = Rig(this, FakePage("notes", "备忘录", "编辑", { listOf(row(1, text, NodeKind.Input, hint = "正文")) }) { m, _ -> if (m is Move.Type) text = m.text })
@@ -112,7 +125,28 @@ class AgentLoopTest {
         assertFalse((Rig(this, Chat().page).run(brain, "给妈妈发短信说我到了")?.ending as Ending.Done).certain)
     }
 
+    @Test
+    fun anInventedNumberInTheAnswerIsNotSoldAsAFact() = runTest {
+        val first = page("李强", row(1, "138 0013 8000", NodeKind.Text), row(2, "备注"))
+        val right = ScriptedBrain(false, say(Move.Done("李强的号码是 13800138000。")))
+        assertTrue((Rig(this, first).run(right, "李强的号码是多少？")?.ending as Ending.Done).certain)
+        val wrong = ScriptedBrain(false, say(Move.Done("李强的号码是 13900139000。")))
+        assertFalse((Rig(this, first).run(wrong, "李强的号码是多少？")?.ending as Ending.Done).certain)
+    }
+
     // ---- Moves
+
+    @Test
+    fun textThatWasThereAlreadyIsStillADraft() = runTest {
+        val chat = Chat().apply { draft = "我到了" }
+        val rig = Rig(this, chat.page)
+        val brain = ScriptedBrain(true, type("短信内容", "我到了"), tap("发送"), type("短信内容", "我到了"), tap("发送"), say(Move.GiveUp("够了")))
+        val end = rig.run(brain, "给妈妈发短信说我到了")!!
+        assertEquals(1, end.task.submitted.size)
+        assertEquals(listOf("我到了"), chat.sent)
+        // Three characters are too few to refuse the typing, but not too few to refuse the sending.
+        assertTrue("已经提交过" in brain.inputs[4].notice!!)
+    }
 
     @Test
     fun everyWorkedStepLeavesATrace() = runTest {
@@ -227,7 +261,22 @@ class AgentLoopTest {
         val end = rig.run(brain, "我有几个闹钟？")!!
         val rows = Regex("""\d:00""").findAll(end.task.log[1].result).map { it.value }.toList()
         assertEquals((1..9).map { "$it:00" }, rows)
-        assertTrue("已经到底" in end.task.log[1].result)
+        assertTrue("全部" in end.task.log[1].result)
+    }
+
+    @Test
+    fun aLongListIsShownWholeForOneStep() = runTest {
+        val rows = (1..60).map { "第 $it 位联系人" }
+        val list = LongList(rows, window = 12)
+        val rig = Rig(this, list.page).also { list.rig = it }
+        val brain = ScriptedBrain(true, say(Move.ReadList), say(Move.Wait(300)), say(Move.GiveUp("够了")))
+        rig.run(brain)
+        assertTrue("记进 note" in brain.inputs[1].notice!!)
+        assertTrue(brain.inputs[1].hints.size > 1 && brain.inputs[1].hints.all { it.length < 300 })
+        assertTrue(brain.inputs[2].hints.isEmpty())
+        // Two rows a time, 15 times, on top of the first 12: 42 of 60, and it says so.
+        assertTrue("没读完" in brain.inputs[1].task.log.last().result)
+        assertEquals((1..42).toList(), Regex("""第 (\d+) 位""").findAll(brain.inputs[1].task.log.last().result).map { it.groupValues[1].toInt() }.toList())
     }
 
     @Test
@@ -307,6 +356,17 @@ class AgentLoopTest {
         assertEquals(6, brain.inputs.size)
         assertIs<Ending.NotDone>(end.ending)
         assertEquals(1_200_000, Spending(rig.files, rig.clock).today())
+    }
+
+    @Test
+    fun aYesToTheCostSurvivesAPause() = runTest {
+        val rig = Rig(this, plain)
+        rig.settings = Settings(taskLimit = 100)
+        rig.owner.answers += "继续"
+        val task = TaskRecord("t", "试一下", Lang.Zh, 0, usage = Usage(1, microDollars = 100))
+        val spending = Spending(rig.files, rig.clock)
+        repeat(2) { rig.run(ScriptedBrain(true, say(Move.GiveUp("够了"))), task = task, spending = spending) }
+        assertEquals(1, rig.owner.questions.size)
     }
 
     @Test

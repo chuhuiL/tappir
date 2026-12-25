@@ -44,7 +44,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -95,6 +94,8 @@ class AgentRunner(
     /** One run, from a request to its ending. */
     private class Session(val id: String) {
         lateinit var job: Job
+        /** The one it replaced, until that one has left. */
+        @Volatile var before: Session? = null
         val task = MutableStateFlow<TaskRecord?>(null)
         /** The question that is open right now. */
         val waiting = MutableStateFlow<Waiting?>(null)
@@ -105,6 +106,8 @@ class AgentRunner(
         @Volatile var ended = false
         /** An approval ran out of time, so the owner may want to go on later. */
         @Volatile var unanswered = false
+        /** A finger came down during the current leg. */
+        @Volatile var touched = false
     }
 
     private sealed interface Waiting {
@@ -168,6 +171,7 @@ class AgentRunner(
         val s = current.value ?: return
         s.touches.update { it + 1 }
         if (_state.value.phase !in MOVING) return
+        s.touched = true
         gate.stop()
         s.leg.value?.cancel()
     }
@@ -181,8 +185,10 @@ class AgentRunner(
     override suspend fun approve(question: Question): Boolean {
         val s = asking() ?: return false
         val w = Waiting.Approval(question.id)
+        // Set first: the gate has its own time limit and may cut this call off.
+        s.unanswered = true
         val answer = waitFor(s, w, limits.answerMs, w.yes) { it.copy(phase = Phase.Asking, now = words.yourCall, question = question) }
-        if (answer == null) s.unanswered = true
+        if (answer != null) s.unanswered = false
         return answer == true
     }
 
@@ -241,10 +247,10 @@ class AgentRunner(
     /** The new task takes over at once; the old one is cut off, and can no longer reach the phone or the state. */
     private fun begin(said: String, onlyAfter: Session? = null, offer: Boolean = false, work: suspend (Session) -> Unit) {
         val s = Session("t-${clock.nowMs().toString(36)}-${Random.nextInt(0x10000).toString(36)}")
-        var before: Session? = null
         s.job = scope.launch(start = CoroutineStart.LAZY) {
-            // The gate has one door. It opens again only when the old task has left, or is hopelessly stuck.
-            withTimeoutOrNull(2_000) { before?.job?.join() }
+            // The gate has one door. It opens again only when every older task has left, or is hopelessly stuck.
+            withTimeoutOrNull(2_000) { generateSequence(s.before) { it.before }.forEach { it.job.cancel(); it.job.join() } }
+            s.before = null
             try {
                 work(s)
             } catch (e: CancellationException) {
@@ -253,20 +259,22 @@ class AgentRunner(
                 finish(s, Ending.NotDone(words.broke, partly = _state.value.steps.any { it.worked }), keep = true)
             }
         }
-        if (offer) {
-            if (!current.compareAndSet(onlyAfter, s)) { s.job.cancel(); return }
-            before = onlyAfter
-        } else {
-            before = current.getAndUpdate { s }
-        }
+        do {
+            val old = if (offer) onlyAfter else current.value
+            s.before = old
+            val mine = current.compareAndSet(old, s)
+            if (!mine && offer) { s.job.cancel(); return }
+        } while (!mine)
         gate.stop()
-        before?.let { old ->
+        s.before?.let { old ->
             old.job.cancel()
             if (!old.ended) scope.launch { store.delete(old.id) }
             old.ended = true
         }
         if (!offer) last.value = null
         _state.update { if (current.value === s) AgentState(Phase.Thinking, s.id, said, words.starting) else it }
+        // A stop from another thread may have come before there was anything to show.
+        if (s.job.isCancelled) end(s, { Ending.Stopped(words.stopped(emptyList())) })
         s.job.start()
     }
 
@@ -328,6 +336,7 @@ class AgentRunner(
 
     /** Null when a finger on the screen cut it off. */
     private suspend fun <T : Any> leg(s: Session, block: suspend () -> T?): T? = supervisorScope {
+        s.touched = false
         val work = async { block() }
         s.leg.value = work
         try {
@@ -344,8 +353,10 @@ class AgentRunner(
     private suspend fun pause(s: Session): String? {
         publish(s) { it.copy(phase = Phase.Paused, now = words.youFirst, question = null, openQuestion = null, handOver = null, replaying = false) }
         val from = clock.nowMs()
-        val before = s.fingerprint
-        suspend fun unchanged() = reader.read(gate.look(false), lang()).fingerprint == before
+        suspend fun page() = reader.read(gate.look(false), lang()).fingerprint
+        // A route is walked without telling us its looks, so there the page of this moment has to do.
+        val before = s.fingerprint.ifEmpty { page() }
+        suspend fun unchanged() = page() == before
         var goOn = false
         while (!goOn) {
             val touches = s.touches.value
@@ -404,10 +415,15 @@ class AgentRunner(
         val route = shortcut.routes.firstOrNull { it.platform == platform && it.steps.isNotEmpty() } ?: return drive(s, task, null)
 
         publish(s) { it.copy(phase = Phase.Acting, replaying = true) }
-        val walk = leg(s) { walk(s, route, task) }
+        // A closed gate ends the walk by itself, perhaps before the finger that closed it cancels it.
+        val walk = leg(s) { walk(s, route, task) }?.takeUnless { s.touched && it is Walk.Ended && it.ending is Ending.Stopped }
         publish(s) { it.copy(replaying = false) }
         when (walk) {
-            null -> drive(s, s.task.value ?: task, words.routeLost(pause(s) ?: return))
+            null -> {
+                val notice = pause(s) ?: return
+                val now = s.task.value ?: task
+                drive(s, now, routeNotice(now, notice))
+            }
             is Walk.Finished -> {
                 changeRoute(shortcut.id) { it.copy(lastGoodMs = clock.nowMs(), misses = 0) }
                 finish(s, Ending.Done(words.routeDone(shortcut.name)), walk.task)
@@ -417,9 +433,15 @@ class AgentRunner(
                 changeRoute(shortcut.id) { it.copy(misses = it.misses + 1) }
                 publish(s) { it.copy(now = words.takingOver, steps = walk.task.log) }
                 val page = walk.task.log.lastOrNull()?.trace?.after?.title?.ifBlank { null } ?: shortcut.name
-                drive(s, walk.task, words.routeLost(walk.why), words.noBrainForThis(page))
+                drive(s, walk.task, routeNotice(walk.task, walk.why), words.noBrainForThis(page))
             }
         }
+    }
+
+    private fun routeNotice(task: TaskRecord, why: String): String? {
+        val done = if (task.log.any { it.worked }) words.routeSoFar else ""
+        val unsure = task.log.lastOrNull()?.takeIf { !it.sure }?.let { words.unsureStep(it.step) }.orEmpty()
+        return listOf(done, why, unsure.takeIf { it !in why }.orEmpty()).filter { it.isNotBlank() }.joinToString(" ").ifEmpty { null }
     }
 
     private suspend fun walk(s: Session, route: Route, task: TaskRecord): Walk = coroutineScope {
@@ -441,8 +463,9 @@ class AgentRunner(
     /** The model found the way: that way is the new route. */
     private suspend fun learnRoute(task: TaskRecord, ending: Ending) {
         val old = shortcuts.get(task.shortcutId ?: return) ?: return
-        val route = maker.draft(task, ending, platform, versionFor(task))?.shortcut?.routes?.firstOrNull { it.platform == platform } ?: return
-        if (route.steps.isEmpty() || !ShortcutRuns.keepsBlanks(route, old, task.blanks)) return
+        val made = maker.draft(task, ending, platform, versionFor(task))?.shortcut ?: return
+        val route = made.routes.firstOrNull { it.platform == platform }?.let { ShortcutRuns.withBlanksOf(it, made, old, task.blanks) } ?: return
+        if (route.steps.isEmpty()) return
         shortcuts.save(old.copy(routes = old.routes.filter { it.platform != platform } + route.copy(lastGoodMs = clock.nowMs(), misses = 0)))
     }
 

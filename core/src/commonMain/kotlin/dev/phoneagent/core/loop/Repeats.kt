@@ -70,7 +70,7 @@ internal object Repeats {
 
 /** Words on buttons that send, save or create something. */
 internal fun submits(label: String): Boolean {
-    val s = label.trim().lowercase()
+    val s = label.substringBefore(" · ").trim().lowercase()
     return SUBMIT.any { s == it || (it.length > 1 && it.first() > '\u2E7F' && s.startsWith(it) && s.length <= it.length + 4) || s.startsWith("$it ") }
 }
 

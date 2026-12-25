@@ -47,8 +47,14 @@ internal class LoopGuard(private val words: Words, private val strong: Boolean, 
         if (noScroll >= if (strong) 2 else 1) add(MoveKind.Scroll)
     }
 
-    /** After a refusal. */
-    fun refused() { idle++ }
+    /**
+     * After a refusal. [deadEnd]: the same move will be refused again, so a small brain, which would try it again,
+     * isn't offered it for a while.
+     */
+    fun refused(move: Move, element: Element?, screen: Screen, step: Int, deadEnd: Boolean) {
+        idle++
+        if (deadEnd && !strong) bans[key(move, element, screen)] = step + limits.banSteps
+    }
 
     /** After every move that reached the phone. Returns a warning for the model, or null. */
     fun moved(move: Move, did: String, element: Element?, before: Screen, after: Screen, worked: Boolean, progress: Boolean, step: Int): String? {

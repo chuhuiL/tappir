@@ -51,7 +51,13 @@ class Budget(private val limits: Limits, strong: Boolean, private val clock: Clo
 
 /** What all tasks of one day have cost, in millionths of a US dollar. */
 class Spending(private val files: TextFiles, private val clock: Clock) {
+    /** What the owner has allowed for one task beyond the limits. Outlives a pause, not a restart. */
+    internal class Allowed(val taskId: String, var taskUpTo: Long = 0, var day: Boolean = false)
+
     private val lock = Mutex()
+    private var allowed = Allowed("")
+
+    internal fun allowed(taskId: String): Allowed = allowed.takeIf { it.taskId == taskId } ?: Allowed(taskId).also { allowed = it }
 
     suspend fun today(): Long = lock.withLock { read() }
 
