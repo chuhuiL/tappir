@@ -2,6 +2,8 @@
  {"name": "always", "say": "^这些规则排在每个脚本前面$",
   "rules": [
    {"see": "没有响应|isn't responding", "do": [{"do": "tap", "find": "/^(等待|Wait)$/"}]},
+   {"see": "让音乐唤醒你", "do": [{"do": "tap", "x": 500, "y": 80, "target": "弹窗外面"}]},
+   {"see": "已添加到.快捷设置", "do": [{"do": "back"}]},
    {"do": [{"do": "tap", "find": "不登录账号"}]}
   ]}
 ]

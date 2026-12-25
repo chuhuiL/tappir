@@ -43,7 +43,10 @@ export function read(body) {
     elements.push({ number: e.number === '-' ? 0 : +e.number, role: e.role, text: e.text, on: / 开$/.test(e.role) ? true : / 关$/.test(e.role) ? false : null });
     return `${e.number} [${e.role}] ${e.text}`.trimEnd();
   }).join('\n');
-  return { head, screen, elements, said: (head.match(SAID) ?? [])[1]?.trim() ?? '' };
+  const said = (head.match(SAID) ?? [])[1]?.trim() ?? '';
+  // What the owner said later, in the words of the real app ("> …") or in the stand-in's log ("主人说：…").
+  const owner = [said, ...users.join('\n').split('\n').map((l) => (l.match(/^> ?(.*)$/) ?? l.match(/→ 主人说：(.*)$/) ?? [])[1]).filter(Boolean)].join('\n');
+  return { head, screen, elements, said, owner };
 }
 
 /** "/x/" is a regular expression; other text must be equal, or else be contained. */
@@ -67,8 +70,8 @@ const fill = (x, words) => (typeof x === 'string' ? x.replace(/\{(\w+)\}/g, (all
   : Array.isArray(x) ? x.map((y) => fill(y, words))
     : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, fill(v, words)])) : x);
 
-/** True when the owner named this element: its text, or a number in it, stands above the screen. */
-const ownerNamed = (e, r) => r.head.includes(e.text) || e.text.split(' · ').some((part) => /\d{4}/.test(part) && r.head.includes(part));
+/** True when the owner named this element: its text, or a number in it. The log does not count, it lists everybody who was on the screen. */
+const ownerNamed = (e, r) => r.owner.includes(e.text) || e.text.split(' · ').some((part) => /\d{4}/.test(part) && r.owner.includes(part));
 
 /**
  * Names become numbers. Null when something is not on this screen.

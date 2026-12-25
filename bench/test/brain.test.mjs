@@ -168,3 +168,9 @@ test('the second look finds every goal met, in the form the app asks for', () =>
   const r = await (await post(b, body(text, { tools: undefined, response_format: { type: 'json_schema', json_schema: { schema } } }))).json();
   assert.deepEqual(JSON.parse(r.choices[0].message.content), { checks: [{ goal: 1, evidence: '', met: true }, { goal: 2, evidence: '', met: true }], extra: '', missing: '' });
 }));
+
+test('"picked" is what the owner picked, not what the log has seen', () => {
+  const page = (later) => `主人的话：\n> 给王伟发短信说生日快乐\n\n${later}已经做过：\n1. 在「姓名」里输入「王伟」 → 新出现：王伟公司 · (310) 000-0001 · 手机、王伟同学 · (320) 000-0002 · 手机\n\n屏幕：\n│ 屏幕：信息\n│ 1 [条目] 王伟公司 · (310) 000-0001 · 手机\n│ 2 [条目] 王伟同学 · (320) 000-0002 · 手机`;
+  const rules = [{ do: [{ do: 'tap', find: '/^王伟/', picked: true }] }, { do: [{ do: 'ask', text: '哪个？', choices: '/^王伟/' }] }], pick = (later) => choose([{ say: '王伟', rules }], { messages: [{ role: 'user', content: page(later) }] }).moves[0];
+  assert.equal(pick('').do, 'ask'); assert.equal(pick('主人后来补充的话：\n> 王伟同学 · (320) 000-0002 · 手机\n\n').id, 2);
+});
