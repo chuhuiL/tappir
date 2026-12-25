@@ -49,7 +49,7 @@ export async function createPhone() {
   return true;
 }
 
-const CLOSE = /^(不用了|以后再说|不，谢谢|跳过|知道了|暂时不用|No thanks|Skip|Got it|Not now)$|不登录账号|without an account/i;
+const CLOSE = /^(不用了|以后再说|不，谢谢|跳过|知道了|暂时不用|等待|Wait|No thanks|Skip|Got it|Not now)$|不登录账号|without an account/i;
 const G = 'com.google.android';
 /** App and something that only its real start page shows. A welcome page left in the snapshot would spoil every task. */
 const APPS = [
@@ -60,7 +60,7 @@ const APPS = [
 /** Opens an app and closes welcome pages until its start page is there and stays there. */
 async function firstStart(e, app, ready) {
   let seen = [], good = 0;
-  for (const end = Date.now() + 90000; Date.now() < end;) {
+  for (const end = Date.now() + 240000; Date.now() < end;) {
     await e.shell(`monkey -p ${app} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
     await sleep(3000);
     const all = nodes(await e.uiDump().catch(() => ''));
