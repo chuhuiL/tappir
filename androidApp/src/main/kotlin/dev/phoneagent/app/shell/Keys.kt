@@ -1,5 +1,6 @@
 package dev.phoneagent.app.shell
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
@@ -16,6 +17,7 @@ import javax.crypto.spec.GCMParameterSpec
  * API keys. They lie encrypted in private storage; the key that opens them stays inside the Android Keystore.
  * Slow calls: use them off the main thread, [has] excepted.
  */
+@SuppressLint("ApplySharedPref") // Already off the main thread, and the caller wants to know that the key is on the disk.
 class Keys(context: Context) : KeyBox {
     private val stored = context.getSharedPreferences("keys", Context.MODE_PRIVATE)
 

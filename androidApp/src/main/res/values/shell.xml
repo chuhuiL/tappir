@@ -57,6 +57,7 @@
     <string name="shell_kind_message">Message</string>
     <string name="shell_kind_copy">Copy</string>
     <string name="shell_kind_web">Web page</string>
+    <string name="shell_look_failed">That didn’t work. Try again</string>
     <string name="shell_page_failed">That page didn’t open</string>
     <string name="shell_no_brain">No model is set up yet. Choose one in the app</string>
     <string name="shell_no_pictures">The model you chose can’t see pictures</string>

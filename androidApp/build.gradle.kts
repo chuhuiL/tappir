@@ -24,7 +24,12 @@ android {
     lint {
         // A text that exists in one language only is a bug here.
         error += listOf("MissingTranslation", "ExtraTranslation")
+        disable += "UseKtx"
     }
+    // Lets plain unit tests pass over android.util.Log.
+    testOptions { unitTests.isReturnDefaultValues = true }
+    // The language can be changed in the app, so every install needs all of them.
+    bundle { language { enableSplit = false } }
 }
 
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }

@@ -88,10 +88,16 @@ fun fileName(name: String): String {
 
 /** Null when it is larger than any real shortcut or not text at all. */
 fun readSmallText(input: InputStream): String? {
-    val bytes = input.readNBytes(MOST_BYTES + 1)
-    if (bytes.size > MOST_BYTES) return null
+    val bytes = ByteArray(MOST_BYTES + 1)
+    var size = 0
+    while (size < bytes.size) {
+        val more = input.read(bytes, size, bytes.size - size)
+        if (more < 0) break
+        size += more
+    }
+    if (size > MOST_BYTES) return null
     return try {
-        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().removePrefix("\uFEFF")
+        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, 0, size)).toString().removePrefix("\uFEFF")
     } catch (_: CharacterCodingException) {
         null
     }
