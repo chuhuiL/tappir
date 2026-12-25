@@ -35,9 +35,9 @@ internal class Comparison(
             if (i >= 0) found += e to left.removeAt(i)
             return i >= 0
         }
-        // First the ones that say the same, then the ones with the same name.
-        val renamed = before.elements.filterNot { e -> match(e) { it.text == e.text && it.on == e.on && it.viewId == e.viewId } }
-            .filterNot { e -> match(e) { it.viewId == e.viewId && (e.role == Role.Input && e.viewId.isNotEmpty() || fold(it.label) == fold(e.label)) } }
+        // First the ones that say the same in the same row, then the ones with the same name.
+        val renamed = before.elements.filterNot { e -> match(e) { it.text == e.text && it.viewId == e.viewId && rowOf(it, after)?.text == rowOf(e, before)?.text } }
+            .filterNot { e -> match(e) { it.viewId == e.viewId && (e.role == Role.Input && e.viewId.isNotEmpty() || fold(it.label) == fold(e.label) && isSameThing(e, it)) } }
         // Then the ones whose text changed in place. On another page or after scrolling, something else stands there.
         for (e in renamed) if (pageChanged || scrolled && !isTime(e.text) || !match(e) { it.viewId == e.viewId && isAt(it, e) }) alone += e
         pairs = found.sortedBy { (_, b) -> after.elements.indexOf(b) }
@@ -49,6 +49,17 @@ internal class Comparison(
     private fun sameField(): Boolean = before.title == after.title && after.elements.any { f ->
         f.focused && before.elements.any { it.role == Role.Input && it.viewId == f.viewId && fold(it.text) == fold(f.text) }
     }
+
+    /** Two meetings may both be called "今天". Only one of a kind, or one that stayed where it was, is the same one. */
+    private fun isSameThing(a: Element, b: Element): Boolean {
+        fun only(e: Element, s: Screen) = s.elements.count { it.role == e.role && fold(it.label) == fold(e.label) } == 1
+        return !(scrolled && a.role == Role.Item) && (isAt(a, b) || only(a, before) && only(b, after))
+    }
+
+    /** The row that a switch or button sits in. */
+    private fun rowOf(e: Element, s: Screen): Element? =
+        if (e.role == Role.Item || e.role == Role.Text) null
+        else s.elements.filter { it.role == Role.Item && it.ref != e.ref && it.box.covers(e.box) }.minByOrNull { it.box.area }
 
     private fun isAt(a: Element, b: Element) = abs(a.box.left - b.box.left) < 0.02 && abs(a.box.top - b.box.top) < 0.01
 
@@ -91,7 +102,11 @@ internal class Comparison(
     private fun samePage(sent: TypedText.Submitted?): List<String> {
         if (before.fingerprint == after.fingerprint && before.blind && after.blind) return emptyList()
         val facts = mutableListOf<String>()
-        val changed = pairs.mapNotNull { (a, b) -> if (sent != null && a.role == Role.Input) null else stateChange(a, b) }
+        // The summary of a row often follows its switch: "已关闭" becomes "已开启". Once is enough.
+        val switched = pairs.filter { (a, b) -> a.on != b.on }.map { it.second.label }
+        val changed = pairs.mapNotNull { (a, b) ->
+            if (sent != null && a.role == Role.Input || a.on == b.on && b.label.isNotEmpty() && b.label in switched) null else stateChange(a, b)
+        }
         changed.take(4).forEach { facts += it }
         if (changed.size > 4) facts += say("还有 ${changed.size - 4} 处变化", "${changed.size - 4} more changes")
         if (move is Move.Type && before.element(move.element)?.secret == true) facts += say("密码框填过了，内容看不到", "The password field was filled in, its content is hidden")
@@ -104,18 +119,22 @@ internal class Comparison(
     }
 
     private fun appeared(sent: TypedText.Submitted? = null): String? {
-        val fresh = names(new.filterNot { sent?.seenAs != null && sent.seenAs in it.text })
+        // A message that shows up with "发送失败" has to be named in full.
+        val fresh = names(new.filterNot { sent?.seenAs != null && sent.seenAs in it.text && !FAILURE.containsMatchIn(it.text) })
         return if (fresh.isEmpty()) null else say("新出现：", "New: ") + fresh
     }
 
     private fun names(some: List<Element>): String {
-        val names = some.filter { it.text.isNotEmpty() }.map { short(it.text) }.distinct()
+        val all = some.map { short(it.text) }.filter { it.isNotEmpty() }.distinct()
+        val names = all.filter { name -> all.none { it.startsWith(name + SEP) } }
         val rest = names.size - 4
         return say.list(names.take(4)) + if (rest > 0) say(" 等 ${names.size} 项", " and $rest more") else ""
     }
 
     private fun stateChange(a: Element, b: Element): String? {
-        val name = short(nameOf(b))
+        // Which of two alarms at 07:00 it was, only the row can tell.
+        val alike = after.elements.count { it.role == b.role && it.label == b.label } > 1
+        val name = short(rowOf(b, after)?.text?.takeIf { alike } ?: nameOf(b))
         val empty = say("空", "empty")
         fun turned(from: String, to: String) = "$name: $from → $to"
         return when {
@@ -142,6 +161,7 @@ internal class Comparison(
     /** The clock on the page, or a countdown that went on by itself. Any other time was set by someone. */
     private fun onlyTicked(a: Element, b: Element): Boolean {
         if (steady(a, nowBefore) != steady(b, nowAfter)) return false
+        if (a.role == Role.Input) return true
         val passed = ((after.raw.takenAtMs - before.raw.takenAtMs) / 1000).coerceAtLeast(0)
         val x = timeOf(a.text)
         val y = timeOf(b.text)

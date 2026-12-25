@@ -5,6 +5,7 @@ import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.Picture
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.Screen
@@ -50,6 +51,32 @@ class CompareTest {
         val button = before.elements.last()
         val c = did(before, chat("", "你到哪了", send = ""), Move.Tap(button.number), mapOf("短信内容" to "我晚十分钟到"))
         assertEquals("输入框里的字已经提交：短信内容=我晚十分钟到", c.line)
+    }
+
+    @Test
+    fun aMessageThatFailedSaysSo() {
+        val before = chat("我晚十分钟到")
+        val after = screen("sms", "信息", "赵敏") { list(700) { row("我晚十分钟到", "发送失败，点按重试") }; at(0.9); field(hint = "短信内容", right = 0.8); button("发送", 0.85, 0.95, 0.9) }
+        val c = did(before, after, tap(before, "发送"), mapOf("短信内容" to "我晚十分钟到"))
+        assertEquals("输入框里的字已经提交，页面上出现了「我晚十分钟到」；新出现：我晚十分钟到 · 发送失败，点按重试", c.line)
+    }
+
+    @Test
+    fun agreeingToGiveUpADraftIsNotSubmitting() {
+        val question = dialog("放弃这次编辑？", "取消", "确定", app = "contacts")
+        assertNull(did(question, list, tap(question, "确定"), typed).submitted)
+        val save = dialog("还有未保存的内容", "不保存", "保存", app = "contacts")
+        assertNull(did(save, list, tap(save, "不保存"), typed).submitted)
+        assertEquals(typed, did(save, list, tap(save, "保存"), typed).submitted)
+    }
+
+    @Test
+    fun theNextPageOfALongFormIsNotTheEndOfIt() {
+        val first = screen(name = "注册", page = "第一步") { field("赵敏", description = "姓名"); button("继续") }
+        val second = screen(name = "注册", page = "第二步") { field(description = "地址"); button("完成") }
+        assertNull(did(first, second, tap(first, "继续"), mapOf("姓名" to "赵敏")).submitted)
+        val all = mapOf("姓名" to "赵敏", "地址" to "北京")
+        assertEquals(all, did(second, screen(name = "注册") { text("欢迎") }, tap(second, "完成"), all).submitted)
     }
 
     private fun contact(name: String, phone: String, extra: String? = null) = screen("contacts", "通讯录", "新建联系人") {
@@ -179,13 +206,25 @@ class CompareTest {
     fun stateChangesAreReportedWithTheirName() {
         assertEquals("深色主题: 关 → 开；大号: 未选 → 选中；亮度: 50% → 70%", did(settings(false, "已关闭"), settings(true, "已开启")).line)
         assertEquals("深色主题: on → off. 大号: selected → not selected. 亮度: 70% → 50%", did(settings(true), settings(false), lang = Lang.En).line)
+        fun row(on: Boolean) = screen { row("深色主题", if (on) "已开启，直到日出" else "已关闭") { switch(on) } }
+        assertEquals("深色主题: 关 → 开", did(row(false), row(true)).line)
         assertEquals("WLAN: 已连接 Home-5G → 未连接", did(settings(true), settings(true, wlan = "未连接")).line)
     }
 
     @Test
     fun theSecondOfTwoEqualSwitchesIsNotTakenForTheFirst() {
-        fun alarms(second: Boolean) = screen { row("07:00", "起床") { switch(true) }; row("07:00", "吃药") { switch(second) } }
-        assertEquals("07:00: 开 → 关", did(alarms(true), alarms(false)).line)
+        fun alarms(first: Boolean, second: Boolean) = screen { row("07:00", "起床") { switch(first) }; row("07:00", "吃药") { switch(second) } }
+        assertEquals("07:00 · 吃药: 开 → 关", did(alarms(true, true), alarms(true, false)).line)
+        assertEquals("07:00 · 起床: 开 → 关", did(alarms(true, false), alarms(false, false)).line)
+        val left = screen { row("07:00", "吃药") { switch(false) } }
+        assertEquals("消失了：07:00 · 起床", did(alarms(true, false), left).line)
+    }
+
+    @Test
+    fun rowsThatStartWithTheSameWordAreNotMixedUp() {
+        fun day(vararg events: String) = screen { list { events.forEach { row("今天", it) } } }
+        assertEquals("新出现：今天 · 牙医", did(day("组会"), day("牙医"), Move.Scroll()).line)
+        assertEquals("消失了：今天 · 组会", did(day("组会", "牙医", "健身"), day("牙医", "健身")).line)
     }
 
     @Test
@@ -246,7 +285,7 @@ class CompareTest {
         assertEquals("屏幕没有变化", same.line)
         assertTrue(same.nothing)
         // The same kind of text, but a finger on the wheel did this.
-        val set = did(page("07:15", 0), page("08:15", 2000), Move.Drag(dev.phoneagent.core.contract.Point(0.5, 0.5), dev.phoneagent.core.contract.Point(0.5, 0.4)))
+        val set = did(page("07:15", 0), page("08:15", 2000), Move.Drag(Point(0.5, 0.5), Point(0.5, 0.4)))
         assertEquals("07:15 → 08:15", set.line)
         assertFalse(set.nothing)
     }
@@ -277,7 +316,7 @@ class CompareTest {
     @Test
     fun somethingThatOnlyMovedIsNotNothing() {
         fun page(top: Double) = screen { at(top); row("音乐") }
-        assertFalse(did(page(0.2), page(0.4), Move.Drag(dev.phoneagent.core.contract.Point(0.5, 0.2), dev.phoneagent.core.contract.Point(0.5, 0.4))).nothing)
+        assertFalse(did(page(0.2), page(0.4), Move.Drag(Point(0.5, 0.2), Point(0.5, 0.4))).nothing)
     }
 
     @Test

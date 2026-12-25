@@ -2,6 +2,7 @@ package dev.phoneagent.core.screen
 
 import dev.phoneagent.core.contract.Box
 import dev.phoneagent.core.contract.Lang
+import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.RawWindow
@@ -23,7 +24,7 @@ class PagesTest {
         list(700) { times.forEach { row(it, id = "alarm_row") { switch(true, id = "alarm_switch") } } }
         button("添加闹钟", 0.4, 0.6, 0.85, id = "fab")
         for ((i, t) in listOf("闹钟", "世界时钟", "计时器").withIndex())
-            node(dev.phoneagent.core.contract.NodeKind.Tab, t, 50, i / 3.0, (i + 1) / 3.0, 0.93, edit = { copy(tappable = true, selected = t == tab) })
+            node(NodeKind.Tab, t, 50, i / 3.0, (i + 1) / 3.0, 0.93, edit = { copy(tappable = true, selected = t == tab) })
     }
 
     /** A longer phone: everything sits elsewhere and more rows fit. */

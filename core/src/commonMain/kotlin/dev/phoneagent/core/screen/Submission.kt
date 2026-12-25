@@ -48,7 +48,9 @@ internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Scr
     if (move is Move.Back) return no
     if (saysDone && (visible || before.dialogOpen)) return yes
     if (SEND.matches(clean(name)) || name.isEmpty() && SEND_ID.containsMatchIn(id)) return yes
-    if (CONFIRM.matches(clean(name)) && (visible || before.dialogOpen)) return yes
+    // "放弃编辑？" and "确定" is the opposite of sending.
+    if (before.dialogOpen && before.elements.any { it.number == 0 && GIVE_UP.containsMatchIn(it.text) }) return no
+    if (CONFIRM.matches(clean(name)) && (visible || before.dialogOpen) || GO_ON.matches(clean(name)) && before.dialogOpen) return yes
 
     // In a chat the field stays and is empty again. An icon inside the field is the one that clears it.
     val emptied = before.elements.filter { b -> fields.values.any { holds(b, it) } }
@@ -78,10 +80,16 @@ private val SEARCH = words("搜索|搜一搜|查找|search|find|网址|地址栏
 private val RECIPIENT = words("收件人|收信人|抄送|联系人|recipient|^(to|cc|bcc)\\b")
 private val DRAFT = words("草稿|\\bdraft")
 private val SUCCESS = words("已(发送|保存|提交|发布|添加|创建|送达)|(发送|保存|提交|发布|添加|创建)成功|\\b(sent|saved|submitted|posted|created|delivered)\\b")
-private val FAILURE = words("失败|未能|无法|没有|\\b(not|failed|couldn.?t|unable)\\b")
-private val SEND = words("(保存|存储|发送|提交|发布|发表|完成|创建|新建|添加|回复|评论|保存并.{1,6}|(发送|保存|添加|新建|创建)(短信|消息|信息|邮件|彩信|联系人|活动|日程))|✓|√|" +
-    "(save|send|submit|post|publish|done|create|add|reply|comment)( (now|message|sms|mms|text|text message|email|mail|contact|event|changes))?")
-private val CONFIRM = words("确定|确认|好|好的|是|继续|仍然.{2,4}|ok|okay|yes|confirm|continue|.{2,4} anyway")
+internal val FAILURE = words("失败|未能|未发送|未送达|未保存|无法|没有|重试|\\b(not|failed|couldn.?t|unable|retry)\\b")
+private val SEND = words("(保存|存储|发送|提交|发布|发表|完成)(并.{1,6}|短信|消息|信息|邮件|彩信|联系人|活动|日程)?|✓|√|" +
+    "(save|send|submit|post|publish|done)( (now|message|sms|mms|text|text message|email|mail|contact|event|changes))?")
+
+/** These can also open an empty form, so the typed text must have been in sight. */
+private val CONFIRM = words("确定|确认|好|好的|是|(创建|新建|添加|回复|评论)(联系人|活动|日程)?|ok|okay|yes|confirm|(create|add|reply|comment)( (contact|event))?")
+
+/** In a pop-up they agree to it, on a page they lead to the next one. */
+private val GO_ON = words("继续|仍然.{2,4}|continue|.{2,6} anyway")
+private val GIVE_UP = words("放弃|舍弃|丢弃|未保存|不保存|退出|离开|删除|discard|unsaved|without saving|leave|lose|delete")
 private val CANCEL = words("取消|返回|清除|清空|关闭|放弃|舍弃|不保存|删除|向上导航|上一层级|^[×✕✖x]$|cancel|^back$|goback|navigateup|clear|^close$|discard|don.?tsave|delete")
 private val SEND_ID = words("(^|_)(send|save|submit|publish|done|confirm)(_|$)")
 private val CANCEL_ID = words("(^|_)(cancel|back|clear|close|delete|discard)(_|$)")

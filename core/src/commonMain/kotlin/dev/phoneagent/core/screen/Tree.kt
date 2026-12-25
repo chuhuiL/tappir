@@ -17,8 +17,10 @@ internal class Node(val raw: RawNode, val order: Int) {
     var shown = false
 
     val text = if (raw.secret || raw.editable) "" else clean(raw.text)
-    val description = clean(raw.description)
-    val state = clean(raw.state)
+
+    // Nobody sees these two on the display, so they get room for a name and not for a story.
+    val description = short(raw.description, 120)
+    val state = short(raw.state, 40)
 
     val speaks get() = text.isNotEmpty() || description.isNotEmpty() || state.isNotEmpty() || raw.editable
     val touchable get() = raw.tappable || raw.holdable || raw.editable || raw.kind == NodeKind.Slider
@@ -131,16 +133,21 @@ internal class Tree(raw: RawScreen) {
      * same size run into each other, only the upper one can be read.
      */
     private fun buriedLayers(page: List<Node>): Set<Node> {
-        val texts = page.filter { it.text.isNotEmpty() }
-        val layers = page.filter { it.box.area > 0.5 && it.parent != null }
-        return layers.filter { low ->
-            val below = texts.filter { it.isInside(low) }
-            below.isNotEmpty() && layers.any { high ->
-                high.parent === low.parent && high.order > low.order && high.box.covers(low.box) && texts.filter { it.isInside(high) }.let { above ->
-                    above.size >= 3 && below.count { b -> above.any { it.box.overlaps(b.box) } } >= below.size * 0.4
+        val texts = mutableMapOf<Node, MutableList<Node>>()
+        for (t in page) if (t.text.isNotEmpty()) for (a in t.ancestors()) if (a.box.area > 0.5) texts.getOrPut(a) { mutableListOf() } += t
+        val buried = mutableSetOf<Node>()
+        for (layers in texts.keys.filter { it.parent != null }.groupBy { it.parent }.values) {
+            // The last ones are on top. More than a few would be no page but an attempt to keep us busy.
+            val upper = layers.sortedBy { it.order }.takeLast(5).filter { texts.getValue(it).size >= 3 }
+            buried += layers.filter { low ->
+                val below = texts.getValue(low)
+                upper.any { high ->
+                    high.order > low.order && high.box.covers(low.box) &&
+                        below.count { b -> texts.getValue(high).any { it.box.overlaps(b.box) } } >= below.size * 0.4
                 }
             }
-        }.flatMap { low -> page.filter { it === low || it.isInside(low) } }.toSet()
+        }
+        return if (buried.isEmpty()) buried else page.filter { n -> n in buried || n.ancestors().any { it in buried } }.toSet()
     }
 
     private fun goesOn(list: Node, content: List<Node>): Boolean {

@@ -4,9 +4,11 @@ import dev.phoneagent.core.contract.Box
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.RawNode
+import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.WindowKind
+import dev.phoneagent.core.fake.row
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -178,7 +180,7 @@ class ReadTest {
             RawNode(500, kind = NodeKind.Input, hint = "搜索", editable = true, box = Box(0.0, 0.84, 1.0, 0.88)) +
             RawNode(501, kind = NodeKind.Button, text = "保存", tappable = true, box = Box(0.0, 0.93, 1.0, 0.98)) +
             RawNode(502, kind = NodeKind.Image, tappable = true, box = Box(0.9, 0.02, 1.0, 0.06))
-        val s = reader.read(raw().let { dev.phoneagent.core.contract.RawScreen(1, 0, "app", "应用", nodes = nodes) }, Lang.Zh)
+        val s = reader.read(RawScreen(1, 0, "app", "应用", nodes = nodes), Lang.Zh)
         assertEquals(80, s.elements.size)
         assertEquals((1..80).toList(), s.elements.map { it.number })
         assertEquals("第0行", s.elements.first().text)
@@ -264,7 +266,7 @@ class ReadTest {
     fun brokenParentsDoNotHangIt() {
         val b = Box(0.1, 0.1, 0.9, 0.2)
         val nodes = listOf(RawNode(1, 2, text = "一", box = b), RawNode(2, 1, text = "二", box = b), RawNode(3, 3, text = "三", box = b), RawNode(4, 99, text = "四", box = b))
-        assertTrue(reader.read(dev.phoneagent.core.contract.RawScreen(1, 0, "a", "a", nodes = nodes), Lang.Zh).elements.isNotEmpty())
+        assertTrue(reader.read(RawScreen(1, 0, "a", "a", nodes = nodes), Lang.Zh).elements.isNotEmpty())
     }
 
     @Test
@@ -274,6 +276,16 @@ class ReadTest {
         assertEquals("设置", screen(name = "设置", page = "SubSettings") { at(0.2); row("深色主题") }.title)
         // The newest message is not the name of the page.
         assertEquals("信息", screen(name = "信息") { list { text("你到哪了") } }.title)
+    }
+
+    @Test
+    fun theFakePhoneOfTheOtherTestsReadsAsMeant() {
+        val nodes = listOf(
+            row(0, "新建", NodeKind.Title), row(1, "深色主题", checked = false), row(2, "", NodeKind.Input, hint = "短信"),
+            row(3, "发送", NodeKind.Button), row(4, "你好", NodeKind.Text),
+        )
+        val s = reader.read(RawScreen(1, 0, "sms", "信息", "对话", nodes = nodes), Lang.Zh)
+        assertEquals("屏幕：信息 · 新建\n- [标题] 新建\n1 [开关 关] 深色主题\n2 [输入框 空，提示：短信]\n3 [按钮] 发送\n- [文字] 你好", render(s, Lang.Zh))
     }
 
     @Test

@@ -171,7 +171,7 @@ internal class Listing(raw: RawScreen) {
         if (n in controls || n in used || n.ancestors().any { it in controls || it.raw.kind == NodeKind.Item && !it.isPage }) return@mapNotNull null
         val words = when {
             group -> words(n)
-            n.text.isNotEmpty() -> listOfNotNull(n.text, n.state.takeIf { it.isNotEmpty() && it != n.text })
+            n.text.isNotEmpty() -> listOf(n.text)
             kind == NodeKind.List || kind == NodeKind.Web || inside(n).any { it.shown && it.text.isNotEmpty() } -> emptyList()
             else -> listOf(n.description, n.state).filter { it.isNotEmpty() }
         }
