@@ -1,0 +1,56 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    alias(libs.plugins.kotlinMultiplatform)
+    alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.androidKmpLibrary)
+}
+
+kotlin {
+    jvm {
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+    }
+
+    android {
+        namespace = "dev.phoneagent.ui"
+        compileSdk { version = release(36) { minorApiLevel = 1 } }
+        minSdk = 30
+        compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
+        // Compose resources reach the APK only with this switch on.
+        androidResources { enable = true }
+    }
+
+    // The framework that the Xcode project embeds. It contains :core as well.
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
+        target.binaries.framework {
+            baseName = "PhoneAgentShared"
+            isStatic = true
+            export(project(":core"))
+        }
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            api(project(":core"))
+            implementation(libs.compose.runtime)
+            implementation(libs.compose.foundation)
+            implementation(libs.compose.material3)
+            implementation(libs.compose.resources)
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation(libs.compose.ui.test)
+        }
+        jvmMain.dependencies {
+            implementation(compose.desktop.currentOs)
+            implementation(libs.coroutines.swing)
+        }
+    }
+}
+
+compose.desktop {
+    application { mainClass = "dev.phoneagent.ui.DesktopKt" }
+}
+
+compose.resources { packageOfResClass = "dev.phoneagent.ui.resources" }

@@ -1,0 +1,84 @@
+# Architecture
+
+One sentence in, the phone does the whole task by itself. What worked once can be saved and run again with one tap.
+
+Everything runs on the phone: no computer, no server of ours. The brain is the owner's own API key, or a small model on the phone.
+
+## Parts
+
+| Part | Where | Job |
+|---|---|---|
+| Contract | `core/…/contract` | Interfaces and data types that all other parts share. Changing it needs an agreement, because every part depends on it |
+| Screen | `core/…/screen` | Raw nodes to a short numbered list; recognise a page again; say what a move changed |
+| Loop | `core/…/loop` | Look, choose, guard, move, settle. Task record, loop breaking, budget, finish check, resume |
+| Safety | `core/…/safety` | `Policy` judges every move. `Gate` owns the driver and is the only place that creates `Approved` |
+| Model | `core/…/model` | Three wire formats (Chat Completions, Anthropic Messages, OpenAI Responses), prompts, prices |
+| Shortcut | `core/…/shortcut` | Record, name, replay, repair, import, export, schedule |
+| Features | `core/…/features` | "Do it with this screen", my details, built-in shortcuts |
+| UI | `ui` | Compose screens for both phones |
+| Android control | `androidApp/…/control` | `PhoneDriver` over an AccessibilityService |
+| Android shell | `androidApp/…/shell` | Foreground service, floating pill, question card, icons, tile, share sheet, schedule, key storage |
+| iPhone app | `ios` | `PhoneDriver` in Swift, App Intents, Live Activity |
+| Bench | `bench` | Emulator control, one-sentence tasks, checks by program |
+
+`core` never imports Android or Apple classes in `commonMain`.
+
+## One step
+
+```
+LOOK ─► CHOOSE ─► GUARD ─► MOVE ─► SETTLE ─► LOOK …
+         model     code     phone    code
+```
+
+1. The app owns the memory: request, goals, notes and a log of what the phone really did. Every step sends them fresh. The chat history is not the memory.
+2. The model sees the numbered list and the newest picture. It taps by number. Coordinates are only for things that are not in the list.
+3. Code writes the result of every move. The model never does.
+4. The same content is never submitted twice in one task. A long number must stand in the request or on a screen seen in this task.
+5. `done` is a claim. Code refuses it while a dialog is open or typed text was neither saved nor sent. A second look by the model runs only when it is worth it, and never sees the agent's own claim.
+6. Loops are broken in three stages: say so, take the dead element away for four steps, stop.
+7. 40 steps, then on only with progress, 80 at most.
+
+## Shortcuts
+
+**One idea: the sentence is the truth, the route is a cache.**
+
+A shortcut is a small JSON file: the sentence with blanks (`给{谁}发短信说{内容}`), the goals, and one route per kind of phone. It is made from a task that ended well, without a model call.
+
+**Saving.** Detours are dropped: moves that changed nothing, pages that were entered and left again, closed pop-ups. A word of the sentence that was typed or tapped becomes a blank; the owner can undo that. Element numbers are replaced by what the element says, its id, its role and the closest title.
+
+**Running.**
+
+| Tier | When | Model | 
+|---|---|---|
+| Direct page | The step is a page the phone can open by itself | no |
+| Route | The page matches the saved mark and exactly one element fits | no |
+| Model | Anything looks different, or the end could not be confirmed | yes, from this step on, with the log of what is already done |
+
+After the model has finished, the route is replaced by the new one. That is the repair. With no network and no matching page the shortcut stops and says where it stopped.
+
+**Every replayed step passes the same gate.** A saved "send" still asks, every time. A route can't approve anything.
+
+**Where it starts.** App, home screen icon, quick settings tile, long press on the app icon, a time of day; on the iPhone also Apple Shortcuts, Siri, Action button and Control Center through App Intents.
+
+**Sharing.** The export has no usual values, no typed texts that are not blanks, no contacts, no pictures. An imported file is untrusted: only the closed list of moves is understood, unknown fields and moves are refused, the owner sees every step and the highest risk class before saving, imported files bring no active triggers, and the first run is always confirmed.
+
+## Everyday features in version 1
+
+| Feature | How it stays reliable |
+|---|---|
+| Save as shortcut | above |
+| **Do it with this screen** 看一眼就办: ticket, message or poster to calendar, alarm, contact, map, call | One model call, then one direct page, already filled in. The owner presses save |
+| **One tap for a situation**: bedtime, meeting, going out | Built-in shortcuts made of direct pages and switches |
+| **For my parents** 给爸妈用: largest text and icons, bold, loud | Built-in shortcut, no account, no private data |
+| **My details** 我的资料: invoice title, tax number, address into a form | Stored on the phone, never sent to a model: the model says which field is which, code types the values |
+| Every day at a time | Android runs it when the phone is unlocked, otherwise it leaves a notification. The iPhone uses an automation in Apple Shortcuts |
+
+Left out on purpose: reading notifications (one more sensitive permission, and a malware signal for some phones), automatic payment, WeChat as a promise.
+
+## Safety
+
+Six classes: look, edit, reach out, serious, owner only, never. The class is the highest that any signal gives: words at the target, words on the page, the app in front, what was typed, what the model says. The model can raise it, never lower it. Reach out and serious ask. Owner only is handed over: the agent stops before the pay button. While a question is open the driver refuses every move. No answer is a no.
+
+## Building
+
+JDK 17. `./gradlew :core:jvmTest :ui:jvmTest :androidApp:assembleDebug`. The iPhone framework links on macOS only; on Windows and Linux Gradle marks those tasks SKIPPED and still ends green, so CI checks that the framework file exists.

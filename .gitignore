@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+*.iml
+.idea/
+node_modules/
+__pycache__/
+*.apk
+*.keystore
+*.jks
+.env
+bench/out/
+ios/build/
+ios/*.xcodeproj/
+target/
