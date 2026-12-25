@@ -20,14 +20,17 @@ import androidx.compose.ui.text.TextLayoutResult
 import app.tappir.core.contract.AgentState
 import app.tappir.core.contract.Blank
 import app.tappir.core.contract.BrainFailure
+import app.tappir.core.contract.Deaf
 import app.tappir.core.contract.Detail
 import app.tappir.core.contract.Ending
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.OpenQuestion
 import app.tappir.core.contract.Origin
 import app.tappir.core.contract.Phase
 import app.tappir.core.contract.Platform
 import app.tappir.core.contract.Settings
+import app.tappir.core.contract.Wake
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import javax.imageio.ImageIO
@@ -125,6 +128,19 @@ class PicturesTest {
             open(it, "睡觉", "Bedtime")
             onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).reach().performClick()
         },
+        Shot("50-listening") { onNodeWithContentDescription(it.t("用说的", "Say it")).performClick() },
+        Shot("51-listening-words") { hear(it, Hearing.Listening(it.demo.said, 0.7f)) },
+        Shot("52-heard") { hear(it, Hearing.Heard(it.demo.said)) },
+        Shot("53-wake") { settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick() },
+        Shot("54-wake-explained") {
+            settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick()
+            onNodeWithText(it.t("一直", "always")).performClick()
+            onNodeWithText(it.t("好，打开", "Turn it on")).performScrollTo()
+        },
+        Shot("55-wake-deaf", ports = { FakePorts(it, settings = Settings(lang = it, brains = Demo.brains.take(1), brainId = Demo.brains.first().id, setupDone = true, wake = Wake.Always)) }) {
+            settings(it); hear(it, Hearing.NoMicrophone(Deaf.Taken)); onNodeWithText(it.t("现在听不到", "I can’t hear"), substring = true).performScrollTo()
+        },
+        Shot("56-settings-iphone", ports = { FakePorts(it, Platform.IPhone) }) { settings(it); onNodeWithText(it.t("喊一声就开始", "Start it with your voice")).performScrollTo() },
 
         // What strangers, screens and models can put in: far too long, without spaces, with line breaks.
         Shot("30-long-home", ports = { lang ->
@@ -161,10 +177,13 @@ class PicturesTest {
             settings(it); onNodeWithText("Example Cloud").performClick()
             onNodeWithText(it.t("试一下", "Test it")).performClick()
         },
+        Shot("40-long-heard") { hear(it, Hearing.Heard(LONG)) },
         Shot("39-long-details", ports = { FakePorts(it, details = listOf(Detail("a", LONG, LONG, LONG), Detail("b", WORD, WORD, WORD))) }) {
             settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick()
         },
     )
+
+    private fun SkikoComposeUiTest.hear(ports: FakePorts, what: Hearing) { (ports.voice!!.hearing as MutableStateFlow).value = what; waitForIdle() }
 
     private fun SkikoComposeUiTest.settings(ports: FakePorts) = onNodeWithContentDescription(ports.t("设置", "Settings")).performClick()
 

@@ -11,11 +11,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.Platform
 import app.tappir.core.contract.Settings
 import app.tappir.core.contract.SetupStep
 import app.tappir.core.contract.SetupStepId
+import app.tappir.core.contract.Wake
 import app.tappir.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -33,6 +35,9 @@ fun SettingsScreen(
     onBrain: () -> Unit,
     onDetails: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
+    /** Null where the app can't listen. */
+    hearing: Hearing? = null,
+    onWake: (Wake) -> Unit = {},
 ) {
     val unlimited = stringResource(Res.string.settings_unlimited)
     Page(title = stringResource(Res.string.settings_title), onBack = onBack) {
@@ -51,12 +56,24 @@ fun SettingsScreen(
         }
         Footer(stringResource(Res.string.settings_cost_note))
 
+        if (hearing != null) {
+            SectionTitle(stringResource(Res.string.settings_voice))
+            WakeSetting(settings.wake, hearing, onWake)
+        }
+
         if (platform == Platform.Android) {
             SectionTitle(stringResource(Res.string.settings_screen))
             Group {
                 SwitchRow(stringResource(Res.string.settings_glow), settings.glow, stringResource(Res.string.settings_glow_note)) { on -> onChange { it.copy(glow = on) } }
                 Rule()
                 SwitchRow(stringResource(Res.string.settings_pill), settings.pill, stringResource(Res.string.settings_pill_note)) { on -> onChange { it.copy(pill = on) } }
+            }
+        }
+        if (platform == Platform.IPhone) {
+            SectionTitle(stringResource(Res.string.iphone_voice))
+            Card {
+                Text(stringResource(Res.string.iphone_voice_siri), color = tone.text, style = type.body)
+                Note(stringResource(Res.string.iphone_voice_words), Modifier.padding(top = 10.dp))
             }
         }
 
@@ -86,11 +103,11 @@ fun SettingsScreen(
 
 /** A few words under a group. */
 @Composable
-private fun Footer(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), tone.soft, style = type.foot)
+internal fun Footer(text: String, modifier: Modifier = Modifier) = Text(text, modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), tone.soft, style = type.foot)
 
 /** A row with a short list behind it. */
 @Composable
-private fun PickRow(name: String, value: String, choices: List<String>, onPick: (Int) -> Unit) {
+internal fun PickRow(name: String, value: String, choices: List<String>, onPick: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         ActionRow(name, end = value, arrow = true) { open = true }

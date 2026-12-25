@@ -109,6 +109,7 @@ class AskActivity : Sheet() {
                 go = { finish(); starter.say(it) },
                 run = { finish(); starter.run(it.id) },
                 lookHere = null, // The page is behind this sheet; a look would only see the sheet.
+                speak = shell.voice?.let { voice -> { finish(); voice.listen() } }?.takeIf { shell.controlOn },
                 openApp = { finish(); starter.openApp() },
                 close = ::finish,
             )

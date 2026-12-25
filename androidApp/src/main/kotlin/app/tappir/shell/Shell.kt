@@ -18,6 +18,8 @@ import app.tappir.core.contract.Phase
 import app.tappir.core.contract.Shortcut
 import app.tappir.core.contract.SystemClock
 import app.tappir.core.contract.Trigger
+import app.tappir.voice.Voice
+import app.tappir.voice.speechEngine
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,8 @@ class Shell(val app: Application) {
     val schedule = Schedule(app, agent, shortcuts, starter, overlays, notices)
     val exchange = FileExchange(app, scope, parts.shortcutFiles) { lang.value }
     val setup = Setup(app, Wiring.controlComponent(app), { controlOn }, { settings.settings.value }, settings::hasKey, { lang.value })
+    /** Null in a build without the voice models. */
+    val voice: Voice? = speechEngine(app)?.let { Voice(app, it, settings, scope, agent, starter, overlays, notices) { controlOn } }
     val ports = Ports(this, parts)
 
     val controlOn: Boolean get() = Wiring.controlService.value != null
@@ -67,7 +71,8 @@ class Shell(val app: Application) {
 
     /** After the constructor, because everything here looks at the finished object. */
     fun start() {
-        overlays.connect(agent, starter, lookAndDo)
+        overlays.connect(agent, starter, lookAndDo, voice)
+        voice?.start(Wiring.controlService)
         app.registerComponentCallbacks(object : ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: Configuration) {
                 phoneLang.value = readPhoneLang()

@@ -66,6 +66,7 @@ class MainActivity : ComponentActivity() {
         }
         shell.setup.refresh()
         shell.overlays.ownScreen.value = true
+        shell.voice?.cameToFront()
         shell.offerUnfinished()
     }
 

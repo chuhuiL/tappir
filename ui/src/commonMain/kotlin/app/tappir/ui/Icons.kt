@@ -25,6 +25,7 @@ object Icons {
     val Import = stroke("M12 4 V15 M7.5 10.5 L12 15 L16.5 10.5 M5 14 V18.5 A1.5 1.5 0 0 0 6.5 20 H17.5 A1.5 1.5 0 0 0 19 18.5 V14")
     val Edit = stroke("M4.5 19.5 L5.5 15.5 L16 5 L19 8 L8.5 18.5 Z M13.5 7.5 L16.5 10.5")
     val Trash = stroke("M5 7 H19 M9.5 7 V4.5 H14.5 V7 M6.8 7 L7.8 19.5 H16.2 L17.2 7")
+    val Mic = stroke("M12 3.5 a3 3 0 0 1 3 3 V11 a3 3 0 0 1 -6 0 V6.5 a3 3 0 0 1 3 -3 Z M6 11 a6 6 0 0 0 12 0 M12 17 V20.5 M9 20.5 H15")
     val Down = stroke("M6 9.5 L12 15.5 L18 9.5")
     val Home = stroke("M4.5 4.5 H10 V10 H4.5 Z M14 4.5 H19.5 V10 H14 Z M4.5 14 H10 V19.5 H4.5 Z M16.75 14 V19.5 M14 16.75 H19.5")
     val Again = stroke("M18.5 8.5 A7.5 7.5 0 1 0 19.5 12 M19 4 V8.7 H14.3")

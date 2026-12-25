@@ -76,7 +76,8 @@ fun HomeScreen(
     onPickBrain: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
     onClearPast: () -> Unit,
-    microphone: (@Composable () -> Unit)? = null,
+    /** Null where the app can't listen. */
+    onSpeak: (() -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
     val setup = missing ?: SetupStepId.Brain.takeIf { brain == null }
@@ -94,7 +95,7 @@ fun HomeScreen(
             }
         },
         wideBottom = true,
-        bottom = { Composer(said, onSaid, focus, brain, onStart, microphone) },
+        bottom = { Composer(said, onSaid, focus, brain, onStart, onSpeak) },
     ) {
         if (setup != null) Group {
             val model = setup == SetupStepId.Brain
@@ -121,7 +122,7 @@ fun HomeScreen(
 @Composable
 private fun Composer(
     said: String, onSaid: (String) -> Unit, focus: FocusRequester, brain: BrainSetup?,
-    onStart: (String) -> Unit, microphone: (@Composable () -> Unit)?,
+    onStart: (String) -> Unit, onSpeak: (() -> Unit)?,
 ) {
     val go = { if (said.isNotBlank()) onStart(said.trim()) }
     val prompt = stringResource(Res.string.home_say)
@@ -141,7 +142,7 @@ private fun Composer(
                     }
                 },
             )
-            if (microphone != null) Box(Modifier.size(48.dp), Alignment.Center) { microphone() }
+            if (onSpeak != null) IconKey(Icons.Mic, stringResource(Res.string.home_speak), onSpeak)
             Spacer(Modifier.width(8.dp))
             val label = stringResource(Res.string.home_send)
             val ready = said.isNotBlank()

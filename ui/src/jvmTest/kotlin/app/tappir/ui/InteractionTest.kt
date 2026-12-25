@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import app.tappir.core.contract.AgentState
 import app.tappir.core.contract.BrainFailure
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.ImportCheck
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.OpenQuestion
@@ -32,6 +33,7 @@ import app.tappir.core.contract.Settings
 import app.tappir.core.contract.SetupStep
 import app.tappir.core.contract.SetupStepId
 import app.tappir.core.contract.Trigger
+import app.tappir.core.contract.Wake
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -66,6 +68,73 @@ class InteractionTest {
         tapIcon("开始做")
         assertEquals("start 明早七点叫我", ports.asked.single())
         onNodeWithText("停").assertExists()
+    }
+
+    @Test
+    fun aSpokenSentenceIsShownAndCanBeTakenBack() = onStage(ports) {
+        val hearing = ports.voice!!.hearing as MutableStateFlow
+        tapIcon("用说的")
+        onNodeWithText("说吧，要做什么？").assertExists()
+        hearing.value = Hearing.Heard("打开手电筒")
+        waitForIdle()
+        onNodeWithText("打开手电筒").assertExists()
+        tap("取消")
+        assertEquals(listOf("listen", "cancel"), ports.asked)
+        gone("我听到：")
+    }
+
+    @Test
+    fun withoutControlNobodyListens() {
+        val ports = FakePorts(setup = Demo(Lang.Zh).setup(Platform.Android, done = false))
+        onStage(ports) {
+            tapIcon("用说的")
+            assertEquals("setup Control", ports.asked.single())
+        }
+    }
+
+    @Test
+    fun theMicrophoneIsExplainedBeforeItOpens() = onStage(ports) {
+        fun wake() = ports.settings.settings.value.wake
+        tapIcon("设置")
+        onNodeWithText("关").performScrollTo().performClick()
+        tap("亮屏时")
+        assertEquals(Wake.Off, wake())
+        onNodeWithText("先不开").performScrollTo().performClick()
+        assertEquals(Wake.Off, wake())
+        gone("好，打开")
+
+        onNodeWithText("关").performScrollTo().performClick()
+        tap("一直")
+        onNodeWithText("好，打开").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(Wake.Always, wake())
+        assertEquals("allow", ports.asked.single())
+
+        // Off needs no question, and Android's permission is not asked for again.
+        onNodeWithText("一直").performScrollTo().performClick()
+        tap("关")
+        assertEquals(Wake.Off, wake())
+        assertEquals("allow", ports.asked.single())
+    }
+
+    @Test
+    fun withoutTheMicrophoneItStaysOff() = onStage(ports) {
+        ports.canHear = false
+        tapIcon("设置")
+        onNodeWithText("关").performScrollTo().performClick()
+        tap("一直")
+        onNodeWithText("好，打开").performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(Wake.Off, ports.settings.settings.value.wake)
+        onNodeWithText("还没让它用麦克风", substring = true).assertExists()
+    }
+
+    @Test
+    fun theIphoneOffersNoEarOfItsOwn() = onStage(FakePorts(platform = Platform.IPhone)) {
+        onNodeWithContentDescription("用说的").assertDoesNotExist()
+        tapIcon("设置")
+        onNodeWithText("等我喊", substring = true).assertDoesNotExist()
+        onNodeWithText("人声快捷指令", substring = true).performScrollTo().assertExists()
     }
 
     @Test

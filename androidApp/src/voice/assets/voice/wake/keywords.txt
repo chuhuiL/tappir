@@ -1,0 +1,53 @@
+x iǎo m ò x iǎo m ò :2.0 #0.1 @Name
+x iǎo m ó x iǎo m ò :2.0 #0.1 @Name
+x iào m ò x iǎo m ò :2.0 #0.1 @Name
+x ià m ò x iǎo m ò :2.0 #0.1 @Name
+j iào m ò x iǎo m ò :2.0 #0.1 @Name
+j iǎng m ò x iǎo m ò :2.0 #0.1 @Name
+x iàng m ò x iǎo m ò :2.0 #0.1 @Name
+j iǎo m ò x iǎo m ò :2.0 #0.1 @Name
+x iǎo m ò x iǎo m ù :2.0 #0.1 @Name
+x iǎo m ò x iǎo m ó :2.0 #0.1 @Name
+x iǎo m ò x iǎo m ō :2.0 #0.1 @Name
+x iǎo m ò x iǎo m ǒ :2.0 #0.1 @Name
+HH EY1 T AE1 P ER0 :2.0 #0.1 @Name
+HH EY1 T AA1 P ER0 :2.0 #0.1 @Name
+HH EY1 T AA2 P ER0 :2.0 #0.1 @Name
+HH EY1 T AE1 P IY0 R :2.0 #0.1 @Name
+HH EY1 T AE1 P IH0 R :2.0 #0.1 @Name
+HH EY1 T AE1 P AH0 :2.0 #0.1 @Name
+HH EY1 T AE1 P IY0 ER0 :2.0 #0.1 @Name
+HH EY1 T AA1 P IY0 ER0 :2.0 #0.1 @Name
+HH EY1 T AA1 P Y ER0 :2.0 #0.1 @Name
+HH EY1 T AH0 P IH1 R :2.0 #0.1 @Name
+HH EY1 T AH0 P IY1 R :2.0 #0.1 @Name
+HH EY1 T EY1 P ER0 :2.0 #0.1 @Name
+HH EY1 T EY1 B ER0 :2.0 #0.1 @Name
+HH IY1 T AE1 P ER0 :2.0 #0.1 @Name
+h ēi T AA1 P ER0 :2.0 #0.1 @Name
+h ēi T EY1 P ER0 :2.0 #0.1 @Name
+h ēi t ǎ p íng :2.0 #0.1 @Name
+h ēi t ǎ p í :2.0 #0.1 @Name
+h ēi t ǎ p éng :2.0 #0.1 @Name
+h ēi t ǎ p én :2.0 #0.1 @Name
+h ēi t ǎ b ěn :2.0 #0.1 @Name
+h ēi t ǎ b ǐ :2.0 #0.1 @Name
+h ēi t ǎ p ì :2.0 #0.1 @Name
+h ēi t ā p íng :2.0 #0.1 @Name
+h ēi t ā p í :2.0 #0.1 @Name
+h ēi t ā p éng :2.0 #0.1 @Name
+h ēi t ā p én :2.0 #0.1 @Name
+h ēi t ā b ěn :2.0 #0.1 @Name
+h ēi t ā b ǐ :2.0 #0.1 @Name
+h ēi t ā p ì :2.0 #0.1 @Name
+h ēi t à p íng :2.0 #0.1 @Name
+h ēi t à p í :2.0 #0.1 @Name
+h ēi t à p éng :2.0 #0.1 @Name
+h ēi t à p én :2.0 #0.1 @Name
+h ēi t à b ěn :2.0 #0.1 @Name
+h ēi t à b ǐ :2.0 #0.1 @Name
+h ēi t à p ì :2.0 #0.1 @Name
+t íng x ià :1.5 #0.15 @Stop
+t íng x iǎ :1.5 #0.15 @Stop
+S T AA1 P :1.5 #0.2 @Stop
+S T AO1 P :1.5 #0.2 @Stop

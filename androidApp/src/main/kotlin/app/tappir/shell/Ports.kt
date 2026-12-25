@@ -56,6 +56,7 @@ class Ports(private val shell: Shell, private val parts: Parts) : AppPorts {
     override val details = parts.details
     override val settings = shell.settings
     override val setup get() = shell.setup.steps
+    override val voice get() = shell.voice
 
     override fun openSetup(step: SetupStepId) = shell.setup.open(step)
     override fun draft() = parts.draft()

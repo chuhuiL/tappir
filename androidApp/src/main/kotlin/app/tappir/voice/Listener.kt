@@ -1,0 +1,183 @@
+package app.tappir.voice
+
+/** What to listen for right now. */
+enum class Duty { Name, Stop, Nothing }
+
+/** What was noticed in the newest block of sound. */
+sealed interface Caught {
+    /** The wake word. What follows it is already being written down. */
+    data object Name : Caught
+    data class Words(val text: String, val level: Float) : Caught
+    data class Said(val text: String) : Caught
+    /** Nobody spoke, or it was not meant for us. */
+    data object Nobody : Caught
+    data object Stop : Caught
+}
+
+/**
+ * Turns running sound into what was meant for us. Counts blocks and never looks at a clock, so a file gives the same
+ * result as the microphone. One thread only.
+ */
+class Listener(private val spotter: Spotter, /** Null while the big model is still being loaded. */ private val scribe: () -> Scribe?) {
+    private val room = Room()
+    private val gate = Gate(room)
+    private val ring = Ring(BEFORE)
+    private var awake = false
+    private var sentence: Sentence? = null
+    private var stop: StopCheck? = null
+
+    /** Writes from now on, without a wake word. */
+    fun write() {
+        sentence?.close()
+        sentence = Sentence(room, scribe, emptyList(), named = false)
+    }
+
+    fun cancel() {
+        sentence?.close()
+        sentence = null
+    }
+
+    fun hear(sound: FloatArray, duty: Duty): Caught? {
+        val db = loudness(sound)
+        room.hear(db)
+        val lets = gate.lets(db)
+        ring.add(sound)
+
+        sentence?.let { now ->
+            val caught = now.hear(sound, db)
+            if (caught is Caught.Said || caught is Caught.Nobody) {
+                now.close()
+                sentence = null
+                sleep()
+            }
+            return caught
+        }
+        if (duty != Duty.Stop) stop = stop?.close()
+        stop?.let { check ->
+            val answer = check.hear(sound, db) ?: return null
+            stop = check.close()
+            sleep()
+            return if (answer) Caught.Stop else null
+        }
+        if (!lets || duty == Duty.Nothing) {
+            sleep()
+            return null
+        }
+        // The gate opens a little late. What it kept back belongs to the word.
+        val news = if (awake) listOf(sound) else ring.last(LEAD)
+        awake = true
+        for (part in news) when (spotter.hear(part)) {
+            Word.Name -> if (duty == Duty.Name) {
+                sentence = Sentence(room, scribe, ring.last(BEFORE), named = true)
+                sleep()
+                return Caught.Name
+            }
+            Word.Stop -> if (duty == Duty.Stop) {
+                stop = StopCheck(room, scribe, ring.last(StopCheck.LONGEST))
+                return null
+            }
+            null -> Unit
+        }
+        return null
+    }
+
+    fun close() {
+        cancel()
+        stop = stop?.close()
+        ring.clear()
+    }
+
+    private fun sleep() {
+        if (awake) spotter.forget()
+        awake = false
+    }
+
+    private companion object {
+        /** In blocks. The wake word takes about a second, and the model notices it up to half a second later. */
+        const val BEFORE = 22
+        const val LEAD = 5
+    }
+}
+
+/** One sentence, from the first word to the pause after the last. */
+private class Sentence(room: Room, private val scribe: () -> Scribe?, before: List<FloatArray>, /** It began with the wake word. */ private val named: Boolean) {
+    private val pause = Pause(room)
+    /** Sound that nobody has written down yet. */
+    private val waiting = ArrayDeque(before)
+    private var writer: Scribe? = null
+    private var text: String? = null
+    private var over = false
+    private var blocks = 0
+
+    fun hear(sound: FloatArray, db: Float): Caught? {
+        waiting.addLast(sound)
+        write()
+        if (!over) when (pause.hear(db, text?.let(::meant))) {
+            Pause.Turn.Going -> if (++blocks > LONGEST) over = true
+            Pause.Turn.Over -> over = true
+            Pause.Turn.Nobody -> return Caught.Nobody
+        }
+        val now = writer
+        if (!over || now == null) return Caught.Words(text?.let(::meant).orEmpty(), ((db - LOW) / (HIGH - LOW)).coerceIn(0f, 1f))
+        val all = now.end()
+        val said = if (named) afterName(all) else tidy(all)
+        return if (said.isNullOrEmpty()) Caught.Nobody else Caught.Said(said)
+    }
+
+    private fun write() {
+        val writer = writer ?: scribe()?.also { writer = it } ?: return
+        while (true) text = writer.hear(waiting.removeFirstOrNull() ?: return)
+    }
+
+    /** While the wake word is not written yet, there is nothing to show. */
+    private fun meant(text: String) = if (named) afterName(text).orEmpty() else tidy(text)
+
+    fun close() { writer?.close() }
+
+    private companion object {
+        /** Blocks: half a minute. */
+        const val LONGEST = 300
+        /** Loudness of a whisper and of a loud voice near the phone, see [loudness]. */
+        const val LOW = -65f
+        const val HIGH = -30f
+    }
+}
+
+/**
+ * Was it really a "stop", said to us? Only when it stands alone: a quiet moment before and after it. "停车场在哪" and
+ * "he stopped the car" go on. A stop that is missed costs little, because the red button is always there; one that was
+ * never said would cut off a task.
+ */
+private class StopCheck(private val room: Room, private val scribe: () -> Scribe?, before: List<FloatArray>) {
+    private val sound = ArrayDeque(before)
+    private var blocks = 0
+
+    /** Null while more sound is needed. */
+    fun hear(new: FloatArray, db: Float): Boolean? {
+        sound.addLast(new)
+        if (++blocks < AFTER) return null
+        val writer = scribe() ?: return aloneByLoudness()
+        return writer.use { w ->
+            sound.forEach(w::hear)
+            isStop(w.end())
+        }
+    }
+
+    /** Without the big model only the loudness can tell. */
+    private fun aloneByLoudness(): Boolean {
+        val loud = sound.map { loudness(it) > room.level + 8 }
+        val last = loud.lastIndexOf(true)
+        if (last < 0 || loud.size - 1 - last < 3) return false
+        var first = last
+        while (first > 0 && (loud[first - 1] || (first > 1 && loud[first - 2]))) first--
+        return first >= 2 && last - first < 10
+    }
+
+    fun close(): StopCheck? = null
+
+    companion object {
+        /** Blocks. */
+        const val LONGEST = 16
+        private const val AFTER = 5
+    }
+}

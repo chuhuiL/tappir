@@ -10,6 +10,7 @@ import app.tappir.core.contract.BrainSetup
 import app.tappir.core.contract.Detail
 import app.tappir.core.contract.DetailsStore
 import app.tappir.core.contract.Ending
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.ImportCheck
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.LogLine
@@ -34,6 +35,7 @@ import app.tappir.core.contract.Shortcut
 import app.tappir.core.contract.ShortcutStore
 import app.tappir.core.contract.Trigger
 import app.tappir.core.contract.Usage
+import app.tappir.core.contract.VoicePort
 import app.tappir.core.contract.Wire
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -63,6 +65,7 @@ class FakePorts(
     /** What the screens asked for, in order. */
     val asked = mutableListOf<String>()
     var canPin = true
+    var canHear = true
     var import: ImportCheck? = null
     var testResult: BrainFailure? = null
     /** Runs before anything is stored. A test makes it slow, or makes it fail like a full phone. */
@@ -133,6 +136,37 @@ class FakePorts(
         }
         override suspend fun setKey(brainId: String, key: String?) { storing(); if (key == null) keys -= brainId else keys[brainId] = key }
         override fun hasKey(brainId: String) = brainId in keys
+    }
+
+    /** As on an Android phone with the voice models. */
+    override val voice: VoicePort? = if (platform == Platform.IPhone) null else object : VoicePort {
+        override val hearing = MutableStateFlow<Hearing>(Hearing.Off)
+        private var job: Job? = null
+
+        override fun listen() {
+            asked += "listen"
+            job?.cancel()
+            hearing.value = Hearing.Listening()
+            job = stage?.launch {
+                val said = demo.said
+                for (i in 1..said.length) {
+                    delay(pace / 8)
+                    hearing.value = Hearing.Listening(said.take(i), level = (i % 4 + 1) / 5f)
+                }
+                hearing.value = Hearing.Heard(said)
+                delay(pace * 2)
+                hearing.value = Hearing.Off
+                agent.start(said)
+            }
+        }
+
+        override fun cancel() {
+            asked += "cancel"
+            job?.cancel()
+            hearing.value = Hearing.Off
+        }
+
+        override suspend fun allow() = canHear.also { asked += "allow" }
     }
 
     override fun openSetup(step: SetupStepId) {
