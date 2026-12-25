@@ -475,7 +475,8 @@ class AgentRunner(
         val made = maker.draft(task, ending, platform, versionFor(task))?.shortcut ?: return
         val route = made.routes.firstOrNull { it.platform == platform }?.let { ShortcutRuns.withBlanksOf(it, made, old, task.blanks) } ?: return
         if (route.steps.isEmpty()) return
-        shortcuts.save(old.copy(routes = old.routes.filter { it.platform != platform } + route.copy(lastGoodMs = clock.nowMs(), misses = 0)))
+        // One miss, because this run did need the model. The next clean walk sets it back.
+        shortcuts.save(old.copy(routes = old.routes.filter { it.platform != platform } + route.copy(lastGoodMs = clock.nowMs(), misses = 1)))
     }
 
     private companion object {

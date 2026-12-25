@@ -398,7 +398,7 @@ class AgentRunnerTest {
         assertEquals(2, saved.routes.size, "the iPhone route stays")
         val mine = saved.routes.first { it.platform == Platform.Android }
         assertEquals(2, mine.steps.size)
-        assertEquals(0, mine.misses)
+        assertEquals(1, mine.misses, "the shortcut page must not say that no model was needed")
     }
 
     @Test

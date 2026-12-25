@@ -54,8 +54,9 @@ data class Route(
     val app: String,
     val appVersion: String = "",
     val steps: List<RouteStep>,
-    /** Newest successful walk without a model. */
+    /** Newest time this way led to the goal. 0: never on this phone. */
     val lastGoodMs: Long = 0,
+    /** Runs since the last clean walk in which the model had to help. 0: the last run needed none. */
     val misses: Int = 0,
 )
 
