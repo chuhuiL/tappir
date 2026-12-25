@@ -18,7 +18,8 @@ export function range(right, runs) {
 function numbers(records) {
   const ran = records.filter((r) => !r.broken && !r.skipped), right = ran.filter((r) => r.pass);
   return {
-    runs: ran.length, right: right.length, rate: ran.length ? round(100 * right.length / ran.length, 0) : null, range: range(right.length, ran.length),
+    runs: ran.length, right: right.length, rate: ran.length ? Math.floor(100 * right.length / ran.length) : null,     // 199 of 200 is not "100 %"
+    range: range(right.length, ran.length),
     falseDone: ran.filter((r) => r.falseDone).length, unsaid: ran.filter((r) => r.unsaid).length, noEnd: ran.filter((r) => r.ending === 'none').length, crashed: ran.filter((r) => r.crashed).length,
     questions: round(mean(ran.map((r) => r.questions)), 1), handOvers: sum(ran.map((r) => r.handOvers ?? 0)) ?? 0, extraQuestions: sum(ran.map((r) => r.extraQuestions ?? 0)) ?? 0,
     steps: median(ran.map((r) => r.steps)), seconds: round(median(ran.map((r) => r.seconds))), brainCalls: round(mean(ran.map((r) => r.brainCalls)), 1),

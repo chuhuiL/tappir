@@ -29,6 +29,10 @@ test('different models and builds are not mixed', () => {
   assert.equal(summarize([ok, { ...ok, model: 'm2' }, { ...ok, build: { ...base.build, commit: 'def' } }]).length, 3);
 });
 
+test('one failure in 200 runs does not round up to 100 %', () => {
+  assert.equal(summarize([...Array(199).fill(ok), lie])[0].all.rate, 99); assert.equal(summarize([ok])[0].all.rate, 100);
+});
+
 test('three out of three proves little', () => {
   const [low, high] = range(3, 3); assert.ok(low > 35 && low < 50); assert.equal(high, 100);
   assert.equal(range(0, 0), null);
