@@ -13,6 +13,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.lifecycle.lifecycleScope
+import dev.phoneagent.app.shell.assistedOwner
+import dev.phoneagent.app.shell.madeByFinger
 import dev.phoneagent.app.shell.working
 import dev.phoneagent.core.contract.Phase
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -85,10 +87,12 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    // Any press may stop a task or say no. A yes counts only with the owner's hand, see Ports.
+    /** While a yes or no is open, touches made by an app end here. Its clicks and keys can't be seen here; Ports stops those. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         shell.hand.touch(event.actionMasked, event.deviceId, event.flags, SystemClock.uptimeMillis())
-        return super.dispatchTouchEvent(event)
+        if (shell.agent.state.value.question == null || madeByFinger(event.deviceId, event.flags) || assistedOwner()) return super.dispatchTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) shell.starter.tell(R.string.shell_finger_only)
+        return true
     }
 
     @SuppressLint("RestrictedApi") // Lint takes a method of every Activity for a private one of androidx.

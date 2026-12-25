@@ -45,8 +45,10 @@ class Ports(private val shell: Shell, private val parts: Parts) : AppPorts {
     override val lang = shell.lang
     override val agent: Agent = object : Agent by parts.agent {
         override fun reply(reply: Reply) {
-            if (needsHand(reply, state.value.openQuestion) && !shell.ownerIsThere()) shell.starter.tell(R.string.shell_finger_only)
-            else parts.agent.reply(reply)
+            if (!needsHand(reply, state.value.openQuestion) || shell.ownerIsThere()) return parts.agent.reply(reply)
+            shell.starter.tell(R.string.shell_finger_only)
+            // The screen takes one press for the answer and then waits. So a yes that nobody's hand gave has to end as a no.
+            if (reply is Reply.Approve) parts.agent.reply(reply.copy(yes = false))
         }
     }
     override val shortcuts = parts.shortcuts
