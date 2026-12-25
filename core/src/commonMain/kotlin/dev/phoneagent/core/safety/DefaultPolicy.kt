@@ -94,10 +94,10 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     }
 
     /**
-     * A window of which Android gives us the frame but no word: permission questions, and dialogs whose app has marked
+     * A window of which Android gives us the frame but no word: permission questions, the Wi-Fi page on Android 16, and dialogs whose app has marked
      * them as sensitive, such as deleting a contact. Apps that hide their whole list, such as WeChat, give no frame.
      */
-    private val Screen.keptByAndroid get() = dialogOpen && (app.isEmpty() || raw.nodes.isNotEmpty()) &&
+    private val Screen.keptByAndroid get() = !raw.locked && (app.isEmpty() || dialogOpen && raw.nodes.isNotEmpty()) &&
         elements.none { it.number > 0 || it.role != Role.Dialog && it.text.isNotEmpty() }
 
     /** The name alone or with something behind it: "Phone Agent 已开启". */

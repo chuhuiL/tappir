@@ -3,9 +3,12 @@ package dev.phoneagent.core.real
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Point
+import dev.phoneagent.core.contract.RawScreen
+import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Verdict
+import dev.phoneagent.core.contract.WindowKind
 import dev.phoneagent.core.safety.DefaultPolicy
 import dev.phoneagent.core.screen.DefaultScreenReader
 import kotlin.test.Test
@@ -35,6 +38,15 @@ class RealScreensTest {
         val verdict = policy.judge(Move.Tap(at = Point(0.78, 0.58), target = "删除"), screen("contacts_delete_dialog_kept_by_android"), task, Lang.Zh)
         assertEquals("安卓只让你本人按这个窗口，请你来按：要删除这些联系人吗？", assertIs<Verdict.HandOver>(verdict).reason)
         assertEquals(Verdict.Go, policy.judge(Move.Back, screen("contacts_delete_dialog_kept_by_android"), task, Lang.Zh), "leaving it is allowed")
+    }
+
+    @Test
+    fun aWholePageThatAndroidKeepsForPeopleIsHandedOver() {
+        // The Wi-Fi page of Android 16: no app name, no nodes, only the title.
+        val raw = RawScreen(1, 0, "", "", "互联网", windows = listOf(RawWindow(1, WindowKind.App, "", "互联网")))
+        val page = reader.read(raw, Lang.Zh)
+        assertIs<Verdict.HandOver>(policy.judge(Move.Tap(at = Point(0.5, 0.3), target = "WLAN 开关"), page, task, Lang.Zh))
+        assertEquals(Verdict.Go, policy.judge(Move.OpenApp("设置"), page, task, Lang.Zh))
     }
 
     @Test
