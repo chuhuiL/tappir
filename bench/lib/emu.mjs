@@ -169,7 +169,8 @@ export class Emu {
     if (!rec.options.readOnly && alive(rec.pid)) {
       const loaded = await this.console('avd', 'snapshot', 'load', name).then(() => true, () => false);
       for (let i = 0; loaded && i < 200 && alive(rec.pid); i++) {
-        if (await this.shell('getprop sys.boot_completed', { timeout: 3000 }).catch(() => '') === '1') return { restarted: false, usableMs: took() };
+        const up = await this.shell('getprop sys.boot_completed; pm path android', { timeout: 5000 }).catch(() => '');
+        if (/^1\s+package:/.test(up)) return { restarted: false, usableMs: took() };
         await sleep(100);
       }
     }

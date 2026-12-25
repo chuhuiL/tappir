@@ -7,6 +7,7 @@ const VALUES = ['settings', 'volumes', 'roles'];
 
 /** Switching one thing moves these too. They are allowed only when the task asked for the first one. */
 const COMES_ALONG = {
+  night: [/^settings\.secure\.dark_theme_custom_/],                        // its timetable, written the first time
   'settings.global.zen_mode': [/^settings\.(global\.zen_|global\.mode_ringer|secure\.zen_)/, /^volumes\./],
   'settings.secure.location_mode': [/^settings\.secure\.location_/, /^settings\.global\.network_recommendations_enabled$/],
   'settings.global.airplane_mode_on': [/^settings\.global\.(bluetooth_on|wifi_on|cell_on|airplane_|satellite_)/, /^settings\.secure\.(bluetooth|wifi)_apm/],
