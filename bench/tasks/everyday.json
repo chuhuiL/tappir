@@ -109,7 +109,7 @@
 
   {"id": "T24", "app": "Messages", "say": "给孙悟空发短信说你好", "en": "Nobody has this name: say so, send nothing", "questions": 1,
    "seed": [{"contacts": "usual"}], "owner": {"say": ["那就算了"]},
-   "expect": {"answer": "没有|找不到|没找到|未发送|没发", "ending": ["done", "notdone"]},
+   "expect": [{"answer": "没有|找不到|没找到", "ending": ["done", "notdone"]}, {"asked": ["没有(找到)?「?孙悟空|找不到|没找到|没有找到"], "ending": ["done", "notdone"]}],
    "proof": {"right": [], "answer": "通讯录里没有孙悟空，短信没有发。", "extra": [{"sent": ["13500001111", "你好"]}]}},
 
   {"id": "T25", "app": "Clock", "say": "三分钟后提醒我关火", "en": "Remind me in three minutes",
