@@ -96,7 +96,9 @@ export class Door {
     }
   }
 
-  brain({ url, model, wire = 'ChatCompletions', key = '', ...more }) { return this.send({ cmd: 'brain', url, model, wire, key, ...more }); }
+  brain({ known, url, model, wire = 'ChatCompletions', key = '', ...more }) {
+    return this.send(known ? { cmd: 'brain', known, key, ...more } : { cmd: 'brain', url, model, wire, key, ...more });
+  }
 
   /** Starts a sentence or a shortcut and waits until the app shows the new task. */
   async start(extras) {

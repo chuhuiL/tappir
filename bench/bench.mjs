@@ -32,6 +32,7 @@ The tests
       --rounds 3            how often each task runs
       --brain script        the scripted model (default): no key, no cost, same answers every time
       --brain URL --model NAME [--wire ChatCompletions]    a real model; its key comes from BENCH_KEY
+      --known gpt-terra     a real model with the settings that the app itself ships for it; its key comes from BENCH_KEY
       --price 3,0.3,15      dollars per million tokens: input, cached input, output
   selftest [IDS]            run the bench against its own small stand-in app instead of the real one
   hand [MOVE]               one move through the stand-in, then what is on the screen; for writing scripts:
@@ -59,10 +60,10 @@ const localPort = (url) => { const u = new URL(url); return ['127.0.0.1', 'local
 /** Runs tasks and leaves records and reports in out/runs/<time>. */
 async function run(emu, names, opt, app = { door: new Door(emu, APP), apk: opt.apk ? path.resolve(opt.apk) : '' }, extra = {}) {
   const tasks = await loadTasks(names), rounds = Number(opt.rounds ?? 1), out = path.join(OUT, 'runs', opt.name ?? stamp());
-  const web = await new Web().listen(), real = opt.brain && opt.brain !== 'script';
+  const web = await new Web().listen(), real = opt.known || (opt.brain && opt.brain !== 'script');
   const script = real ? null : await new Brain({ scripts: await loadScripts() }).listen();
-  if (real && !opt.model) throw new Error('--brain URL needs --model NAME');
-  const brain = real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '', ports: [localPort(opt.brain)] } : { url: script.url, model: 'script', key: 'none' };
+  if (real && !opt.known && !opt.model) throw new Error('--brain URL needs --model NAME');
+  const brain = opt.known ? { known: opt.known, model: opt.known, key: process.env.BENCH_KEY ?? '' } : real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '', ports: [localPort(opt.brain)] } : { url: script.url, model: 'script', key: 'none' };
   const [input, cached, output] = (opt.price ?? '').split(',').map(Number);
   const runner = new Runner({ emu, ...app, brain, script, web, out, extra, prices: opt.price ? { input, cached, output } : null });
   const records = [];
