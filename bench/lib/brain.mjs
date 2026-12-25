@@ -91,7 +91,7 @@ function holds(rule, r) {
 /**
  * First script whose sentence fits, first rule that fits this screen.
  * A script: {say, words, rules} or {say, replay}. Words come from the sentence, "给(?<who>\\S+)发短信", and from "words".
- * {"use": "name"} puts in the rules of another script.
+ * {"use": "name"} puts in the rules of another script; those of the script "always" come first everywhere.
  */
 export function choose(scripts, body, played = new Map()) {
   const r = read(body);
@@ -106,7 +106,7 @@ export function choose(scripts, body, played = new Map()) {
       if (list) played.set(script, n + 1);
       return { script, moves: list, why: list ? '' : `answer ${n + 1} of the recording does not fit this screen` };
     }
-    for (const raw of script.rules.flatMap((x) => (x.use ? scripts.find((s) => s.name === x.use).rules : x))) {
+    for (const raw of [...(scripts.find((s) => s.name === 'always')?.rules ?? []), ...script.rules].flatMap((x) => (x.use ? scripts.find((s) => s.name === x.use).rules : x))) {
       const rule = fill(raw, words), found = holds(rule, r);
       if (!found) continue;
       const list = rule.do ? moves(fill(rule.do, found), r) : [];

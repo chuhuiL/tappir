@@ -60,6 +60,7 @@ test('conditions: log without goals, words from the screen, switches by state, c
   assert.equal(one([{ do: [{ do: 'tap', find: '深色主题', state: 'off' }] }])[0].id, 4);
   assert.deepEqual(one([{ many: '/^李娜/', do: [{ do: 'ask', text: '哪个？', choices: '/^李娜/' }] }])[0].choices, ['李娜 · 你好', '李娜娜']);
   assert.equal(one([{ do: [{ do: 'tap', find: '/^李娜/', picked: true }] }], TEXT.replace('→ 现在是 信息', '→ 主人说：李娜娜'))[0].id, 3);
+  assert.deepEqual(one([{ do: [{ do: 'home' }] }], TEXT, [{ name: 'always', say: '^$', rules: [{ see: '深色主题', do: [{ do: 'back' }] }] }]), [{ do: 'back' }]);
   assert.deepEqual(one([{ use: 'home' }], TEXT, [{ name: 'home', say: '^$', rules: [{ do: [{ do: 'home' }] }] }]), [{ do: 'home' }]);
 });
 

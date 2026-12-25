@@ -1,0 +1,6 @@
+[
+ {"name": "always", "say": "^这些规则排在每个脚本前面$",
+  "rules": [
+   {"see": "没有响应|isn't responding", "do": [{"do": "tap", "find": "/^(等待|Wait)$/"}]}
+  ]}
+]
