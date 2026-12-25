@@ -400,6 +400,16 @@ class GateTest {
         assertIs<Passage.Moved>(r.pass(s.tap("跳过 5"), s))
     }
 
+    @Test
+    fun aKeyThatNowShowsAnotherDigitIsRefused() = rig(settings(row(3, "5", NodeKind.Button))) { r ->
+        val s = r.see()
+        r.clock.ms += 2_000
+        r.phone.fake.show(settings(row(3, "7", NodeKind.Button)))
+        assertIs<Passage.Refused>(r.pass(s.tap("5"), s))
+        assertIs<Passage.Refused>(r.pass(Move.Tap(at = s.elements.first().box.center), s))
+        assertEquals(emptyList(), r.moves)
+    }
+
     // The driver
 
     @Test

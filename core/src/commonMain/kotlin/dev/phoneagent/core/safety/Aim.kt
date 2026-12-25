@@ -1,3 +1,4 @@
+// The checks (same row, ticking digits, mostly the same page) follow OpenPhoneUse, app/src/main/java/com/phoneuse/agent/ToolExecutor.kt, revision c178889af0, MIT. Changed: written anew for our types.
 package dev.phoneagent.core.safety
 
 import dev.phoneagent.core.contract.Element
@@ -49,6 +50,10 @@ private fun focusKept(then: Screen, now: Screen, made: (Element?) -> Aim): Aim? 
 private fun alike(a: Element, b: Element) =
     a.role == b.role && a.text == b.text && a.viewId == b.viewId && a.on == b.on && a.secret == b.secret
 
+/** 跳过 5 and 跳过 4 are the same button. The keys 5 and 4 are not. */
+private fun sameWords(a: Element, b: Element) =
+    a.text == b.text || noDigits(a.text) == noDigits(b.text) && a.text.any { it.isLetter() }
+
 private fun samePlace(a: Element, b: Element) =
     abs(a.box.center.x - b.box.center.x) < 0.03 && abs(a.box.center.y - b.box.center.y) < 0.02
 
@@ -60,7 +65,7 @@ private fun twin(e: Element, then: Screen, now: Screen): Element? {
     // A 删除 in every row, an icon without a name, a countdown such as 跳过 5: the place and the row must agree as well.
     return now.elements.filter {
         it.number > 0 && it.role == e.role && it.viewId == e.viewId && it.on == e.on && it.secret == e.secret &&
-            noDigits(it.text) == noDigits(e.text) && samePlace(it, e) && beside(it, now) == beside(e, then)
+            sameWords(it, e) && samePlace(it, e) && beside(it, now) == beside(e, then)
     }.singleOrNull()?.takeIf { mostlySame(then, now) }
 }
 
@@ -71,7 +76,7 @@ private fun sameSpot(p: Point, then: Screen, now: Screen): Boolean {
     val a = then.at(p)
     val b = now.at(p)
     if (a == null || b == null) return a == null && b == null && mostlySame(then, now)
-    return a.role == b.role && a.viewId == b.viewId && noDigits(a.text) == noDigits(b.text) && beside(a, then) == beside(b, now) && mostlySame(then, now)
+    return a.role == b.role && a.viewId == b.viewId && sameWords(a, b) && beside(a, then) == beside(b, now) && mostlySame(then, now)
 }
 
 /** At least half of the texts are still there. A dialog that asks something else is another page. */

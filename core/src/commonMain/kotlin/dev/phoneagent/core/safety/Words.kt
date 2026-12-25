@@ -289,7 +289,7 @@ internal val SEARCH_FIELD = Regex("搜索|搜一搜|查找|\\bsearch|网址|web 
 internal val MESSAGE_FIELD = Regex("消息|短信|^信息$|^文本信息|评论|回复|留言|说点什么|写点什么|说些什么|发条|弹幕|message|comment|reply|imessage|say something|what's happening|write something")
 /** Read by everybody, not by one person. */
 internal val COMMENT_FIELD = Regex("评论|回复|说点什么|说些什么|留言|弹幕|comment|reply|what's happening")
-internal val RECIPIENT_FIELD = Regex("^(?:收件人|收信人|接收人|接收者|联系人|发送至|发给|至|抄送|密送|to|to:|cc|bcc|recipients?|输入姓名.*|type names?.*|姓名、电话.*|type a name.*)[:： ]*$")
+internal val RECIPIENT_FIELD = Regex("^(?:收件人|收信人|接收人|接收者|联系人|发送至|发给|至|抄送|密送|to|to:|cc|bcc|recipients?|输入姓名.*|type names?.*|姓名、电话.*|type a name.*)[ ：:]*$")
 internal val TOTAL = Regex("合计|实付|应付|总计|需付|共计|订单金额|支付金额|付款金额|到手价|\\btotal\\b|amount due|you'll pay|you pay")
 internal val PAY_SHEET = Regex("支付方式|付款方式|收银台|免密|payment method|pay with")
 internal val PAID = Regex("(?:支付|付款|转账|交易|下单|充值|缴费)(?:成功|完成)|订单已提交|已支付成功|payment (?:successful|complete|received)|order (?:placed|confirmed)|thanks for your order|thank you for your (?:order|purchase)|you paid")

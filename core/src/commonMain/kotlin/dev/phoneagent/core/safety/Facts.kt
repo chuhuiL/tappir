@@ -12,7 +12,7 @@ private val PAGE_NAMES = Regex(
 )
 private val NOT_A_NAME = Regex("^(?:添加|选择|展开|更多|新建|创建|add|select|choose|expand|show|more|create)")
 private val GROUP = Regex("[(（]\\s*(?:[3-9]|\\d{2,})\\s*(?:人|位成员|members|people)?[)）]$|群$|群聊|群组|讨论组|\\bgroup\\b|所有人|全员")
-private val TO_IN_TEXT = Regex("(?:发送给|发给|转发给|呼叫|拨打|send to|message to|call)\\s*[:：]?\\s*[“\"「]?([^?？。”\"」]{1,40})", RegexOption.IGNORE_CASE)
+private val TO_IN_TEXT = Regex("(?:发送给|发给|转发给|呼叫|拨打|send to|message to|call)\\s*[：:]?\\s*[“\"「]?([^?？。”\"」]{1,40})", RegexOption.IGNORE_CASE)
 private val NUMBER = Regex("[+＋]?\\d[\\d\\s()-]{1,18}\\d")
 
 /** Who gets it. */
