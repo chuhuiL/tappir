@@ -400,6 +400,8 @@ class RecordedShortcutMakerTest {
         assertEquals("Turn on dark theme", en("please turn on dark theme"))
         assertEquals("Set an alarm", en("Set an alarm for {time}"))
         assertEquals("Start a timer", en("Start a timer for {how long}, then tell me"))
+        assertEquals("Text someone", en("Text {who} that {what}"))
+        assertEquals("Add milk", en("Add milk to {list}"))
         assertTrue(en("Open the settings app and look for the page with the longest name").length <= 26)
         assertEquals("⏱️", Naming.icon("倒计时{多久}"))
         assertEquals("⚡", Naming.icon("{什么}"))

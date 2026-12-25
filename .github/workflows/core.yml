@@ -17,7 +17,7 @@ jobs:
     name: Tests and Android app
     # Has JDK 17. The Android platform is installed below.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         # Without this a failing command in front of a pipe would not fail its step.

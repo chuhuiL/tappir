@@ -87,7 +87,7 @@
     <string name="save_icon_own">Or type any emoji</string>
     <string name="save_blanks">You’ll be asked for the words in blue each time.</string>
     <string name="save_no_blanks">It does exactly this every time.</string>
-    <string name="blank_asked">asked each time</string>
+    <string name="blank_asked">Asked each time</string>
     <string name="blank_fixed">always the same</string>
     <string name="blank_usual">Usual word for “%1$s”</string>
     <string name="save_steps">Steps</string>

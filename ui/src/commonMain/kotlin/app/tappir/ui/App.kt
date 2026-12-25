@@ -61,6 +61,7 @@ private fun rememberPastTasks(ports: AppPorts): PastTasks {
 internal fun AppScreens(ports: AppPorts, past: PastTasks, dark: Boolean, font: FontFamily) {
     val lang by ports.lang.collectAsState()
     val settings by ports.settings.settings.collectAsState()
+    LaunchedEffect(Unit) { GlassCare.tryOut() }
     AppTheme(lang, dark, font, chosen = settings.lang != null) { CompositionLocalProvider(LocalNotices provides remember { Notices() }) { Scenes(ports, past) } }
 }
 

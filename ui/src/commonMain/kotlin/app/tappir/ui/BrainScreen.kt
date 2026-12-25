@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -134,7 +135,10 @@ fun BrainScreen(
                         },
                         { BigKey(stringResource(if (host(now.baseUrl) == null) Res.string.brain_use_local else Res.string.brain_use), it) { ready(onUse) } },
                     )
-                    if (onLater != null) TextKey(stringResource(Res.string.first_later), Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onLater)
+                    if (onLater != null) {
+                        if (now != null) TextKey(stringResource(Res.string.first_later), Modifier.fillMaxWidth().padding(top = 6.dp), onClick = onLater)
+                        else Box(Modifier.fillMaxWidth(), Alignment.Center) { GlassKey(stringResource(Res.string.first_later), onClick = onLater) }
+                    }
                 }
             }
             if (now == null) keys() else Panel { keys() }

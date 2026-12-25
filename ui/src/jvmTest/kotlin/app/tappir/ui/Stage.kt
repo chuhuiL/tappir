@@ -57,6 +57,7 @@ fun onStage(
     act: suspend SkikoComposeUiTest.() -> Unit,
 ) = runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f, fontScale)) {
     stage = this
+    GlassCare.always = glass
     val files = MemoryFiles(mutableMapOf(PastTasks.FILE to PastTasks.encode(past)))
     val tasks = PastTasks(ports.agent, CoroutineScope(Dispatchers.Unconfined), files, clock)
     val font = pictureFont(ports.lang.value)

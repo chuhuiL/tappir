@@ -40,7 +40,7 @@ class Palette(val dark: Boolean) {
     val violet = pair(0x80D5CCFF, 0x574A3FB0)
     val edge = pair(0x0F193463, 0x14DEEAFF)
     val field = pair(0xFFEDF1F8, 0xFF1C2A43)
-    val tint = pair(0x6BFFFFFF, 0x8C1B2A52)
+    val tint = pair(0x8CFFFFFF, 0x991B2A52)
     val dense = pair(0xEBFFFFFF, 0xF2111C30)
     val rim = pair(0xD9FFFFFF, 0x33FFFFFF)
     val primary = pair(0xFF2056DC, 0xFF8CBAFF)

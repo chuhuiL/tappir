@@ -12,6 +12,8 @@ internal object Naming {
     private val politeEn = Regex("^(?:please|can you|could you|would you|i want to|i want you to|i'd like to|help me|hey|,|\\s)+", RegexOption.IGNORE_CASE)
     private val aroundZh = Regex("(?:给|跟|和|向|对|找|告诉|提醒|通知|在|到|为|把|说|写|内容是|内容写|回复)?[:：,，\\s「“\"]*$HOLE[」”\"]*(?:分钟|小时|秒|点钟?|个|元|块|%|度)?")
     private val aroundEn = Regex("(?:\\b(?:to|for|at|with|from|in|on|of|about|saying|that says|with the text|called|named)\\s+)?[:,\\s“\"]*$HOLE(?:['’]s\\b)?[”\"]*(?:\\s*(?:minutes?|hours?|seconds?|percent|%))?", RegexOption.IGNORE_CASE)
+    private val looseEnd = Regex("(?:\\s+(?:that|and|to|for|with|at|on|in|of|by|from|the|a|an|saying|is|my))+$", RegexOption.IGNORE_CASE)
+    private val toSomeone = setOf("text", "message", "call", "email", "mail", "tell", "ask", "remind", "write", "send")
     private val clause = Regex("[，。；！？,.;!?\\n]")
 
     fun name(template: String, lang: Lang): String {
@@ -22,7 +24,9 @@ internal object Naming {
             .firstOrNull { it.length >= 2 } ?: return say.fallbackName
         if (lang == Lang.Zh) return first.cut(12)
         val words = first.split(' ').fold("") { line, w -> if (line.isEmpty()) w else if (line.length + w.length < 26) "$line $w" else return@fold line }
-        return words.cut(26).replaceFirstChar { it.uppercase() }
+        // "Text {who} that {what}" leaves "Text that". Nobody would find that again.
+        val name = words.cut(26).replace(looseEnd, "")
+        return (if (name.lowercase() in toSomeone) "$name someone" else name).replaceFirstChar { it.uppercase() }
     }
 
     private val icons = listOf(

@@ -218,13 +218,14 @@ fun Page(
                     ) { Column(Modifier.widthIn(max = paperWidth).fillMaxWidth(), content = paper) }
                 }
             }
+            // The page pales towards the controls at its end. Inside the source, so that the glass shows it as well.
+            if (bottom != null && scroll.canScrollForward) Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { below.toDp() } + 36.dp)
+                    .background(Brush.verticalGradient(0f to tone.back.copy(alpha = 0f), .45f to tone.back.copy(alpha = .8f), 1f to tone.back.copy(alpha = .94f))),
+            )
         }
         CompositionLocalProvider(LocalSource provides source) {
             if (scroll.value > 0) Box(Modifier.fillMaxWidth().height(with(density) { above.toDp() } + 8.dp).glass(Glass.Fade))
-            if (bottom != null && scroll.canScrollForward) Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { below.toDp() } + 36.dp)
-                    .background(Brush.verticalGradient(0f to tone.back.copy(alpha = 0f), .5f to tone.back.copy(alpha = .86f), 1f to tone.back)),
-            )
             BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(safe)) {
                 val limit = (maxHeight - with(density) { top.toDp() } - 72.dp).coerceAtLeast(72.dp)
                 Row(

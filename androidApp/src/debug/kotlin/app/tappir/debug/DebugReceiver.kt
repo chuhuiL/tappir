@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Base64
 import android.util.Log
+import app.tappir.ui.GlassCare
 import app.tappir.shell
 import app.tappir.core.contract.AgentState
 import app.tappir.core.contract.BrainFailure
@@ -55,6 +56,7 @@ import kotlinx.serialization.json.putJsonArray
  * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | glow    | value (true, false) |
+ * | glass   | glass on the app's pages also where it is slow, for screenshots |
  * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
  * | stop, dismiss, state, shortcuts | none |
  *
@@ -165,6 +167,7 @@ class DebugReceiver : BroadcastReceiver() {
                 }
                 "lang" -> null.also { shell.settings.update { s -> s.copy(lang = Lang.entries.firstOrNull { it.name == text("value") }) } }
                 "glow" -> null.also { shell.settings.update { it.copy(glow = text("value") != "false") } }
+                "glass" -> null.also { GlassCare.always = true }
                 "look" -> try {
                     val found = shell.lookAndDo.here {}
                     log(buildJsonObject { putJsonArray("look") { found.pages.forEach { p -> add("${p.kind} | ${p.title} | ${p.detail} | ${p.open.name} ${p.open.values}") } } })

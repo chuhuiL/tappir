@@ -4,8 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
@@ -20,7 +25,36 @@ import dev.chrisbanes.haze.glass.*
 
 internal val LocalSource = staticCompositionLocalOf<HazeState?> { null }
 
+/**
+ * Bending light takes a graphics chip that can do it. So the app opens with plain surfaces, at once, and then tries the
+ * glass for a few frames. Where they come too slowly, on weak phones and on emulators without a graphics card, it stays
+ * plain. Nobody waits for a decoration.
+ */
+object GlassCare {
+    /** For pictures of an emulator. */
+    var always by mutableStateOf(false)
+    internal var on by mutableStateOf(false)
+    internal var probe by mutableIntStateOf(0)
+    private var tried = false
+
+    internal suspend fun tryOut() {
+        if (tried) return
+        tried = true
+        repeat(3) { withFrameNanos {} }
+        on = true
+        val gaps = mutableListOf<Long>()
+        var last = withFrameNanos { it }
+        while (gaps.size < 9 && gaps.count { it > 150 } < 2) {
+            probe++ // Draws the page once more, and with it everything that looks through the glass.
+            withFrameNanos { gaps += (it - last) / 1_000_000; last = it }
+        }
+        // The first frame also builds the shaders. That is slow everywhere, and only once.
+        on = gaps.count { it > 150 } < 2 && gaps.sorted()[gaps.size / 2] <= 60
+    }
+}
+
 internal fun Modifier.light(p: Palette, strength: Float) = drawBehind {
+    GlassCare.probe
     drawRect(Brush.verticalGradient(listOf(p.raised, p.paper.back)))
     fun spot(x: Float, y: Float, radius: Float, color: Color) {
         val centre = Offset(size.width * x, size.height * y)
@@ -49,7 +83,7 @@ internal fun Modifier.glass(kind: Glass = Glass.Control): Modifier {
         radius = if (composer) 28.dp else 12.dp, offset = DpOffset(0.dp, if (composer) 8.dp else 3.dp),
         color = Color(0xFF10254F).copy(alpha = if (composer) .13f else .09f),
     ))
-    if (source == null || LocalGlassAccessibilitySettings.current.reduceTransparency) {
+    if (source == null || LocalGlassAccessibilitySettings.current.reduceTransparency || !GlassCare.on && !GlassCare.always) {
         return if (fade) background(Brush.verticalGradient(listOf(p.paper.back, Color.Transparent)))
         else shadow.background(p.dense.copy(alpha = 1f), shape).border(.75.dp, p.rim, shape)
     }
@@ -68,7 +102,7 @@ internal fun Modifier.glass(kind: Glass = Glass.Control): Modifier {
                 copy(
                     refractionStrength = if (fade) 0f else .75f,
                     refractionDisplacement = if (composer) 34.dp else 24.dp,
-                    blurRadius = OpticalSizeValue.Fixed(if (fade) 18.dp else if (composer) 14.dp else 9.dp),
+                    blurRadius = OpticalSizeValue.Fixed(if (fade) 18.dp else if (composer) 26.dp else 16.dp),
                     progressive = if (fade) HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f) else null,
                 )
             }
