@@ -269,6 +269,9 @@ class PageSuggesterTest {
             item("event", "title" to "演出", "start" to "晚上8点"), item("event", "title" to "演出", "date" to "除夕", "start" to "晚上8点"),
         )))
         assertEquals(emptyList(), all)
+        val sale = ScriptedBrain(items(item("event", "title" to "开场", "date" to "12月31日", "start" to "19:30")))
+        assertEquals(emptyList(), suggest(page("跨年演出", "开场19:30，12月31日截止售票"), sale).starts())
+        assertEquals("2026-12-26T19:30", suggest(page("19:30 明天 开场"), ScriptedBrain(items(item("event", "title" to "开场", "date" to "明天", "start" to "19:30")))).starts().single().second)
         // Not at eight in the morning.
         fun evening(hour: String) = page("12月31日晚上的演出，${hour}开始") to ScriptedBrain(items(item("event", "title" to "演出", "date" to "12月31日", "start" to hour)))
         assertEquals(emptyList(), evening("8:00").let { suggest(it.first, it.second) }.starts())

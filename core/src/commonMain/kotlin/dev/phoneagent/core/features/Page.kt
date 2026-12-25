@@ -133,9 +133,12 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         if (d.date == null || !nothingBetween(d.spot, t.spot, d.date)) return false
         // "12月31日晚上的演出，8:00开始" is not at eight in the morning. "明晚" and "凌晨2点" can be two nights.
         if (d.part != null && t.start != null && !d.part.fits(t.start)) return false
-        if (d.line == t.line || d.line < t.line) return true
-        val before = times.lastOrNull { it.line < t.line && (it.date != null || it.lost) }
-        return before == null || before.date == d.date
+        fun TimeMention.isBefore(o: TimeMention) = line < o.line || line == o.line && from < o.from
+        if (d.isBefore(t)) return true
+        val before = times.lastOrNull { it.isBefore(t) && (it.date != null || it.lost) }
+        if (before != null && before.date != d.date) return false
+        // "开场19:30，12月31日截止售票": the hour is about something else.
+        return d.line != t.line || lines[d.line].flat.substring(t.to, d.from).none { it in ",。;" }
     }
 
     /** Can words at [words] be about the time [m] on [date]? */
