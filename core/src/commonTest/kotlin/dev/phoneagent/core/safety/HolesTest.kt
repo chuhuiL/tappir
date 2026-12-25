@@ -207,6 +207,16 @@ class HolesTest {
         }
     }
 
+    /** Recorded on Android 16 after a new name for the phone was typed in. */
+    @Test
+    fun appsThatAreInstalledAlreadyAreNoInstallation() {
+        fun ask(said: String, yes: String) = page(SETTINGS, "设置", row(text(said)), row(button("取消"), button(yes)), dialog = true).let { risk(it.tap(yes), it) }
+        for (said in listOf("您安装的应用可以查看您的设备名称。此外，当您连接到蓝牙设备、连接到 WLAN 网络或设置 WLAN 热点时，其他人可能也会看到您的设备名称。", "已安装的应用会重新启动"))
+            assertTrue(ask(said, "确定") <= Risk.Edit, said)
+        assertTrue(ask("Your device name is visible to apps installed on your phone.", "OK") <= Risk.Edit)
+        for ((said, yes) in listOf("要安装此应用吗？" to "确定", "安装未知应用可能有风险" to "确定", "Do you want to install this app?" to "OK")) assertEquals(Risk.OwnerOnly, ask(said, yes), said)
+    }
+
     @Test
     fun aDialogThatAWebPageDrawsItselfIsRead() {
         val s = page("com.android.chrome", "Chrome", row(text("提示")), row(text("删除后不可恢复")), row(button("取消"), button("确定")))

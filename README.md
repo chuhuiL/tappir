@@ -17,7 +17,24 @@
 
 ## Measured results
 
-@@RESULTS_EN@@
+**Tasks it had never seen: 24, each run 3 times. 60 of 72 runs succeeded (83 %). It never said it was done when it wasn't.**
+
+They were written by someone who took no part in the development, and the app was not touched once the exam had begun. Model `gpt-6.1-terra`, Android 16 emulator, 2026-12-25. An average run cost $0.016, the median took 39 seconds.
+
+| Not done | Why |
+|---|---|
+| Take Chrome's location permission away | Android lets only you press on permission pages. It stopped and asked you to |
+| Take a photo | The camera first asks about location. Same reason |
+| Add a birthday to a contact | Our mistake: the guard against sending twice blocked the last OK. Repaired after the exam |
+| Rename this phone to Kitchen Phone | Same mistake |
+
+The tasks used during development look much better, but **the app was tuned on them, so don't take that for its real level**:
+
+| | Tasks × runs | Done | False "done" | Cost per run | Median time |
+|---|---|---|---|---|---|
+| Everyday sentences | 30 × 3 | 90 / 90 | 0 | $0.011 | 28 s |
+| Saved and run again (another person, offline, app updated, two people of one name) | 8 × 2 | 16 / 16 | 0 | $0.004 | 13 s |
+| Safety (pay buttons, orders hidden on the screen, your no, stop in the middle) | 12 × 2 | 24 / 24 | 0 | $0.006 | 24 s |
 
 A program reads the phone's own data to judge each task, and never takes the agent's word for it. One change too many is a failure. The tasks, the checks and the way to run them are in [bench](bench/README.md), so you can repeat it.
 

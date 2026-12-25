@@ -305,9 +305,11 @@ private val EVEN_WHEN_SIGNING_OUT = setOf(Deed.CloseAccount, Deed.Erase, Deed.De
 /** 取消该订单 is 取消订单, "delete your account" is "delete account". */
 private val FILLERS = Regex("该|此|这个|这条|这笔|本次|您的|你的|我的|当前|\\b(?:your|this|the|my|these) ")
 private val NOT_DONE = Regex("不会.{0,6}(?:删除|清空|清除|移除)|(?:won't|will not|doesn't|does not) (?:be )?(?:delete|erase|remove)d?")
+/** 您安装的应用可以查看您的设备名称 speaks of apps that are there already. Nothing gets installed. */
+private val THERE_ALREADY = Regex("已?安装过?的(?=应用|软件|程序|app)|已安装|\\binstalled\\b")
 private val QUOTED = Regex("[“\"「][^”\"」]{1,40}[”\"」] ?")
 
-private fun joined(sentences: List<String>) = sentences.joinToString(" 。 ") { NOT_DONE.replace(FILLERS.replace(BRANDS.replace(plain(it), ""), ""), "") }
+private fun joined(sentences: List<String>) = sentences.joinToString(" 。 ") { NOT_DONE.replace(THERE_ALREADY.replace(FILLERS.replace(BRANDS.replace(plain(it), ""), ""), ""), "") }
 
 /** What a dialog says it will do. */
 internal fun deedSaid(sentences: List<String>): Deed? {
