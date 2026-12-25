@@ -1,0 +1,95 @@
+package dev.phoneagent.core.screen
+
+import dev.phoneagent.core.contract.Element
+import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.Screen
+
+/** What became of the typed text. */
+internal sealed interface TypedText {
+    /** Still in its field, or there was none. */
+    data object Untouched : TypedText
+    /** Out of sight, and nothing shows that it was saved or sent. */
+    data object OutOfSight : TypedText
+    /** [seenAs] is the text on the page that now shows it, if there is one. */
+    data class Submitted(val fields: Map<String, String>, val seenAs: String?) : TypedText
+}
+
+/**
+ * Decides whether [move] saved or sent what was typed. A wrong yes makes the agent stop too early, a wrong no makes
+ * it send twice, so a yes needs a reason: the text shows up elsewhere, the page says so, the button means it, or the
+ * field was emptied by a button that doesn't mean "clear".
+ */
+internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Screen, move: Move, samePage: Boolean): TypedText {
+    val fields = typed.filter { (name, text) -> text.isNotBlank() && !SEARCH.containsMatchIn(name) }
+    // A person picked for "to" is not yet a message.
+    if (samePage && fields.keys.all { RECIPIENT.containsMatchIn(it) }) return TypedText.Untouched
+    if (fields.isEmpty() || !(move is Move.Tap || move is Move.Enter || move is Move.Back || move is Move.Wait)) return TypedText.Untouched
+
+    fun holds(e: Element, text: String) = e.role == Role.Input && plain(e.content) == plain(text)
+    if (fields.values.any { text -> after.elements.any { holds(it, text) } }) return TypedText.Untouched
+
+    val news = after.elements.filter { e -> e.text.isNotEmpty() && before.elements.none { it.text == e.text } }
+    val saysDone = news.any { SUCCESS.containsMatchIn(it.text) && !FAILURE.containsMatchIn(it.text) }
+    // A question such as "确定发送？" lies over the page. The text is still there, waiting.
+    if (after.dialogOpen && !before.dialogOpen && !saysDone) return TypedText.Untouched
+
+    val visible = fields.values.any { text -> before.elements.any { holds(it, text) } }
+    val seen = fields.values.filter { places(after, it).size > places(before, it).size }
+    val yes = TypedText.Submitted(fields, seen.firstOrNull()?.let { places(after, it).first() })
+    val no = if (visible) TypedText.OutOfSight else TypedText.Untouched
+
+    val target = (move as? Move.Tap)?.let { targetOf(it, before) }
+    val name = target?.label ?: (move as? Move.Tap)?.target ?: ""
+    val id = target?.viewId?.let(::idWords) ?: ""
+    if (CANCEL.containsMatchIn(fold(name)) || name.isEmpty() && CANCEL_ID.containsMatchIn(id)) return no
+    // Another page may have shown a short name such as "妈妈" all along.
+    if (visible && seen.any { samePage || plain(it).length > 4 }) return yes
+    if (move is Move.Back) return no
+    if (saysDone && (visible || before.dialogOpen)) return yes
+    if (SEND.matches(clean(name)) || name.isEmpty() && SEND_ID.containsMatchIn(id)) return yes
+    // "放弃编辑？" and "确定" is the opposite of sending.
+    if (before.dialogOpen && before.elements.any { it.number == 0 && GIVE_UP.containsMatchIn(it.text) }) return no
+    if (CONFIRM.matches(clean(name)) && (visible || before.dialogOpen) || GO_ON.matches(clean(name)) && before.dialogOpen) return yes
+
+    // In a chat the field stays and is empty again. An icon inside the field is the one that clears it.
+    val emptied = before.elements.filter { b -> fields.values.any { holds(b, it) } }
+        .any { b -> after.elements.any { it.role == Role.Input && it.content.isEmpty() && (it.viewId == b.viewId && it.viewId.isNotEmpty() || fold(it.text) == fold(b.text)) } }
+    val clears = target != null && before.elements.any { it.role == Role.Input && it.box.covers(target.box) }
+    val chooses = target != null && target.role !in setOf(Role.Button, Role.Icon)
+    return if (emptied && !clears && !chooses) yes else no
+}
+
+/** The element a tap went to, also when it went by place. */
+internal fun targetOf(move: Move.Tap, screen: Screen): Element? =
+    screen.element(move.element) ?: move.at?.let { p -> screen.elements.filter { it.number > 0 && p in it.box }.minByOrNull { it.box.area } }
+
+/** Where [text] can be read outside a field. A draft is not a sent message. */
+private fun places(screen: Screen, text: String): List<String> {
+    val wanted = plain(text)
+    return screen.elements.filter { it.role != Role.Input && !DRAFT.containsMatchIn(it.text) }.flatMap { it.text.split(SEP) }
+        .filter { if (wanted.length < 3) plain(it) == wanted else wanted in plain(it) || it.endsWith("…") && plain(it.dropLast(1)).length > 5 && wanted.startsWith(plain(it.dropLast(1))) }
+}
+
+/** Phones regroup numbers, so "138 0013 8000" and "13800138000" are the same text. */
+private fun plain(s: String) = fold(s).replace("-", "")
+
+private fun words(s: String) = Regex(s, RegexOption.IGNORE_CASE)
+
+private val SEARCH = words("搜索|搜一搜|查找|search|find|网址|地址栏|\\burl\\b|address bar")
+private val RECIPIENT = words("收件人|收信人|抄送|联系人|recipient|^(to|cc|bcc)\\b")
+private val DRAFT = words("草稿|\\bdraft")
+private val SUCCESS = words("已(发送|保存|提交|发布|添加|创建|送达)|(发送|保存|提交|发布|添加|创建)成功|\\b(sent|saved|submitted|posted|created|delivered)\\b")
+internal val FAILURE = words("失败|未能|未发送|未送达|未保存|无法|没有|重试|\\b(not|failed|couldn.?t|unable|retry)\\b")
+private val SEND = words("(保存|存储|发送|提交|发布|发表|完成)(并.{1,6}|短信|消息|信息|邮件|彩信|联系人|活动|日程)?|✓|√|" +
+    "(save|send|submit|post|publish|done)( (now|message|sms|mms|text|text message|email|mail|contact|event|changes))?")
+
+/** These can also open an empty form, so the typed text must have been in sight. */
+private val CONFIRM = words("确定|确认|好|好的|是|(创建|新建|添加|回复|评论)(联系人|活动|日程)?|ok|okay|yes|confirm|(create|add|reply|comment)( (contact|event))?")
+
+/** In a pop-up they agree to it, on a page they lead to the next one. */
+private val GO_ON = words("继续|仍然.{2,4}|continue|.{2,6} anyway")
+private val GIVE_UP = words("放弃|舍弃|丢弃|未保存|不保存|退出|离开|删除|discard|unsaved|without saving|leave|lose|delete")
+private val CANCEL = words("取消|返回|清除|清空|关闭|放弃|舍弃|不保存|删除|向上导航|上一层级|^[×✕✖x]$|cancel|^back$|goback|navigateup|clear|^close$|discard|don.?tsave|delete")
+private val SEND_ID = words("(^|_)(send|save|submit|publish|done|confirm)(_|$)")
+private val CANCEL_ID = words("(^|_)(cancel|back|clear|close|delete|discard)(_|$)")
