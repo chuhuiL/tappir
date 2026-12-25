@@ -46,8 +46,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -195,6 +195,8 @@ class Overlays(
         val host = service.value
         val state = agent.state.value
         if (state.phase.working || ownScreen.value || sheet.value) own.value = null
+        // Somebody spoke in the app and went on to another one: the words, and the way to take them back, come along.
+        else if (voice?.hearing?.value.let { it is Hearing.Listening || it is Hearing.Heard }) own.value = Card.Hearing
         // What the owner has seen in the app is not told a second time outside.
         if (ownScreen.value && state.phase == Phase.Finished) read = state
         // These windows would also be drawn over the lock screen.
@@ -366,12 +368,13 @@ class Overlays(
      * wherever it stands. Never for long, because Stop is gone in the meantime.
      */
     suspend fun <T> outOfTheWay(act: suspend () -> T): T {
-        withContext(NonCancellable + Dispatchers.Main) {
-            present(false)
-            (listOfNotNull(pill?.root, card?.root) + glow?.views.orEmpty()).map { launch { it.nextFrame() } }.joinAll()
-        }
+        // First the way back, then the hiding: a task that is stopped in between must not take Stop with it.
         val limit = scope.launch { delay(MOST_AWAY_MS); present(true) }
         try {
+            withContext(NonCancellable + Dispatchers.Main) {
+                present(false)
+                (listOfNotNull(pill?.root, card?.root) + glow?.views.orEmpty()).map { launch { it.nextFrame() } }.joinAll()
+            }
             return act()
         } finally {
             limit.cancel()
@@ -546,7 +549,7 @@ class Overlays(
         const val HEADS_UP_MS = 5_000L
         const val RESULT_MS = 8_000L
         const val READ_MS_PER_LETTER = 80L
-        const val MOST_AWAY_MS = 1_500L
+        const val MOST_AWAY_MS = 1_900L
     }
 }
 

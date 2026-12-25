@@ -272,9 +272,16 @@ internal fun Panel(modifier: Modifier = Modifier, inside: Dp = 20.dp, content: @
     }
 }
 
+/** Set in a window so low that a text and its keys don't both fit: then all of it scrolls together, with this state. */
+internal val LocalWholeScroll = staticCompositionLocalOf<ScrollState?> { null }
+
 /** Text that may scroll, and under it the buttons, which are always in reach. */
 @Composable
 fun ActionColumn(text: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable ColumnScope.() -> Unit) {
+    if (LocalWholeScroll.current != null) return Column(Modifier.fillMaxWidth()) {
+        if (text != null) { text(); Spacer(Modifier.height(18.dp)) }
+        buttons()
+    }
     val scroll = rememberScrollState()
     val scope = rememberCoroutineScope()
     val sliver = with(LocalDensity.current) { 10.dp.roundToPx() } // Less than that can't hide a line.

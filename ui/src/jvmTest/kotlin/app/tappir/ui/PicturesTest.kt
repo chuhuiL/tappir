@@ -31,11 +31,11 @@ import app.tappir.core.contract.Phase
 import app.tappir.core.contract.Platform
 import app.tappir.core.contract.Settings
 import app.tappir.core.contract.Wake
-import kotlinx.coroutines.flow.MutableStateFlow
 import java.io.File
 import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlinx.coroutines.flow.MutableStateFlow
 
 @OptIn(ExperimentalTestApi::class)
 private class Shot(
@@ -202,14 +202,15 @@ class PicturesTest {
     @Test fun englishDark() = draw(Lang.En, "dark", dark = true)
     @Test fun englishLarge() = draw(Lang.En, "large", scale = 2f)
     @Test fun smallPhone() = draw(Lang.En, "small", scale = 1.3f, width = 320, height = 568)
+    @Test fun lowWindow() = draw(Lang.En, "low", scale = 2f, width = 700, height = 280, some = listOf("05", "06", "07", "08", "09", "31", "32"))
     @Test fun lyingPhone() = draw(Lang.Zh, "lying", width = 844, height = 390)
     @Test fun tablet() = draw(Lang.En, "tablet", width = 1180, height = 820)
 
-    private fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892, glass: Boolean = false) {
+    private fun draw(lang: Lang, look: String, dark: Boolean = false, scale: Float = 1f, width: Int = 412, height: Int = 892, glass: Boolean = false, some: List<String>? = null) {
         val folder = File("build/screens/${if (lang == Lang.Zh) "zh" else "en"}-$look").apply { mkdirs() }
         val trouble = mutableListOf<String>()
         // SHOTS=01,06 draws only these, for quick looks while designing.
-        val only = System.getenv("SHOTS")?.split(",") ?: if (glass) listOf("01", "06", "10", "13", "16") else null
+        val only = System.getenv("SHOTS")?.split(",") ?: if (glass) listOf("01", "06", "10", "13", "16") else some
         for (shot in shots.filter { only == null || it.name.take(2) in only }) {
             val ports = shot.ports(lang)
             onStage(ports, clock, shot.past(ports), width, height, scale, dark, glass) {

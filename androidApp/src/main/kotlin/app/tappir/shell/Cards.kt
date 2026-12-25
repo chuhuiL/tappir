@@ -28,18 +28,22 @@ class Cards(private val look: Look) {
             fact(R.string.shell_app, question.app),
         )
         val read = look.scroller(look.column(*facts.toTypedArray(), gap = 12), 0.36f)
-        // Nobody can say yes to what they haven't seen: until the end of the facts was on the screen, the key scrolls.
-        var seen = false
-        val yes = look.button(question.action, Look.Kind.Main) { if (seen) answer(true) else read.smoothScrollBy(0, read.height * 4 / 5) }.apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }
+        // Nobody can say yes to what they haven't seen. The key wakes up when the end of the facts was on the screen, and
+        // stays the same key: one that first scrolls and then sends would send for a finger that only wanted to read on.
+        val yes = look.button(question.action, Look.Kind.Main) { answer(true) }.apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END; allow(false) }
+        val more = look.button(look.word(R.string.shell_more_below), Look.Kind.Plain) { read.smoothScrollBy(0, read.height * 4 / 5) }.apply { visibility = View.GONE }
         fun check() {
-            if (read.height > 0 && !read.canScrollVertically(1)) seen = true
-            yes.text = plain(if (seen) question.action else look.word(R.string.shell_more_below))
+            if (read.height == 0 || yes.isEnabled) return
+            val end = !read.canScrollVertically(1)
+            if (end) yes.allow(true)
+            more.visibility = if (end) View.GONE else View.VISIBLE
         }
         read.setOnScrollChangeListener { _, _, _, _, _ -> check() }
         read.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> read.post { check() } }
         return card(
             header(look.context.getString(R.string.shell_may_i, question.action), stop),
             read,
+            more,
             look.text(look.word(R.string.shell_hard_to_undo), 15f, look.stop).takeIf { question.risk >= Risk.Serious },
             refusal(),
             look.buttons(
@@ -221,6 +225,12 @@ class Cards(private val look: Look) {
         layoutParams = LinearLayout.LayoutParams(look.dp(48), look.dp(48))
         isFocusable = true
         onPress(speak)
+    }
+
+    /** A press that began while a view was off does nothing, also when the view wakes up under the finger. */
+    private fun View.allow(on: Boolean) {
+        isEnabled = on
+        alpha = if (on) 1f else 0.4f
     }
 
     private fun left(view: View) = LinearLayout(look.context).apply { addView(view) }

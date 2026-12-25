@@ -3,6 +3,9 @@ package app.tappir.debug
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.PersistableBundle
 import android.util.Base64
 import android.util.Log
 import app.tappir.ui.GlassCare
@@ -63,6 +66,7 @@ import kotlinx.serialization.json.putJsonArray
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | glow    | value (true, false) |
  * | glass   | glass on the app's pages also where it is slow, for screenshots |
+ * | clip    | text for the clipboard: adb types no Chinese, but it can press "paste" (input keyevent 279) |
  * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
  * | hear    | path: a WAV file (16 kHz, mono, 16 bit) that takes the place of the microphone; optional: button, true as if the microphone button had been pressed before; /data/local/tmp can be read. Its text is logged as {"hearing": …}, in debug builds only |
  * | wake    | value: Off, ScreenOn or Always |
@@ -177,6 +181,12 @@ class DebugReceiver : BroadcastReceiver() {
                 "lang" -> null.also { shell.settings.update { s -> s.copy(lang = Lang.entries.firstOrNull { it.name == text("value") }) } }
                 "glow" -> null.also { shell.settings.update { it.copy(glow = text("value") != "false") } }
                 "glass" -> null.also { GlassCare.always = true }
+                "clip" -> null.also {
+                    val clip = ClipData.newPlainText("", text("text").orEmpty())
+                    // An emulator then leaves out its preview of the clipboard.
+                    clip.description.extras = PersistableBundle().apply { putBoolean("com.android.systemui.SUPPRESS_CLIPBOARD_OVERLAY", true) }
+                    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                }
                 "look" -> try {
                     val found = shell.lookAndDo.here {}
                     log(buildJsonObject { putJsonArray("look") { found.pages.forEach { p -> add("${p.kind} | ${p.title} | ${p.detail} | ${p.open.name} ${p.open.values}") } } })

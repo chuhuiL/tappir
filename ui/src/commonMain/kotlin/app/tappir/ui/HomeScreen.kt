@@ -112,7 +112,7 @@ fun HomeScreen(
             Spacer(Modifier.height(4.dp))
             // What the owner has kept comes first, the newest at the top. What came with the app follows.
             val (given, own) = shortcuts.partition { it.origin == Origin.BuiltIn }
-            val sorted = own.asReversed() + given
+            val sorted = own + given // The store already has the newest first.
             ShortcutGrid(if (all) sorted else sorted.take(4), onTap, onOpen)
         }
         if (past.isNotEmpty()) Recent(past, onStart, onClearPast)

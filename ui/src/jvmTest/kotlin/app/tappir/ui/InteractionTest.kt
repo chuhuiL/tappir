@@ -5,10 +5,13 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -467,6 +470,28 @@ class InteractionTest {
         onAllNodes(isRoot())[0].performTouchInput { click(stop) }
         mainClock.advanceTimeBy(100)
         assertEquals("stop", ports.asked.single())
+    }
+
+    @Test
+    fun inALowWindowTheWholeQuestionIsReadBeforeAYes() = onStage(ports, width = 700, height = 280, fontScale = 2f) {
+        agent(AgentState(Phase.Asking, "t", demo.said, steps = demo.steps, question = demo.question))
+        val yes = onNode(hasText(demo.question.action) and hasClickAction())
+        yes.assertIsNotEnabled()
+        yes.reach()
+        yes.assertIsEnabled()
+        mainClock.advanceTimeBy(700)
+        yes.performClick()
+        assertEquals("reply Approve(questionId=${demo.question.id}, yes=true)", ports.asked.single())
+    }
+
+    @Test
+    fun theNewestOwnShortcutStandsFirst() {
+        val mine = demo.shortcuts.first().copy(origin = Origin.Mine)
+        val ports = FakePorts(shortcuts = List(6) { mine.copy(id = "own$it", name = "第 $it 个") } + demo.shortcuts)
+        onStage(ports) {
+            onNodeWithText("第 0 个").assertExists()
+            onNodeWithText("第 5 个").assertDoesNotExist()
+        }
     }
 
     @Test

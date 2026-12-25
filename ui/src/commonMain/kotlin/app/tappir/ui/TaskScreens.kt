@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -31,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -108,12 +110,23 @@ fun RunningScreen(state: AgentState, beganAtMs: Long?, nowMs: () -> Long, onRepl
                         Text(state.said, Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp), tone.text, style = type.sentence)
                         Spacer(Modifier.weight(1f).heightIn(min = 20.dp))
                     }
+                    val low = this@BoxWithConstraints.maxHeight < 270.dp * LocalDensity.current.fontScale
+                    val whole = key(state.taskId, question, choice, hand) { rememberScrollState() }
                     Panel(Modifier.semantics { isTraversalGroup = true }, if (this@BoxWithConstraints.maxHeight < 360.dp) 12.dp else 20.dp) {
-                        key(state.taskId, question, choice, hand) {
-                            when {
-                                question != null -> Approval(question, onReply)
-                                choice != null -> OpenAnswer(choice, onReply)
-                                hand != null -> HandOver(hand, onReply)
+                        CompositionLocalProvider(LocalWholeScroll provides whole.takeIf { low }) {
+                            Box {
+                                Box(if (low) Modifier.verticalScroll(whole) else Modifier) {
+                                    key(state.taskId, question, choice, hand) {
+                                        when {
+                                            question != null -> Approval(question, onReply)
+                                            choice != null -> OpenAnswer(choice, onReply)
+                                            hand != null -> HandOver(hand, onReply)
+                                        }
+                                    }
+                                }
+                                if (low && whole.canScrollForward) Icon(
+                                    Icons.Down, null, Modifier.align(Alignment.BottomCenter).size(32.dp).background(palette.field, CircleShape).padding(6.dp), tone.text,
+                                )
                             }
                         }
                     }
@@ -165,7 +178,8 @@ private fun Elapsed(state: AgentState, beganAtMs: Long?, nowMs: () -> Long) {
 private fun Approval(question: Question, onReply: (Reply) -> Unit) {
     var answered by remember { mutableStateOf(false) }
     val tap = sleepAtFirst(question)
-    val scroll = rememberScrollState()
+    val whole = LocalWholeScroll.current
+    val scroll = whole ?: rememberScrollState()
     val scope = rememberCoroutineScope()
     val more = scroll.canScrollForward
     val serious = question.risk >= Risk.Serious
@@ -175,7 +189,7 @@ private fun Approval(question: Question, onReply: (Reply) -> Unit) {
         onReply(Reply.Approve(question.id, yes))
     }
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
+        Column(if (whole == null) Modifier.weight(1f, fill = false).verticalScroll(scroll) else Modifier) {
             Text(stringResource(Res.string.ask_title, question.action), Modifier.semantics { heading(); liveRegion = LiveRegionMode.Assertive },
                 tone.text, style = type.line)
             Fact(stringResource(Res.string.ask_to), question.recipient)
@@ -187,7 +201,7 @@ private fun Approval(question: Question, onReply: (Reply) -> Unit) {
                     color = if (serious) palette.attention else tone.soft, style = type.small)
             }
         }
-        if (more) TextKey(stringResource(Res.string.more_below), icon = Icons.Down) {
+        if (more && whole == null) TextKey(stringResource(Res.string.more_below), icon = Icons.Down) {
             scope.launch { scroll.animateScrollBy(scroll.viewportSize * .8f) }
         } else Spacer(Modifier.height(20.dp))
         TwoKeys(
