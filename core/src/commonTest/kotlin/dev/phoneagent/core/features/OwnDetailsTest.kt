@@ -12,6 +12,7 @@ import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.OneShot
 import dev.phoneagent.core.contract.OneShotAnswer
 import dev.phoneagent.core.contract.Owner
+import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.Passage
 import dev.phoneagent.core.contract.Picture
 import dev.phoneagent.core.contract.Question
@@ -20,6 +21,7 @@ import dev.phoneagent.core.contract.StepAnswer
 import dev.phoneagent.core.contract.StepInput
 import dev.phoneagent.core.contract.Submitted
 import dev.phoneagent.core.contract.TaskRecord
+import dev.phoneagent.core.contract.Trace
 import dev.phoneagent.core.fake.FakeClock
 import dev.phoneagent.core.fake.FakePage
 import dev.phoneagent.core.fake.FakePhone
@@ -105,6 +107,7 @@ class OwnDetailsTest {
         hidden.ask(OneShot("看看 $TAX", shown))
         for (part in listOf(COMPANY, TAX, "9111 0000", "文三路")) assertFalse(part in brain.heard, "$part in ${brain.heard}")
         assertTrue("‹税号›" in brain.heard && "‹地址›" in brain.heard)
+        assertTrue("算填好了" in brain.heard, "the model is told what the labels mean")
         assertNull(brain.picture, "the values would be readable in the picture")
     }
 
@@ -112,8 +115,10 @@ class OwnDetailsTest {
     fun otherScreensKeepTheirPictureAndTheOwnersOwnWordsStay() = runTest {
         val brain = Listener()
         val hidden = PrivateBrain(brain) { details }
-        hidden.step(StepInput(TaskRecord("t", "填表", Lang.Zh, 0), screen(Picture(byteArrayOf(1), 10, 10)), now = ""))
+        val walked = LogLine(1, Move.Back, "返回", "现在是 开票", "a", trace = Trace(PageMark("a", "开票")))
+        hidden.step(StepInput(TaskRecord("t", "填表", Lang.Zh, 0, log = listOf(walked)), screen(Picture(byteArrayOf(1), 10, 10)), now = ""))
         assertNotNull(brain.picture)
+        assertFalse("算填好了" in brain.heard, "nothing was hidden")
         values["发票抬头"] = COMPANY
         hidden.step(StepInput(TaskRecord("t", "抬头写$COMPANY", Lang.Zh, 0), screen(Picture(byteArrayOf(1), 10, 10)), now = ""))
         assertNotNull(brain.picture, "the owner has told it to the model")

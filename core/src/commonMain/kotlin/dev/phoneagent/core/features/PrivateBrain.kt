@@ -3,6 +3,7 @@ package dev.phoneagent.core.features
 import dev.phoneagent.core.contract.Brain
 import dev.phoneagent.core.contract.CheckInput
 import dev.phoneagent.core.contract.Detail
+import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.OneShot
 import dev.phoneagent.core.contract.RawScreen
@@ -18,7 +19,9 @@ class PrivateBrain(private val inner: Brain, private val details: () -> List<Det
     override val info get() = inner.info
 
     override suspend fun step(input: StepInput) = Mask(input.task).let {
-        inner.step(input.copy(task = it.task(input.task), screen = it.screen(input.screen), notice = input.notice?.let(it::text), hints = input.hints.map(it::text)))
+        val shown = input.copy(task = it.task(input.task), screen = it.screen(input.screen), notice = input.notice?.let(it::text), hints = input.hints.map(it::text))
+        // Without a word about it, a model took ‹税号› for an empty form and searched the whole phone for the number.
+        inner.step(if (shown == input) shown else shown.copy(hints = listOf(if (input.task.lang == Lang.Zh) EXPLAINED_ZH else EXPLAINED_EN) + shown.hints))
     }
 
     override suspend fun check(input: CheckInput) = Mask(input.task).let {
@@ -47,7 +50,7 @@ class PrivateBrain(private val inner: Brain, private val details: () -> List<Det
         fun task(t: TaskRecord): TaskRecord = if (hidden.isEmpty()) t else t.copy(
             goals = t.goals.map { it.copy(text = text(it.text)) },
             notes = t.notes.map(::text),
-            log = t.log.map { it.copy(move = move(it.move), did = text(it.did), result = text(it.result), trace = null) },
+            log = t.log.map { l -> l.copy(move = move(l.move), did = text(l.did), result = text(l.result)).let { if (it == l) l else it.copy(trace = null) } },
             submitted = t.submitted.map { it.copy(fields = fields(it.fields)) },
             typed = fields(t.typed),
             pages = t.pages.map(::text),
@@ -65,6 +68,8 @@ class PrivateBrain(private val inner: Brain, private val details: () -> List<Det
     }
 
     private companion object {
+        const val EXPLAINED_ZH = "‹税号› 这样写的，是主人存好的资料。为了隐私只给你看名字，手机上已经是真实内容，算填好了。不用再找，也不要照着打。"
+        const val EXPLAINED_EN = "Words like ‹tax number› stand for the owner's saved details. You see only their names, for privacy; the phone holds the real content, so they count as filled in. Don't look for them and don't type them."
         /** Forms like to put gaps into numbers. */
         const val GAP = "[\\s\\-]*"
         fun squeeze(s: String) = s.filterNot { it.isWhitespace() || it == '-' }
