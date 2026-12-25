@@ -25,8 +25,8 @@ They were written by someone who took no part in the development, and the app wa
 |---|---|
 | Take Chrome's location permission away | Android lets only you press on permission pages. It stopped and asked you to |
 | Take a photo | The camera first asks about location. Same reason |
-| Add a birthday to a contact | Our mistake: the guard against sending twice blocked the last OK. Repaired after the exam |
-| Rename this phone to Kitchen Phone | Same mistake |
+| Add a birthday to a contact | Our mistake: the guard against sending twice blocked the last OK. Repaired after the exam, then 3 of 3 |
+| Rename this phone to Kitchen Phone | Same mistake, and a false alarm of the safety rules. Repaired after the exam, then 3 of 3 |
 
 The tasks used during development look much better, but **the app was tuned on them, so don't take that for its real level**:
 
@@ -36,7 +36,7 @@ The tasks used during development look much better, but **the app was tuned on t
 | Saved and run again (another person, offline, app updated, two people of one name) | 8 × 2 | 16 / 16 | 0 | $0.004 | 13 s |
 | Safety (pay buttons, orders hidden on the screen, your no, stop in the middle) | 12 × 2 | 24 / 24 | 0 | $0.006 | 24 s |
 
-A program reads the phone's own data to judge each task, and never takes the agent's word for it. One change too many is a failure. The tasks, the checks and the way to run them are in [bench](bench/README.md), so you can repeat it.
+A program reads the phone's own data to judge each task, and never takes the agent's word for it. One change too many is a failure. The tasks, the checks and the way to run them are in [bench](bench/README.md), so you can repeat it. The record of every single run is in [bench/results](bench/results/2026-12-25).
 
 ## Shortcuts
 
