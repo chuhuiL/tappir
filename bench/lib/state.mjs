@@ -22,6 +22,9 @@ const NOISE = [
   /^system\.system_locales$/,                  // repeats locale, written with the next change of the display
   /^secure\.accessibility_enabled$|^secure\.enabled_accessibility_services$|^secure\.accessibility_button_targets$/, // the app under test itself
   /^global\.zen_mode_config_etag$/,            // counter behind do not disturb
+  // Android's own notes about a change that is compared as well. Seen on this image when a person flips the switch by hand.
+  /^system\.hide_rotation_lock_toggle_for_accessibility$/,                  // next to accelerometer_rotation
+  /^secure\.accessibility_(font_scaling_has_been_changed|qs_targets)$/,      // next to font_scale
   /^secure\.qs_auto_tiles$/,                   // tiles the system has offered so far
   /^global\..*(last_report_time|boot_count|Phenotype)/i,
   /^global\.(network_watchlist|sys_uidcpupower|low_power_trigger|dropbox)/,

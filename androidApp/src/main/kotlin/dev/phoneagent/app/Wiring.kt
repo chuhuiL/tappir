@@ -92,6 +92,7 @@ object Wiring {
             apps = driver::apps,
             pages = driver::pages,
             appVersion = { id -> versionOf(app, id) },
+            hints = AppHints::of,
         )
         driver.listen(agent)
         past = PastTasks(agent, shell.scope, shell.files)

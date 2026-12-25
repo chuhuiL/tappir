@@ -28,6 +28,9 @@ object PageNames {
     const val NEW_MESSAGE = "信息/写短信"
     const val WEB = "浏览器/打开"
     const val COPY = "剪贴板/复制"
+    /** The panel with the switches for Wi-Fi, Do Not Disturb, torch and so on. Not on the iPhone. */
+    const val QUICK_SETTINGS = "系统/快捷开关"
+    const val NOTIFICATIONS = "系统/通知栏"
 
     val all: List<Entry> = listOf(
         form(NEW_EVENT, "新建日程，内容先填好", "A new calendar entry, already filled in", "title", "start", "end", "place", "note"),
@@ -54,6 +57,8 @@ object PageNames {
         look("设置/日期", "日期、时间和时区", "Date, time and time zone"),
         look("设置/语言", "手机的语言", "Language of the phone"),
         look("设置/存储", "还剩多少空间", "How much space is left"),
+        look(QUICK_SETTINGS, "下拉的快捷开关：勿扰、手电筒、省电、热点等", "The pull-down switches: Do Not Disturb, torch, battery saver, hotspot"),
+        look(NOTIFICATIONS, "下拉的通知栏", "The notifications"),
         look("设置/关于手机", "型号、系统版本和手机信息", "Model, system version and phone details"),
     )
 

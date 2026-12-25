@@ -23,7 +23,7 @@ object BuiltInShortcuts {
         const val TIMER = "时钟/计时器"
         const val TEXT_SIZE = "设置/文字大小"
         const val BATTERY_SAVER = "设置/省电"
-        const val DO_NOT_DISTURB = "设置/勿扰"
+        const val DO_NOT_DISTURB = "系统/快捷开关"
         const val SOUND = "设置/声音"
     }
 

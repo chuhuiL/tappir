@@ -367,6 +367,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private suspend fun openPage(move: Move.OpenPage, go: () -> Boolean): Touch {
         val pages = directPages()
         if (pages.isCopy(move.name)) return if (go() && pages.copy(move.values)) Touch.Sent else Touch.Refused
+        pages.panel(move.name)?.let { return key(it, go) }
         val intent = pages.intent(move.name, move.values) ?: return Touch.Refused
         return start(intent, pages.appOf(intent), go)
     }

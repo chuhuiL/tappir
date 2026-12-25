@@ -1,5 +1,6 @@
 package dev.phoneagent.app.control
 
+import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -24,9 +25,12 @@ internal class DirectPages(private val context: Context) {
 
     private val pages: List<Page> = known().filter { opens(it.intent(it.sample)) }
 
-    val infos: List<PageInfo> = pages.map { it.info } + COPY
+    val infos: List<PageInfo> = pages.map { it.info } + COPY + PANELS.keys.map(::PageInfo)
 
     fun isCopy(name: String) = name == COPY.name
+
+    /** The number for performGlobalAction, or null for every other page. */
+    fun panel(name: String): Int? = PANELS[name]
 
     fun copy(values: Map<String, String>): Boolean {
         val text = values["text"].orEmpty()
@@ -133,6 +137,15 @@ internal class DirectPages(private val context: Context) {
 
     private companion object {
         val COPY = PageInfo("剪贴板/复制", listOf("text"), Risk.Edit)
+
+        /**
+         * Android 16 hides some buttons in Settings from us and drops our touches on them, "turn on now" for Do Not
+         * Disturb among them. The same switches stand in the quick settings, and those may be used.
+         */
+        val PANELS = mapOf(
+            "系统/快捷开关" to AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS,
+            "系统/通知栏" to AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS,
+        )
 
         /** Some of these are not in the public list of actions and differ between makers; [opens] sorts that out. */
         val SETTINGS = listOf(
