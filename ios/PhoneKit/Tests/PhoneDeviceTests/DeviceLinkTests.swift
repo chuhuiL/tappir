@@ -25,7 +25,10 @@ private func row(_ type: Int, _ label: String, _ x: Int, _ y: Int, _ w: Int, _ h
         pace.lookForQuestion = .milliseconds(120)
         pace.betweenLooks = .milliseconds(5)
         link = DeviceLink(homeName: "主屏幕", pace: pace, shrink: { LinkPicture(jpeg: $0, width: 1, height: 1) }, digest: { UInt64($0.count) },
-                          open: { _ in fake_device() })
+                          open: { _ in
+                              try await Task.sleep(for: .milliseconds(10))
+                              return fake_device()
+                          })
         fake_elements = keep(page)
         fake_question = keep(question)
     }
@@ -119,5 +122,77 @@ private func row(_ type: Int, _ label: String, _ x: Int, _ y: Int, _ w: Int, _ h
         await link.close()
         #expect((fake_open_contexts, fake_open_names, fake_open_devices) == before)
         #expect(link.apps().isEmpty)
+    }
+
+    // MARK: Two things at once
+
+    @Test func twoLooksAtOnceOpenOneConnection() async throws {
+        let before = fake_open_devices
+        async let first = link.look(withPicture: false)
+        async let second = link.look(withPicture: true)
+        let apps = try await [first.app, second.app]
+        #expect(apps == ["com.apple.mobilenotes", "com.apple.mobilenotes"])
+        #expect(fake_open_devices == before + 1)
+    }
+
+    /// A stop can't call back a look that is under way, and the end of the task closes the link.
+    @Test func closingDuringALookUsesNothingThatWasFreed() async throws {
+        try await link.connect()
+        fake_read_ms = 60
+        let late = Task { [link] in try await link.look(withPicture: true) }
+        try await Task.sleep(for: .milliseconds(20))
+        await link.close()
+        await #expect(throws: LinkFault.self) { _ = try await late.value }
+        #expect(fake_dead_uses == 0)
+    }
+
+    @Test func aReaderDroppedDuringAPasteIsNotUsedAgain() async throws {
+        try await link.connect()
+        fake_broken_reads = 1
+        #expect(await link.send(.type("你好", replacing: false)) == .accepted)
+        #expect(fake_dead_uses == 0)
+    }
+
+    /// The connection breaks right after the tap on "Allow Paste". The task has to hear about it.
+    @Test func aPasteOnABrokenLinkComesToAnEnd() async throws {
+        fake_question_after = 0
+        fake_breaks_after_tap = 1
+        let link = link
+        let giveUp = Task { try await Task.sleep(for: .seconds(2)); link.stop() }
+        let result = await link.send(.type("你好", replacing: false))
+        giveUp.cancel()
+        guard case .uncertain(let why) = result else { Issue.record("expected uncertain, got \(result)"); return }
+        #expect(why != "stopped", "it waited until somebody pressed Stop")
+    }
+
+    /// Whether iOS is asking can't be seen, so the text may not be there.
+    @Test func aPasteNobodyCouldWatchIsUncertain() async throws {
+        try await link.connect()
+        fake_broken_reads = 1_000_000
+        guard case .uncertain = await link.send(.type("你好", replacing: false)) else { Issue.record("expected uncertain"); return }
+    }
+
+    /// Otherwise a late move of a task that is over would switch on the VPN again, and nobody would switch it off.
+    @Test func aRefusedMoveOpensNoConnection() async throws {
+        let before = fake_open_devices
+        _ = try await link.look(withPicture: false)
+        await link.close()
+        #expect(await link.send(.tap(LinkPoint(0.5, 0.5))) == .refused("stopped"))
+        #expect(fake_open_devices == before)
+    }
+
+    @Test func closingWhileItOpensLeavesNothingOpen() async throws {
+        let before = fake_open_devices
+        async let opening: Void = link.connect()
+        try await Task.sleep(for: .milliseconds(3))
+        await link.close()
+        _ = try? await opening
+        #expect(fake_open_devices == before)
+    }
+
+    @Test func theAppsAreAskedForTwice() async throws {
+        fake_empty_app_lists = 1
+        try await link.connect()
+        #expect(link.apps().map(\.name) == ["备忘录"])
     }
 }
