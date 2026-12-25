@@ -234,12 +234,15 @@ class AgentRunner(
         _state.update { if (current.value === s && it.taskId == s.id && it.ending == null) change(it) else it }
 
     /** True when this call ended the task, false when it had ended before. */
-    private fun end(s: Session, ending: (AgentState) -> Ending, canSave: Boolean = false): Boolean {
+    private fun end(s: Session, ending: (AgentState) -> Ending, canSave: Boolean = false, task: TaskRecord? = null): Boolean {
         s.ended = true
         while (true) {
             val old = _state.value
             if (current.value !== s || old.taskId != s.id || old.ending != null) return false
-            val new = old.copy(phase = Phase.Finished, now = "", question = null, openQuestion = null, handOver = null, ending = ending(old), replaying = false, canSave = canSave)
+            val new = old.copy(
+                phase = Phase.Finished, now = "", question = null, openQuestion = null, handOver = null, ending = ending(old), replaying = false, canSave = canSave,
+                steps = task?.log ?: old.steps, usage = task?.usage ?: old.usage,
+            )
             if (_state.compareAndSet(old, new)) return true
         }
     }
@@ -300,7 +303,7 @@ class AgentRunner(
         val stays = keep || s.unanswered && ending !is Ending.Done
         if (stays && task != null) store.save(task)
         val canSave = task != null && quietly { draftOf(task, ending) } != null
-        if (!end(s, { ending }, canSave)) return
+        if (!end(s, { ending }, canSave, task)) return
         if (task != null) last.value = task to ending
         // Also when the next task cuts this one off right now: a finished task must never be offered again.
         if (!stays) withContext(NonCancellable) { store.delete(s.id) }
@@ -346,6 +349,7 @@ class AgentRunner(
             work.await()
         } catch (e: CancellationException) {
             currentCoroutineContext().ensureActive() // a real stop goes on from here
+            if (!s.touched) throw IllegalStateException("The phone did not answer in time", e)
             null
         } finally {
             s.leg.value = null

@@ -39,7 +39,7 @@ class FakeReader : ScreenReader {
         val left = typed.filter { (field, text) ->
             before.elements.any { it.text == field && it.content == text } && after.elements.none { it.canType && it.content == text }
         }
-        val button = (move as? Move.Tap)?.let { before.element(it.element)?.text } ?: if (move == Move.Enter) "回车" else null
+        val button = (move as? Move.Tap)?.let { before.element(it.element)?.text } ?: if (move == Move.Enter) "回车" else if (move is Move.Wait) "等" else null
         val submitted = left.takeIf { it.isNotEmpty() && button != null && button !in setOf("取消", "返回") }
         val where = "现在是 ${after.title}"
         val line = if (submitted != null) "已提交：" + submitted.entries.joinToString("，") { "${it.key}=${it.value}" } + "。" + where else where
@@ -62,6 +62,8 @@ class FakeGate(private val phone: FakePhone, private val owner: Owner, private v
     private var open = false
     val passed = mutableListOf<Move>()
     var beforeAct: suspend () -> Unit = {}
+    /** Why the gate won't let a move through, such as a screen that has changed since the model saw it. */
+    var refuses: suspend (Move, Screen) -> String? = { _, _ -> null }
 
     @OptIn(OnlyTheGate::class)
     override suspend fun pass(move: Move, screen: Screen, task: TaskRecord, lang: Lang): Passage {
@@ -70,6 +72,7 @@ class FakeGate(private val phone: FakePhone, private val owner: Owner, private v
         val element = when (move) { is Move.Tap -> screen.element(move.element); is Move.Type -> screen.element(move.element); else -> null }
         val r = risk(move, element)
         if (r == Risk.Never) return Passage.Refused("不能动这里")
+        refuses(move, screen)?.let { return Passage.Refused(it) }
         if (r == Risk.OwnerOnly) return Passage.HandedBack(owner.takeOver("付款"))
         if (r >= Risk.ReachOut) {
             val q = Question(++questions, r, element?.text ?: "发送", content = task.typed.values.joinToString())
@@ -142,7 +145,7 @@ class Rig(test: TestScope, first: FakePage) {
     var limits = Limits()
     val saves = mutableListOf<TaskRecord>()
 
-    suspend fun run(brain: Brain, said: String = "试一下", notice: String? = null, task: TaskRecord = TaskRecord("t", said, Lang.Zh, clock.nowMs()), spending: Spending = Spending(files, clock)): LoopEnd? {
+    suspend fun run(brain: Brain, said: String = "试一下", notice: String? = null, task: TaskRecord = TaskRecord("t", said, Lang.Zh, clock.nowMs()), spending: Spending = Spending(files, clock), owner: Owner = this.owner): LoopEnd? {
         gate.open()
         val report = object : LoopReport {
             override suspend fun save(task: TaskRecord) { saves += task }

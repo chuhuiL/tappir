@@ -155,6 +155,19 @@ class PiecesTest {
     }
 
     @Test
+    fun aSpokenYesIsAYesAndEverythingElseIsNot() {
+        val zh = Words(Lang.Zh)
+        val en = Words(Lang.En)
+        for (yes in listOf("继续", "接着做吧", "好啊", "好的。", "可以的", "嗯嗯", "行吧")) assertTrue(zh.agrees(yes, zh.resume), yes)
+        for (yes in listOf("Continue", "yes please", "Sure!", "OK")) assertTrue(en.agrees(yes, en.resume), yes)
+        for (no in listOf(null, "", "吧", "算了", "不继续", "好了", "先不要", "不对", "no", "please", "not ok", "Never mind")) {
+            assertFalse(zh.agrees(no, zh.resume), "$no")
+            assertFalse(en.agrees(no, en.resume), "$no")
+        }
+        assertFalse(zh.agrees("不对", zh.useIt))
+    }
+
+    @Test
     fun theDateTheModelIsTold() {
         val at = kotlinx.datetime.LocalDateTime(2026, 12, 25, 20, 5)
         assertEquals("2026年12月25日 星期五 20:05", Words(Lang.Zh).now(at))

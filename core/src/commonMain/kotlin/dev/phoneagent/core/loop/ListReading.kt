@@ -79,11 +79,13 @@ internal class WholePage(private val reader: ScreenReader) {
         add(screen)
     }
 
+    fun forget() { page = null }
+
     /** After every scroll. */
     fun add(screen: Screen) = add(screen, scrolled = true)
 
     private fun add(screen: Screen, scrolled: Boolean) {
-        val now = screen.elements.map { it to selector(screen, it) }
+        val now = named(screen)
         for ((e, s) in now) {
             val row = rows.firstOrNull { it.selector == s }
                 // "WLAN · 关" that says "WLAN · 开" now is still one row.
@@ -96,7 +98,7 @@ internal class WholePage(private val reader: ScreenReader) {
     fun offer(screen: Screen): Offer {
         if (!knows(screen)) return Offer(screen)
         add(screen, scrolled = false)
-        val inSight = screen.elements.associateBy { selector(screen, it) }
+        val inSight = named(screen).associate { (e, s) -> s to e }
         val here = mutableMapOf<Int, Element>()
         val far = mutableMapOf<Int, Selector>()
         var n = 0
@@ -111,6 +113,14 @@ internal class WholePage(private val reader: ScreenReader) {
         return Offer(Screen(screen.raw, screen.title, list, screen.dialogOpen, false, screen.fingerprint, screen.blind), here, far)
     }
 
-    /** Without the position, which changes while scrolling. */
-    private fun selector(screen: Screen, e: Element) = reader.selector(screen, e).copy(nth = 0, at = null)
+    /** Without the position, which changes while scrolling. Two alarms at 7:00 stay two. */
+    private fun named(screen: Screen): List<Pair<Element, Selector>> {
+        val count = mutableMapOf<Selector, Int>()
+        return screen.elements.map { e ->
+            val s = reader.selector(screen, e).copy(nth = 0, at = null)
+            val n = count[s] ?: 0
+            count[s] = n + 1
+            e to s.copy(nth = n)
+        }
+    }
 }

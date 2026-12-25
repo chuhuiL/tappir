@@ -42,9 +42,9 @@ internal class FinishCheck(private val words: Words) {
         return null
     }
 
-    /** More than one goal or app, something sent, or a long way: worth a second look. */
+    /** More than one goal or app, something sent, a long way, or a gap in the evidence: worth a second look. */
     fun worthALook(task: TaskRecord): Boolean =
-        task.goals.size > 1 || task.submitted.isNotEmpty() || task.log.size > 8 ||
+        task.goals.size > 1 || task.submitted.isNotEmpty() || task.log.size > 8 || unproven(task) ||
             task.log.filter { it.worked && it.app.isNotEmpty() }.map { it.app }.toSet().size > 1
 
     /**
@@ -52,7 +52,14 @@ internal class FinishCheck(private val words: Words) {
      * A simple task is believed when code saw something change; a long one stays in doubt.
      */
     fun believable(task: TaskRecord): Boolean =
-        task.goals.size <= 1 && task.log.size <= 8 && (task.submitted.isNotEmpty() || !worthALook(task) || task.log.any { it.worked && it.risk >= Risk.Edit })
+        task.goals.size <= 1 && task.log.size <= 8 && !unproven(task) && (task.submitted.isNotEmpty() || !worthALook(task) || task.log.any { it.worked && it.risk >= Risk.Edit })
+
+    /** Told to send or to make something, but nothing went out or changed. Or a step that nobody knows the end of. */
+    private fun unproven(task: TaskRecord): Boolean {
+        fun did(least: Risk) = task.submitted.isNotEmpty() || task.log.any { it.worked && it.sure && it.risk >= least }
+        val open = task.log.any { a -> !a.sure && (a.risk >= Risk.Edit || a === task.log.last()) && task.log.none { it.step > a.step && it.sure && it.worked && it.did == a.did } }
+        return open || SEND.containsMatchIn(task.said) && !did(Risk.ReachOut) || MAKE.containsMatchIn(task.said) && !did(Risk.Edit)
+    }
 
     companion object {
         /** The checker sees facts only: no notes, no goals the agent marked as proven by itself. */
@@ -73,6 +80,12 @@ internal class FinishCheck(private val words: Words) {
                 "^(what|who|when|where|which|how|why|is|are|does|can|tell me|read|summari[sz]e|translate)\\b",
             RegexOption.IGNORE_CASE,
         )
+        private val SEND = Regex(
+            "发(短信|信息|消息|微信|邮件|给|到|一[条封个]|[条封个]|送)|给.{1,12}发|回复|转发|告诉(?!我)|打个?电话|打给|拨打|" +
+                "\\b(send|reply|forward)\\b|^(please |can you )?(text|message|call|e-?mail)\\b",
+            RegexOption.IGNORE_CASE,
+        )
+        private val MAKE = Regex("新建|添加|加到|加个|创建|删|(定|设|建)[^，。]{0,12}(闹钟|提醒|日程)|记(一下|下来|到)|改成|改为|\\b(add|create|delete|remove|rename|remind)\\b|\\bset an? ", RegexOption.IGNORE_CASE)
         private val ORDER = Regex("发|定|设|打开|关掉|关闭|删|加|建|改|告诉(?!我)|\\b(send|set|open|turn|delete|add|create|call|text|write)\\b", RegexOption.IGNORE_CASE)
     }
 }
