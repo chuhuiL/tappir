@@ -30,6 +30,7 @@ internal class Display(val area: Area, val panes: List<Pane>, val front: Pane?) 
 
     val ours: List<Area> get() = panes.filter { it.raw.kind == WindowKind.Ours && it.info.type == OVERLAY }.flatMap { it.touched }
     val app: String get() = front?.raw?.app.orEmpty()
+    val hasWholePage: Boolean get() = panes.any { it.raw.kind == WindowKind.App }
 
     /**
      * A page that shows nothing to services like this one, not even whose it is. Android's own permission questions are

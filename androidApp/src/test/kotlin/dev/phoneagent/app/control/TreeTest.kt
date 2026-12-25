@@ -164,6 +164,16 @@ class TreeTest {
         assertEquals(Stroke(500, 1000, 500, 400), Stroke(500, 1000, 500, 400).offEdges(screen, inner))
     }
 
+    @Test fun `a dialog lies inside the border that its shadow needs`() {
+        val dialog = Area(28, 980, 1052, 1493)
+        assertEquals(Area(84, 84, 1108, 597), dialog.inPicture(1192, 681, isKeyboard = false))
+        assertEquals(Area(0, 0, 1080, 2400), Area(0, 0, 1080, 2400).inPicture(1080, 2400, isKeyboard = false))
+        val keyboard = Area(0, 1500, 1080, 2400)
+        assertEquals(Area(0, 1000, 1080, 1900), keyboard.inPicture(1080, 1900, isKeyboard = true))
+        assertNull(keyboard.inPicture(1080, 1900, isKeyboard = false), "no telling where it is")
+        assertNull(keyboard.inPicture(1000, 900, isKeyboard = true))
+    }
+
     @Test fun `boxes are fractions of the display`() {
         assertEquals(Box(0.0, 0.2, 1.0, 0.25), row.box(screen))
     }

@@ -45,6 +45,21 @@ internal data class Area(val left: Int, val top: Int, val right: Int, val bottom
     }
 }
 
+/**
+ * Where this window is in its own picture of [width] x [height]. The picture of a dialog has a border on all sides for
+ * its shadow. A keyboard may have an invisible part above it. Null for anything else: better no picture than a shifted one.
+ */
+internal fun Area.inPicture(width: Int, height: Int, isKeyboard: Boolean): Area? {
+    val dx = width - this.width
+    val dy = height - this.height
+    return when {
+        dx < 0 || dy < 0 -> null
+        dx == dy -> Area(dx / 2, dy / 2, dx / 2 + this.width, dy / 2 + this.height)
+        isKeyboard && dx == 0 -> Area(0, dy, width, height)
+        else -> null
+    }
+}
+
 internal data class Stroke(val x1: Int, val y1: Int, val x2: Int, val y2: Int)
 
 /**

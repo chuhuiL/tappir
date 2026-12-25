@@ -33,8 +33,9 @@ internal class Shots(private val service: AccessibilityService) {
         val ours = display.ours
         val aside = PhoneControl.ownWindows
         when {
-            // Android 14 can photograph single windows, so nothing has to flicker on the screen.
-            Build.VERSION.SDK_INT >= 34 -> whole()?.also { cover(it, ours + aside?.areas().orEmpty().map { it.area() }, display) }
+            // Android 14 can photograph single windows, so nothing has to flicker on the screen. But it doesn't list the
+            // page behind a dialog, so there our windows have to go for a moment.
+            Build.VERSION.SDK_INT >= 34 && (display.hasWholePage || aside == null) -> whole()?.also { cover(it, ours + aside?.areas().orEmpty().map { it.area() }, display) }
             aside != null -> aside.outOfTheWay { whole() }
             else -> whole()?.also { cover(it, ours, display) }
         }
@@ -77,8 +78,10 @@ internal class Shots(private val service: AccessibilityService) {
             // Each window has its own clock. The next look must wait for that one as well, or this place stays grey.
             pace.taken(SystemClock.uptimeMillis())
             val window = ask { service.takeScreenshotOfWindow(p.raw.id, EXECUTOR, it) }.bitmap ?: continue
-            for (a in hit) {
+            val inside = p.area.inPicture(window.width, window.height, isKeyboard = p.raw.kind == WindowKind.Keyboard)
+            if (inside != null) for (a in hit) {
                 val from = Rect(a.left - p.area.left, a.top - p.area.top, a.right - p.area.left, a.bottom - p.area.top)
+                from.offset(inside.left, inside.top)
                 canvas.drawBitmap(window, from, a.rect(), null)
             }
             window.recycle()
