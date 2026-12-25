@@ -80,6 +80,7 @@ internal class Say(private val lang: Lang) {
     fun lookedFor(name: String) = t("往下翻，找${quote(name)}", "Scrolled down to find ${quote(name)}")
     fun lookedForTwins(name: String) = t("往下看有没有另一个${quote(name)}", "Looked further down for another ${quote(name)}")
     fun noTwins() = t("没有", "None")
+    fun leftPage(app: String, title: String) = t("${quote(app)}停在${quote(title)}，先退回去", "${quote(app)} was still on ${quote(title)}, so it went back first")
     fun closedPopUp() = t("关掉弹窗", "Closed a pop-up")
 
     // Why the walk stopped.
@@ -92,6 +93,7 @@ internal class Say(private val lang: Lang) {
     fun several(name: String, n: Int) = t("有 $n 个${quote(name)}，分不清是哪一个", "There are $n things called ${quote(name)}, and it is not clear which one is meant")
     fun unknownState(name: String) = t("不知道${quote(name)}该开还是该关", "It is not clear whether ${quote(name)} should be on or off")
     fun readFirst() = t("接下来要先看懂页面内容", "The next step needs someone to read the page")
+    fun whichHalf() = t("这个时钟分上午和下午，不确定选对了没有", "This clock has AM and PM, and it is not certain that the right one is chosen")
     fun missed(name: String) = t("${name}没有点到", "$name did not reach its target")
     fun refused(did: String) = t("手机没有接受：$did", "The phone did not accept this: $did")
     fun unsure(did: String) = t("${did}，但不确定有没有成。不会再做第二次", "$did, but it is not certain that it worked. It is not repeated")

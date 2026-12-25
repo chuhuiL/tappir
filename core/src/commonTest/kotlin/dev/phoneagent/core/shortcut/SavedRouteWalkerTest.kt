@@ -8,6 +8,7 @@ import dev.phoneagent.core.contract.NodeKind
 import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.Passage
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.RawNode
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Route
@@ -241,6 +242,113 @@ class SavedRouteWalkerTest {
         assertEquals("安琪", d.opened)
     }
 
+    /** Many lists scroll by whole pages. The last row of one page and the first of the next look like one row. */
+    @Test
+    fun aNamesakeOnTheNextPageIsNotTakenForTheSameRow() = runTest {
+        val p = PagedPhone(listOf(row(1, "安琪"), row(2, "陈晨"), row(3, "王伟")), listOf(row(4, "王伟"), row(5, "徐来"), row(6, "周到")))
+        assertIs<Walk.Lost>(p.call("王伟"))
+        assertEquals("", p.opened)
+        // A row that is cut in half at the edge comes again. The number proves that it is the same one.
+        val q = PagedPhone(listOf(row(1, "安琪"), row(3, "王伟，139 0000 1111")), listOf(row(4, "王伟，139 0000 1111"), row(5, "徐来")))
+        assertIs<Walk.Finished>(q.call("王伟"))
+        assertEquals("王伟，139 0000 1111", q.opened)
+    }
+
+    @Test
+    fun aNamesakeThatIsNoRowCountsToo() = runTest {
+        val p = PagedPhone(listOf(row(1, "王伟", NodeKind.Button), row(2, "陈晨"), row(3, "王伟")))
+        assertIs<Walk.Lost>(p.call("王伟"))
+        assertEquals("", p.opened)
+        // The photo inside a row says the name as well. That is one person.
+        val photo = row(4, "王伟", NodeKind.Image).copy(box = row(3, "").box.copy(right = 0.2), tappable = true)
+        val q = PagedPhone(listOf(row(2, "陈晨"), row(3, "王伟"), photo))
+        assertIs<Walk.Finished>(q.call("王伟"))
+        assertEquals("王伟", q.opened)
+    }
+
+    @Test
+    fun annaIsNotHerMom() = runTest {
+        for (other in listOf("Anna's mom", "Anna’s office", "Anna-Lena", "Annabel")) {
+            val p = PagedPhone(listOf(row(1, "Bob"), row(2, other)))
+            assertIs<Walk.Lost>(p.call("Anna"), other)
+            assertEquals("", p.opened)
+        }
+        for (same in listOf("Anna", "Anna Smith", "Anna, 555 0100", "anna (work)")) assertIs<Walk.Finished>(PagedPhone(listOf(row(1, "Bob"), row(2, same))).call("Anna"), same)
+    }
+
+    /** Phones bring an app back on the page where it was left, and that is the last page of the route. */
+    @Test
+    fun theSecondRunWorksAlthoughTheAppWasLeftInTheChat() = runTest {
+        val p = SmsPhone()
+        val route = p.recorded()
+        p.resumes = true
+        for ((i, who) in listOf("王强", "李娜", "李娜", "张建国").withIndex()) {
+            p.goHome()
+            val walk = p.walk(route, mapOf("谁" to who, "内容" to "到了$i"))
+            assertIs<Walk.Finished>(walk, "run $i: ${(walk as? Walk.Lost)?.why}")
+            assertEquals(i + 1, p.sent.size)
+            assertTrue(p.sent.last().first.startsWith(who))
+            // The way out is no part of the route.
+            assertFalse(walk.task.log.any { it.move == Move.Back && it.worked })
+        }
+    }
+
+    @Test
+    fun aHalfWrittenTextIsNotLeftBehind() = runTest {
+        val p = SmsPhone()
+        val route = p.recorded()
+        p.resumes = true
+        p.walk(route, wang)
+        p.draft = "还没写完的话"
+        p.goHome(); p.phone.moves.clear()
+        assertIs<Walk.Lost>(p.walk(route, wang))
+        assertEquals(listOf<Move>(Move.OpenApp("信息")), p.phone.moves)
+    }
+
+    /** 7:30 is typed as 7 and 30. In the afternoon the page opens with PM chosen. */
+    @Test
+    fun aClockWithTwoHalvesIsNotSetToTheWrongOne() = runTest {
+        suspend fun set(time: String, pmFirst: Boolean, hour: String = "{time:h}", tap: String? = null): Pair<Walk, String> {
+            val c = HalfDayClock(pmFirst)
+            val on = PageMark("clock", "New alarm")
+            val steps = listOf(RouteStep(PageMark(""), Move.OpenApp("Clock")), RouteStep(on, Move.Type(text = hour), input("Hour")), RouteStep(on, Move.Type(text = "00"), input("Minute"))) +
+                listOfNotNull(tap?.let { RouteStep(on, Move.Tap(), Selector(Role.Radio, it)) }) + RouteStep(on, Move.Tap(), button("Save"), PageMark("clock", "Alarms"))
+            return SavedRouteWalker(TestReader { TestState() }).walk(Route(Platform.Android, "clock", steps = steps), TaskRecord("w", "", Lang.En, 0, blanks = mapOf("time" to time)), TestGate(c.phone)) { _, _ -> } to c.saved
+        }
+        assertEquals("7:00 AM", set("7:00", pmFirst = false).second)
+        val (walk, saved) = set("7:00", pmFirst = true)
+        assertIs<Walk.Lost>(walk)
+        assertEquals(1, walk.atStep)
+        assertEquals("", saved)
+        assertEquals("7:00 AM", set("7:00", pmFirst = true, tap = "AM").second)
+        assertEquals("", set("19:00", pmFirst = true).second)
+        assertEquals("", set("12:00", pmFirst = false).second)
+        assertEquals("", set("12:00", pmFirst = true, tap = "AM").second)
+        // "8 in the evening": the evening stands in the sentence, so it has to be tapped.
+        assertEquals("8:00 PM", set("8", pmFirst = false, hour = "{time:n}", tap = "PM").second)
+        assertEquals("", set("8", pmFirst = true, hour = "{time:n}").second)
+    }
+
+    /** Without this check the alarm would be saved for one day only, and the log would say that 每天 was chosen. */
+    @Test
+    fun aTapThatDidNothingStopsTheWalkOnTheSamePage() = runTest {
+        for (touch in listOf(Touch.Sent, Touch.Unsure)) {
+            var saved = 0
+            lateinit var phone: FakePhone
+            val form = FakePage("alarm", "闹钟", "新闹钟", { listOf(row(1, "每天", NodeKind.Button), row(2, "完成", NodeKind.Button)) }) { _, n -> if (n?.text == "完成") saved++ }
+            phone = FakePhone(FakePage("com.launcher", "桌面", "桌面", { emptyList() }) { m, _ -> if (m is Move.OpenApp) phone.show(form) })
+            phone.nextTouches += listOf(Touch.Sent, touch)
+            val on = PageMark("alarm", "新闹钟")
+            val route = Route(Platform.Android, "alarm", steps = listOf(RouteStep(PageMark(""), Move.OpenApp("闹钟")), RouteStep(on, Move.Tap(), button("每天")), RouteStep(on, Move.Tap(), button("完成"), on)))
+            val walk = SavedRouteWalker(TestReader { TestState() }).walk(route, TaskRecord("w", "", Lang.Zh, 0), TestGate(phone)) { _, _ -> }
+            assertIs<Walk.Lost>(walk)
+            assertEquals(1, walk.atStep)
+            assertEquals(0, saved)
+            assertFalse(walk.task.log.last().sure)
+            assertEquals(2, phone.moves.size)
+        }
+    }
+
     @Test
     fun aTaskThatHasBegunIsNotStartedAgain() = runTest {
         val p = SmsPhone()
@@ -444,4 +552,41 @@ private class ListPhone(private val names: List<String>) {
         RouteStep(PageMark(""), Move.OpenApp("电话")),
         RouteStep(PageMark("phone", "联系人"), Move.Tap(), item("{谁}"), PageMark("phone", "{谁}")),
     ))
+}
+
+/** A list that scrolls by whole pages, without a row in common. */
+private class PagedPhone(private vararg val pages: List<RawNode>) {
+    var opened = ""
+    private var at = 0
+    private val state = TestState(moreBelow = pages.size > 1)
+    private val list: FakePage = FakePage("phone", "电话", "联系人", { pages[at] }) { m, node ->
+        if (m is Move.Scroll) at = (at + if (m.direction == dev.phoneagent.core.contract.Direction.Up) -1 else 1).coerceIn(0, pages.lastIndex)
+        if (m is Move.Tap) { opened = node!!.text; phone.show(FakePage("phone", "电话", "通话", { emptyList() })) }
+        state.moreBelow = at < pages.lastIndex && opened.isEmpty()
+    }
+    private val phone: FakePhone = FakePhone(FakePage("com.launcher", "桌面", "桌面", { emptyList() }) { m, _ -> if (m is Move.OpenApp) phone.show(list) })
+
+    suspend fun call(who: String) = SavedRouteWalker(TestReader { state }).walk(
+        Route(Platform.Android, "phone", steps = listOf(
+            RouteStep(PageMark(""), Move.OpenApp("电话")),
+            RouteStep(PageMark("phone", "联系人"), Move.Tap(), item("{谁}"), PageMark("phone", "通话")),
+        )),
+        TaskRecord("w", "", Lang.Zh, 0, blanks = mapOf("谁" to who)), TestGate(phone),
+    ) { _, _ -> }
+}
+
+/** Two fields and AM or PM, as on every phone that doesn't count to 24. */
+private class HalfDayClock(private var pm: Boolean) {
+    var saved = ""
+    private var hour = ""
+    private var minute = ""
+    private val alarms = FakePage("clock", "Clock", "Alarms", { listOf(row(1, saved, NodeKind.Text)) })
+    private val form: FakePage = FakePage("clock", "Clock", "New alarm", {
+        listOf(row(1, hour, NodeKind.Input, hint = "Hour"), row(2, minute, NodeKind.Input, hint = "Minute"),
+            row(3, "AM", NodeKind.Radio, checked = !pm), row(4, "PM", NodeKind.Radio, checked = pm), row(5, "Save", NodeKind.Button))
+    }) { m, node ->
+        if (m is Move.Type) { if (node!!.hint == "Hour") hour = m.text else minute = m.text }
+        when (node?.text) { "AM" -> pm = false; "PM" -> pm = true; "Save" -> { saved = "$hour:$minute ${if (pm) "PM" else "AM"}"; phone.show(alarms) } }
+    }
+    val phone: FakePhone = FakePhone(FakePage("com.launcher", "Home", "Home", { emptyList() }) { m, _ -> if (m is Move.OpenApp) phone.show(form) })
 }
