@@ -60,7 +60,7 @@ const APPS = [
 
 /** Opens an app and closes welcome pages until its start page is there and stays there. */
 async function firstStart(e, app, ready) {
-  let seen = [], good = 0;
+  let seen = [], good = 0, lost = 0;
   for (const end = Date.now() + 240000; Date.now() < end;) {
     await e.shell(`monkey -p ${app} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
     await sleep(3000);
@@ -70,6 +70,8 @@ async function firstStart(e, app, ready) {
     if (close) { await e.shell(`input tap ${close.x} ${close.y}`); await sleep(2500); }
     good = !close && seen.some((t) => ready.test(t)) ? good + 1 : 0;
     if (good === 2) return;
+    lost = close || good ? 0 : lost + 1;
+    if (lost > 3) { await e.shell('input keyevent KEYCODE_BACK'); lost = 0; }        // some other page of the app
   }
   throw new Error(`${app} does not get past: ${seen.slice(0, 8).join(' | ') || 'an empty screen'}`);
 }
