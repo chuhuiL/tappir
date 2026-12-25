@@ -24,7 +24,7 @@ class StringsTest {
         fun things(text: String) = Regex("""%\d[$][sd]""").findAll(text).map { it.value }.toSet()
         for ((key, text) in english) assertEquals(things(text), things(chinese.getValue(key)), key)
         // These have named blanks. The names are for the code and must not be translated.
-        for (key in listOf("start_sentence", "details_sentence", "settings_brain", "settings_task", "settings_day", "settings_language", "settings_pill", "brain_wire")) {
+        for (key in listOf("start_sentence", "details_sentence", "settings_brain", "settings_task", "settings_day", "settings_language", "settings_pill", "settings_wake", "brain_wire")) {
             assertEquals(slotNames(english.getValue(key)).toSet(), slotNames(chinese.getValue(key)).toSet(), key)
         }
     }
