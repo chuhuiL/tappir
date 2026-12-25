@@ -16,7 +16,7 @@ You need Node 20, the Android SDK with an emulator, and JDK 17 for the small tes
 ```
 cd bench
 node bench.mjs doctor        # says what is missing and how to get it
-node bench.mjs setup         # makes the test phone, once, about 4 minutes and 10 GB
+node bench.mjs setup         # makes the test phone, once, 5 to 15 minutes and 10 GB
 node bench.mjs selftest K01  # bench against its own stand-in app: does everything work here?
 ```
 

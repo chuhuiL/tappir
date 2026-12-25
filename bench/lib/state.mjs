@@ -166,6 +166,8 @@ async function lookOnce(emu) {
     if (PARSE[k]) s[k] = PARSE[k](raw[k]);
   }
   Object.assign(s, people(raw.people, raw.person), messages(raw.sms));
+  // Android keeps a list of the settings that Google's servers push to the phone. They come and go by themselves.
+  s.serverSettings = (raw.settings.match(/^global\.Phenotype_flags=(.+)$/m)?.[1] ?? '').split(':').filter(Boolean).map((k) => `settings.global.${k}`);
   if (!Object.keys(s.settings).length || !s.apps.length) throw new Error('the phone gave an empty answer');
   s.url = s.front === 'com.android.chrome' ? await browserUrl(emu) : '';
   return s;

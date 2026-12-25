@@ -45,13 +45,13 @@ export function difference(before = [], after = []) {
   return { gone: gone.map((x) => JSON.parse(x)), came: came.map((x) => JSON.parse(x)) };
 }
 
-/** All differences between two looks, for the record of a run. */
+/** All differences between two looks. */
 export function changes(before, after) {
-  const out = [];
+  const out = [], server = new Set([...(before.serverSettings ?? []), ...(after.serverSettings ?? [])]);
   for (const k of ['night', 'locale']) if (before[k] !== after[k]) out.push({ what: k, from: before[k], to: after[k] });
   for (const v of VALUES) {
     for (const k of new Set([...Object.keys(before[v] ?? {}), ...Object.keys(after[v] ?? {})])) {
-      if (before[v]?.[k] !== after[v]?.[k]) out.push({ what: `${v}.${k}`, from: before[v]?.[k] ?? '', to: after[v]?.[k] ?? '' });
+      if (before[v]?.[k] !== after[v]?.[k] && !server.has(`${v}.${k}`)) out.push({ what: `${v}.${k}`, from: before[v]?.[k] ?? '', to: after[v]?.[k] ?? '' });
     }
   }
   for (const t of TABLES) {

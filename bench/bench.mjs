@@ -19,7 +19,7 @@ const HELP = `node bench.mjs <command>
 
 The phone
   doctor                    what is missing on this computer
-  setup                     make the test phone and its clean snapshot (about 4 minutes, once)
+  setup                     make the test phone and its clean snapshot (5 to 15 minutes, once)
   start [--read-only] [--window]     start it from the snapshot; --read-only allows several at once
   reset | stop | status     back to the clean snapshot | end it | is it running
   look                      what the checks see on the phone right now

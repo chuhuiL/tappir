@@ -6,6 +6,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ADB, AVD, AVD_HOME, EMULATOR, IMAGE, SDK, SNAPSHOT } from './config.mjs';
 import { Emu, sh } from './emu.mjs';
 import { jdk } from './apk.mjs';
+import { changes } from './judge.mjs';
+import { snapshot } from './state.mjs';
 import { nodes } from './ui.mjs';
 
 /** What is missing on this computer, each with the way to fix it. */
@@ -69,7 +71,19 @@ async function firstStart(e, app, ready) {
   throw new Error(`${app} does not get past: ${seen.slice(0, 8).join(' | ') || 'an empty screen'}`);
 }
 
-/** From an empty phone to the snapshot, about four minutes. */
+/** A new phone writes many settings in its first minutes, some of them when Google's servers answer. All of that belongs before the snapshot. */
+async function quiet(e) {
+  const start = Date.now();
+  let last = await snapshot(e);
+  for (let still = 0; still < 3 && Date.now() - start < 480000;) {
+    await sleep(15000);
+    const next = await snapshot(e), served = next.serverSettings.length > 0 || Date.now() - start > 240000;   // without internet they never come
+    still = !changes(last, next).length && served ? still + 1 : 0;
+    last = next;
+  }
+}
+
+/** From an empty phone to the snapshot, five to fifteen minutes. */
 export async function buildSnapshot(port, log = console.log) {
   const e = new Emu(port);
   if (await e.state() !== 'absent') await e.stop();
@@ -88,6 +102,8 @@ export async function buildSnapshot(port, log = console.log) {
 
   log('first start of every app');
   for (const [app, ready] of APPS) await firstStart(e, app, ready);
+  log('waiting until the phone changes nothing by itself');
+  await quiet(e);
   await e.shell('am kill-all; input keyevent KEYCODE_HOME; logcat -c'); await sleep(4000);
   log(`saving the snapshot ${SNAPSHOT}`); await e.saveSnapshot();
   return e;

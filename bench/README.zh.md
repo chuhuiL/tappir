@@ -16,7 +16,7 @@
 ```
 cd bench
 node bench.mjs doctor        # 缺什么、怎么装
-node bench.mjs setup         # 建测试手机，只做一次，约 4 分钟、10 GB
+node bench.mjs setup         # 建测试手机，只做一次，5 到 15 分钟、10 GB
 node bench.mjs selftest K01  # 先用自带的替身应用跑一遍，看这台电脑行不行
 ```
 
