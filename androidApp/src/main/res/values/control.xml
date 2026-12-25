@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_summary">Lets the assistant see the screen and tap for you while it does a task</string>
+    <string name="control_description">When you give the assistant a task, it reads what is on the screen, takes pictures of it, taps, scrolls and types for you.\n\nIt only does this while a task is running, and you can stop it at any time. Password fields are never read. What is on the screen is sent to the AI model you chose, and to nobody else.\n\nBefore it sends, posts, calls or deletes something, it asks you. It doesn\'t pay, and it doesn\'t log in for you.</string>
+    <string name="control_lost">I can\'t see or use the phone any more. Please switch the assistant back on under Accessibility in the settings.</string>
+</resources>

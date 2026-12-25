@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="control_summary">办事的时候，让助手看屏幕、替你点</string>
+    <string name="control_description">你交代一件事以后，助手会看屏幕上的内容、截图，替你点、滑动和打字。\n\n只有在办事的时候才会这样，你随时可以让它停下。密码框里的内容它从来不读。屏幕上的内容只会发给你自己选的 AI 模型，不会给别人。\n\n要发送、发布、打电话或者删除东西之前，它会先问你。它不付款，也不替你登录。</string>
+    <string name="control_lost">我现在看不到屏幕，也没法操作手机了。请到系统设置的“无障碍”里重新打开助手。</string>
+</resources>
