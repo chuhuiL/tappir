@@ -35,6 +35,8 @@ internal data class TimeMention(
     val end: Int? = null,
     /** Repeats on these days, 1 is Monday. */
     val days: Set<Int> = emptySet(),
+    /** [days] comes from 周六到周日. That can be this weekend or every weekend. */
+    val maybeOnce: Boolean = false,
     /** An hour or part of the day is written, but not exactly enough: "明天3点" may be night or afternoon. */
     val unclear: Boolean = false,
     /** "明晚" without an hour. An hour from elsewhere on the page has to fit. */
@@ -44,6 +46,8 @@ internal data class TimeMention(
     val zone: TimeZone? = null,
     /** Counted from the day it was written: 明天, 周五, 25号. */
     val relative: Boolean = false,
+    /** Written on another day than today. "晚上9点" in there is not tonight. */
+    val old: Boolean = false,
     /** The line says nothing else. */
     val alone: Boolean = false,
 ) {
@@ -58,7 +62,7 @@ internal data class TimeMention(
             if (zone != null) return null
             return Moment(first.at(0), (lastDate ?: first).at(DAY), wholeDay = true, unclear = unclear)
         }
-        fun local(t: LocalDateTime) = if (zone == null) t else t.toInstant(t.toInstant(UtcOffset.ZERO).offsetIn(zone)).toLocalDateTime(here)
+        fun local(t: LocalDateTime) = if (zone == null) t else t.instantIn(zone).toLocalDateTime(here)
         val begins = first.at(start)
         val ends = end?.let { (lastDate ?: first).at(it) }?.takeIf { it > begins }
         return Moment(local(begins), ends?.let(::local), wholeDay = false, unclear = false)
@@ -67,6 +71,9 @@ internal data class TimeMention(
 
 internal fun LocalDate.at(minutes: Int): LocalDateTime =
     plus(minutes / DAY, DateTimeUnit.DAY).atTime(LocalTime(minutes % DAY / 60, minutes % 60))
+
+/** The offset is needed to find the moment and the moment to find the offset, so the first guess is corrected once. */
+private fun LocalDateTime.instantIn(zone: TimeZone) = toInstant(toInstant(toInstant(UtcOffset.ZERO).offsetIn(zone)).offsetIn(zone))
 
 private fun LocalDate.after(days: Int) = plus(days, DateTimeUnit.DAY)
 private fun LocalDate.daysTo(other: LocalDate) = (other.toEpochDays() - toEpochDays()).toInt()
@@ -125,47 +132,101 @@ private class Piece(val from: Int, val to: Int, val what: What)
  */
 internal class TimeReader(private val now: LocalDateTime) {
 
+    /** Says when the lines around it were written. [day] null: earlier, but nobody can say when. [bare]: only an hour. */
+    private class Stamp(val line: Int, val day: LocalDate?, val start: Int? = null, val bare: Boolean = false)
+
     /** [lines] must have gone through [fold]. */
     fun read(lines: List<String>): List<TimeMention> {
         val chinese = lines.any(::hasChinese)
         val today = now.date
-        var written = today
         val found = mutableListOf<TimeMention>()
+        val stamps = mutableListOf<Stamp>()
+        var written: LocalDate? = today
+        var hour: Int? = null
+        /** Lines that say "Eastern Time" and no hour. */
+        val zones = mutableMapOf<Int, What.Zone>()
         lines.forEachIndexed { i, line ->
-            val pieces = Pieces.of(line, chinese)
-            if (pieces.isEmpty()) return@forEachIndexed
+            // 1/2 is 2 January in Chinese. In an English line it can be 1 February, whatever language the phone speaks.
+            val monthFirst = hasChinese(line) || chinese && !ENGLISH.containsMatchIn(line)
+            val pieces = Pieces.of(line, monthFirst)
             val fromToday = mentions(i, line, pieces, today)
-            val stamp = stamp(line, fromToday)
-            if (stamp != null) written = stamp
-            found += if (stamp != null || written == today) fromToday else mentions(i, line, pieces, written)
+            if (fromToday.isEmpty() && (line.length <= 40 || ALL_TIMES.containsMatchIn(line))) pieces.firstNotNullOfOrNull { it.what as? What.Zone }?.let { zones[i] = it }
+            val stamp = stamp(i, line, fromToday)
+            if (stamp != null) {
+                when {
+                    !stamp.bare -> { written = stamp.day; hour = stamp.start }
+                    written == today || hour == null -> Unit
+                    // Below "昨天 14:20", 09:12 is today. 15:12 can still be yesterday.
+                    else -> { written = today.takeIf { stamp.start!! < hour!! }; hour = null }
+                }
+                stamps += Stamp(i, written)
+            }
+            val day = written
+            found += when {
+                stamp != null || day == today -> fromToday
+                day == null -> fromToday.map { it.lost() }
+                else -> mentions(i, line, pieces, day).map { it.copy(old = true) }
+            }.let { if (quotesOldText(line, it)) it.map { m -> m.lost() } else it }
         }
-        return found.map { m -> if (m.relative && !m.alone && found.any { it.isOldLabel() && it.line != m.line && it.line - m.line in -2..2 }) m.lost() else m }
+        val zoned = if (zones.isEmpty()) found else found.map { m ->
+            val near = zones[m.line + 1] ?: zones[m.line - 1] ?: zones.entries.firstOrNull { ALL_TIMES.containsMatchIn(lines[it.key]) }?.value
+            if (near == null || m.start == null || m.zone != null) m else if (near.zone != null) m.copy(zone = near.zone) else m.copy(date = null, lastDate = null, lost = true)
+        }
+        if (stamps.none { it.day != today }) return zoned
+        return zoned.map { if (it.old || stamps.any { s -> s.line == it.line } || !belongsToOldStamp(it, stamps)) it else it.lost() }
     }
 
-    /**
-     * The day the following lines were written, when this line is a time stamp: 昨天 14:20, 发布于 2026-12-24.
-     * 明天 in a message from yesterday is today.
-     */
-    private fun stamp(line: String, mentions: List<TimeMention>): LocalDate? {
-        val m = mentions.singleOrNull() ?: return null
-        if (line.length - (m.to - m.from) > 14 || m.unclear || m.days.isNotEmpty()) return null
-        if (m.start == null) return m.date?.takeIf { it < now.date && !m.relative && m.lastDate == null }
-        if (m.alone && m.words.isWeekdayStamp()) {
+    /** The stamp can also stand below its text: "明天8点直播", "3天前". */
+    private fun belongsToOldStamp(m: TimeMention, stamps: List<Stamp>): Boolean {
+        val below = stamps.firstOrNull { it.line > m.line }?.takeIf { it.day != now.date } ?: return false
+        val above = stamps.lastOrNull { it.line < m.line } ?: return true
+        val distance = below.line - m.line
+        return distance <= m.line - above.line || !m.alone && distance <= 2
+    }
+
+    /** "新华社12月20日电 …明天…", all in one line. */
+    private fun quotesOldText(line: String, mentions: List<TimeMention>) =
+        mentions.any { it.relative } && (OLD_AGO.containsMatchIn(line) || WRITTEN.containsMatchIn(line) && mentions.first().let { !it.relative && it.date != null && it.date < now.date })
+
+    /** Is this line a time stamp, such as 昨天 14:20, 3天前 or 发布于 2026-12-24? 明天 in a message from yesterday is today. */
+    private fun stamp(i: Int, line: String, mentions: List<TimeMention>): Stamp? {
+        val today = now.date
+        val said = WRITTEN.containsMatchIn(line)
+        OLD_AGO.find(line)?.let { if (said || line.length - it.value.length <= 14) return Stamp(i, null) }
+        FRESH_AGO.find(line)?.let {
+            val hours = it.groupValues.drop(1).firstOrNull(String::isNotEmpty)?.let(::numberIn) ?: 0
+            return Stamp(i, today.takeIf { hours <= now.hour })
+        }
+        val m = mentions.firstOrNull() ?: return null
+        if (m.date != null && m.date < today && !m.relative && DATELINE.matchesAt(line, m.to)) return Stamp(i, m.date)
+        if (mentions.size > 1 || m.unclear || m.days.isNotEmpty() || m.lastDate != null || m.end != null) return null
+        val rest = line.removeRange(m.from, m.to)
+        val short = rest.length <= 14
+        if (!short && !said) return null
+        val weekday = m.alone && m.words.isWeekdayStamp()
+        if (m.start == null) return when {
+            weekday -> Stamp(i, null)
+            m.alone && m.relative && m.date == today -> Stamp(i, today)
+            m.date == null || m.date >= today -> null
+            // 昨天 on its own dates its neighbours, but not in a known direction. "上次复查：12月24日" dates nothing.
+            else -> Stamp(i, m.date.takeIf { !m.relative && (m.alone || said && short) })
+        }
+        if (weekday) {
             val day = Pieces.of(line, true).firstNotNullOf { it.what as? What.Weekday }.day
-            return now.date.after(-((now.date.dayOfWeek.isoDayNumber - day + 6) % 7 + 1))
+            return Stamp(i, today.after(-((today.dayOfWeek.isoDayNumber - day + 6) % 7 + 1)), m.start)
         }
-        if (m.date == null) return now.date.takeIf { m.alone && m.timeOnly && it.at(m.start) <= now }
-        return m.date.takeIf { it.at(m.start) <= now }
+        if (m.date == null) return Stamp(i, today, m.start, bare = true).takeIf { m.alone && m.timeOnly && today.at(m.start) <= now }
+        if (m.date.at(m.start) > now) return null
+        // "昨天 14:20" is a stamp. "下单时间：昨天 14:20" and "昨天 14:20 已揽收" are about something else.
+        val sure = m.date == today || m.alone || QUOTE.containsMatchIn(line) || short && said
+        return Stamp(i, m.date.takeIf { sure }, m.start)
     }
-
-    /** 昨天 or 星期三 on its own, as message lists show it. It dates its neighbour, but not in a known direction. */
-    private fun TimeMention.isOldLabel() =
-        alone && relative && start == null && (date == null || date < now.date || words.isWeekdayStamp())
 
     private fun String.isWeekdayStamp() =
         Pieces.of(this, true).let { p -> p.any { (it.what as? What.Weekday)?.week == null && it.what is What.Weekday } && p.none { it.what is What.Day || it.what is What.Relative || it.what is What.DayOfMonth } }
 
-    private fun TimeMention.lost() = copy(date = null, lastDate = null, lost = true)
+    /** For text from an unknown day: what counts from that day is lost, and an hour alone is an old hour. */
+    private fun TimeMention.lost() = if (relative) copy(date = null, lastDate = null, lost = true, old = true) else copy(old = true)
 
     private fun mentions(index: Int, line: String, pieces: List<Piece>, base: LocalDate): List<TimeMention> {
         val out = mutableListOf<TimeMention>()
@@ -185,11 +246,20 @@ internal class TimeReader(private val now: LocalDateTime) {
         return out.map { m ->
             val alone = (line.substring(0, m.from) + line.substring(m.to)).none { it.isLetterOrDigit() }
             // 周三 09:12 on its own is how chats show the past, and how posters show the future.
-            if (alone && m.start != null && m.date != null && m.words.isWeekdayStamp()) m.copy(alone = true).lost() else m.copy(alone = alone)
+            if (alone && m.start != null && m.date != null && m.words.isWeekdayStamp()) m.copy(alone = true, date = null, lastDate = null, lost = true) else m.copy(alone = alone)
         }
     }
 
     private companion object {
+        val ENGLISH = Regex("[A-Za-z]{3,}")
+        val ALL_TIMES = Regex("时区|均为|time ?zone|times (?:are|shown|in|listed)", RegexOption.IGNORE_CASE)
+        val WRITTEN = Regex("(?<![a-z])(?:wrote|posted|sent|published|updated|edited|received|forwarded|date)(?![a-z])|写道|发布|发表|发送|发件|更新|编辑于|转发|来源|[电讯](?=\\s?[(,]|\\s|$)", RegexOption.IGNORE_CASE)
+        val QUOTE = Regex("(?:wrote|写道)\\s?:?\\s*$", RegexOption.IGNORE_CASE)
+        /** 新华社北京12月20日电 */
+        val DATELINE = Regex("[电讯](?=\\s?[(,]|\\s|$)")
+        private const val SOME = "(?:[0-9]{1,3}|[一二两三四五六七八九十几数半]{1,3})"
+        val OLD_AGO = Regex("(?<![0-9提月])$SOME\\s?(?:天|周|个?星期|个?月|年)(?:之|以)?前(?![往来台面后夕])|(?<![a-z0-9])(?:[0-9]{1,3}|an?|one|two|three|several|few)\\s?(?:d|w|wk|mo|yr?|days?|weeks?|months?|years?)\\s+ago|(?:^|[\\s•·|])[0-9]{1,3}\\s?(?:d|w|wk|mo|y)[\\s.•·]*$", RegexOption.IGNORE_CASE)
+        val FRESH_AGO = Regex("^(?:.{0,10}[\\s•·|])?(?:(?:($SOME)\\s?个?小时|$SOME\\s?(?:分钟|秒钟?))(?:之|以)?前(?![往来台面后夕])|刚刚|刚才|just now|([0-9]{1,2})\\s?(?:h|hrs?|hours?)\\s+ago|(?:[0-9]{1,3}|an?|a few)\\s?(?:h|hr|hour|m|mins?|minutes?|s|secs?|seconds?)\\s+ago|([0-9]{1,2})\\s?h[\\s.•·]*$|[0-9]{1,3}\\s?(?:m|min|s)[\\s.•·]*$)", RegexOption.IGNORE_CASE)
         val SOFT = Regex("""[\s,、()\[\]【】|·•⋅:/@]{0,6}(?:(?:at|on|from|the|of|in|and|的|于|在|起|开始|约)[\s,]{0,2}|T)?[\s(]{0,3}""", RegexOption.IGNORE_CASE)
         val LINK = Regex("""[\s)]{0,3}(?:--?|–|——?|~|至|到|直到|to|until|till|through)[\s(]{0,3}(?:at\s|on\s)?""", RegexOption.IGNORE_CASE)
     }
@@ -212,6 +282,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
     /** A part of the day still waiting for its hour. */
     private var part: Part? = null
     private var days = emptySet<Int>()
+    private var maybeOnce = false
     private var zone: What.Zone? = null
     private var linked = false
     private var nextDay = false
@@ -237,13 +308,18 @@ private class Draft(private val line: String, private val base: LocalDate) {
                     if (same != null || (day1 is What.Relative) == (w is What.Relative)) return false
                     same = w
                 }
-                if (w is What.Relative && w.part != null) part = w.part
+                if (w is What.Relative && w.part != null) {
+                    // "7:30 tonight"
+                    if (!on && time1 != null && time1!!.part == null) time1 = time1!!.copy(part = w.part) else part = w.part
+                }
             }
             is What.Weekday -> when {
                 !on && week1 == null && !(time1 != null && !dated && hasChinese(line)) -> week1 = w
                 !on -> return false
-                day1 == null && time1 == null && day2 == null && week1 != null && !hours -> {
+                // 下周一到周三 is one stretch of days, 周一到周三 can be every week.
+                day1 == null && time1 == null && day2 == null && week1 != null && !hours && week1!!.week == null && w.week == null -> {
                     days = span(week1!!.day, w.day)
+                    maybeOnce = true
                     week1 = null
                     on = false
                 }
@@ -260,7 +336,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
             }
             is What.OfDay -> if (!on && time1 != null && time1!!.part == null) time1 = time1!!.copy(part = w.part) else part = w.part
             is What.Repeat -> { if (dated || days.isNotEmpty()) return false; days = w.days }
-            is What.Zone -> { if (zone != null && zone != w) unknown = true; zone = w }
+            is What.Zone -> { if (zone != null && !zone!!.sameAs(w)) unknown = true; zone = w }
             What.NextDay -> if (on && time1 != null) nextDay = true else unknown = true
             What.Lunar -> if (day1 !is What.Day) unknown = true
             What.Unknown -> unknown = true
@@ -270,6 +346,10 @@ private class Draft(private val line: String, private val base: LocalDate) {
         to = p.to
         return true
     }
+
+    /** "(GMT+08:00) 中国标准时间" says the same thing twice. */
+    private fun What.Zone.sameAs(o: What.Zone) =
+        this == o || zone != null && o.zone != null && base.at(HALF_DAY).let { it.instantIn(zone) == it.instantIn(o.zone) }
 
     private fun What.Time.with(p: Part?) = when {
         // 明晚凌晨1点: the night before or after tomorrow evening?
@@ -301,6 +381,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
             lastDate = last.takeUnless { broken },
             end = end,
             days = days,
+            maybeOnce = maybeOnce,
             unclear = start == null && (t1 != null || part != null || hours),
             part = part.takeIf { t1 == null },
             lost = broken,
@@ -329,6 +410,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
                 dateOrNull(first.year, d.month, d.day)?.takeIf { it >= first } ?: dateOrNull(first.year + 1, d.month, d.day)?.takeIf { first.daysTo(it) <= 270 }
             d is What.DayOfMonth && d.months == null -> dateOrNull(first.year, first.month.number, d.day)
             d != null -> resolve(d, null)
+            week2?.week != null -> weekday(week2!!)
             week2 != null -> first.after((week2!!.day - first.dayOfWeek.isoDayNumber + 7) % 7)
             else -> (day1 as? What.Day)?.until?.let { dateOrNull(first.year, first.month.number, it) }
         }
@@ -459,6 +541,29 @@ private object Pieces {
         val regex = if (case) Regex(pattern) else Regex(pattern, RegexOption.IGNORE_CASE)
     }
 
+    /** CST is China or Chicago, IST is India, Ireland or Israel, 当地时间 is anywhere: left out on purpose. */
+    private val ZONES = listOf(
+        "America/New_York" to "EST EDT ET Eastern New_York 美东 美国东部 纽约",
+        "America/Los_Angeles" to "PST PDT PT Pacific Los_Angeles 美西 美国西部 太平洋 洛杉矶",
+        "America/Denver" to "MST MDT Mountain",
+        "America/Chicago" to "CDT Central Chicago 美中 芝加哥",
+        "Europe/London" to "BST London 伦敦 英国",
+        "Europe/Paris" to "CET CEST Central_European Paris 欧洲中部 巴黎 法国",
+        "Europe/Berlin" to "Berlin 柏林 德国",
+        "Europe/Moscow" to "Moscow 莫斯科",
+        "Asia/Shanghai" to "China Beijing Shanghai 北京 中国",
+        "Asia/Hong_Kong" to "HKT Hong_Kong 香港",
+        "Asia/Taipei" to "Taipei 台北",
+        "Asia/Tokyo" to "JST Japan Tokyo 东京 日本",
+        "Asia/Seoul" to "KST Korea Seoul 首尔 韩国",
+        "Asia/Singapore" to "SGT Singapore 新加坡",
+        "Asia/Bangkok" to "Bangkok 曼谷 泰国",
+        "Asia/Dubai" to "Dubai 迪拜",
+        "Australia/Sydney" to "Sydney 悉尼",
+        "UTC" to "Greenwich 格林尼治 格林威治",
+    ).flatMap { (id, names) -> names.split(' ').map { it.replace('_', ' ') to id } }.toMap()
+    private val NO_ZONE = setOf("Start", "End", "Show", "Story", "Game", "Play", "Family", "Free", "Quiet", "Fun", "Party", "Dinner", "Lunch", "Snack", "Tea", "Bed", "Door", "Doors", "Kickoff", "First", "Prime", "Event", "Arrival", "Departure", "Boarding")
+
     private val rules = mutableListOf<Rule>()
     private fun rule(pattern: String, case: Boolean = false, make: (MatchResult, Boolean) -> What?) { rules += Rule(pattern, case, make) }
     private fun MatchResult.g(i: Int): String = groupValues.getOrElse(i) { "" }
@@ -499,7 +604,7 @@ private object Pieces {
         rule("$NOT_IN_TIME(?<![/.-])(?:([0-9]{1,2})/([0-9]{1,2})|([01][0-9])[-.]([0-3][0-9]))(?!\\.?[0-9]|/|-[0-9])") { m, chinese ->
             val (a, b) = if (m.g(1).isNotEmpty()) m.g(1).toInt() to m.g(2).toInt() else m.g(3).toInt() to m.g(4).toInt()
             if (minOf(a, b) !in 1..12 || maxOf(a, b) > 31) null
-            else What.Day(null, a, b, either = !chinese && m.g(1).isNotEmpty(), weak = true)
+            else What.Day(null, a, b, either = !chinese, weak = true)
         }
 
         rule("(本|这个|上个?|下个?)月\\s?($N)\\s?[日号]") { m, _ ->
@@ -552,7 +657,7 @@ private object Pieces {
         rule("$WORD(?:in the |at )?(?:(morning)|(afternoon)|(evening|night))$END") { m, _ ->
             What.OfDay(if (m.g(1).isNotEmpty()) Part.Morning else if (m.g(2).isNotEmpty()) Part.Afternoon else Part.Evening)
         }
-        rule("${WORD}noon$END") { _, _ -> What.Time(12, 0, Part.Pm) }
+        rule("(?:${NOT_IN_TIME}12(?::00)?\\s)?${WORD}noon$END") { _, _ -> What.Time(12, 0, Part.Pm) }
         rule("${WORD}midnight$END") { _, _ -> What.Time(12, 0, Part.Midnight) }
 
         // 19:30, 7:30 pm, 01:20+1
@@ -565,7 +670,7 @@ private object Pieces {
         // "at 7" is an hour only next to a day, and only "tonight at 7" says which one.
         rule("${WORD}at ([1-9]|1[0-2])(?=\\s*(?:$|[,.;!?)]|(?:or|in|for|and|with|on|today|tomorrow)$END))") { m, _ -> time(m.g(1).toInt(), 0, null, loose = true) }
         // 三点半, 7点15分, 19时30分, 十点一刻
-        rule("$NOT_IN_NUMBER($N)\\s?(点钟|点整|点|时)(?![间代候差刻])(?:\\s?(半|[一三]刻|(?:[0-5]?[0-9]|[零〇一二三四五六七八九十]{1,3})分(?![钟之])|[0-5][0-9](?![0-9%])|[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九]))?") { m, _ ->
+        rule("$NOT_IN_NUMBER($N)\\s?(点钟|点整|点|时)(?![间代候差刻])(?:\\s?(半|[一三]刻|(?:[0-5]?[0-9]|[零〇一二三四五六七八九十]{1,3})分(?![钟之])|[0-5][0-9](?![0-9%人元块个名位分折岁米])|[二三四五]?十[一二三四五六七八九]?|零[一二三四五六七八九]))?") { m, _ ->
             val tail = m.g(3)
             val minute = when {
                 tail.isEmpty() -> 0
@@ -584,22 +689,18 @@ private object Pieces {
         rule("(?<=[0-9]:[0-9]{2}:[0-9]{2})(?:Z(?![A-Za-z0-9])|\\s?([+-])([0-9]{2}):?([0-9]{2})(?![0-9:]))", case = true) { m, _ ->
             What.Zone(if (m.g(1).isEmpty()) TimeZone.UTC else zone("UTC${m.g(1)}${m.g(2)}:${m.g(3)}"))
         }
-        rule("$WORD([A-Z][a-z]+(?: European)?)(?: Standard| Daylight| Summer)? Time$END", case = true) { m, _ -> What.Zone(ZONES[m.g(1)]?.let(::zone)) }
-        rule("$WORD(E[SD]?T|P[SD]?T|M[SD]T|C[DS]T|CEST|CET|BST|JST|KST|HKT|SGT|IST)$END|(北京|东京|纽约|伦敦|当地)时间", case = true) { m, _ -> What.Zone(ZONES[m.g(1) + m.g(2)]?.let(::zone)) }
+        rule("$WORD(${ZONES.keys.filter { it.length > 4 && !hasChinese(it) }.sortedByDescending { it.length }.joinToString("|")})(?: Standard| Daylight| Summer)? [Tt]ime$END", case = true) { m, _ -> What.Zone(zone(ZONES.getValue(m.g(1)))) }
+        // "08:00 PM London" at the end of a line
+        rule("(?<=[AaPp][Mm])[ ,(]{1,3}(${ZONES.filter { '/' in it.value && it.key.length > 4 && it.key == it.value.substringAfter('/').replace('_', ' ') }.keys.joinToString("|")})(?=[\\s)]*$)", case = true) { m, _ -> What.Zone(zone(ZONES.getValue(m.g(1)))) }
+        // Behind an hour, "Greenland Time" is a zone nobody here knows, and "Story Time" is not a zone.
+        rule("(?<=[0-9mM.])[ ,(]{1,3}(?![AP]M)([A-Z][A-Za-z]+(?: [A-Z][a-z]+){0,2})(?: Standard| Daylight| Summer)? [Tt]ime$END", case = true) { m, _ ->
+            val name = m.g(1).removeSuffix(" Standard").removeSuffix(" Daylight").removeSuffix(" Summer")
+            What.Zone(ZONES[name]?.let(::zone)).takeIf { name.substringAfterLast(' ') !in NO_ZONE }
+        }
+        rule("$WORD(E[SD]?T|P[SD]?T|M[SD]T|C[DS]T|CEST|CET|BST|JST|KST|HKT|SGT|IST)$END", case = true) { m, _ -> What.Zone(ZONES[m.g(1)]?.let(::zone)) }
+        rule("(${ZONES.keys.filter(::hasChinese).joinToString("|")}|当地|美国|加拿大|澳洲|澳大利亚|俄罗斯|巴西|墨西哥|印尼|欧洲)(?:标准|夏令|冬令)?时间") { m, _ -> What.Zone(ZONES[m.g(1)]?.let(::zone)) }
     }
 
-    /** CST is China or Chicago, IST is India, Ireland or Israel, 当地时间 is anywhere: left out on purpose. */
-    private val ZONES = mapOf(
-        "EST" to "America/New_York", "EDT" to "America/New_York", "ET" to "America/New_York",
-        "PST" to "America/Los_Angeles", "PDT" to "America/Los_Angeles", "PT" to "America/Los_Angeles",
-        "MST" to "America/Denver", "MDT" to "America/Denver", "CDT" to "America/Chicago",
-        "CET" to "Europe/Paris", "CEST" to "Europe/Paris", "BST" to "Europe/London", "伦敦" to "Europe/London",
-        "JST" to "Asia/Tokyo", "东京" to "Asia/Tokyo", "KST" to "Asia/Seoul", "HKT" to "Asia/Hong_Kong", "SGT" to "Asia/Singapore",
-        "北京" to "Asia/Shanghai", "纽约" to "America/New_York",
-        "China" to "Asia/Shanghai", "Beijing" to "Asia/Shanghai", "Eastern" to "America/New_York", "Pacific" to "America/Los_Angeles",
-        "Central" to "America/Chicago", "Mountain" to "America/Denver", "Central European" to "Europe/Paris", "London" to "Europe/London",
-        "Japan" to "Asia/Tokyo", "Korea" to "Asia/Seoul", "Singapore" to "Asia/Singapore",
-    )
     private val DIGITS = mapOf('零' to 0, '〇' to 0, '一' to 1, '二' to 2, '两' to 2, '三' to 3, '四' to 4, '五' to 5, '六' to 6, '七' to 7, '八' to 8, '九' to 9)
     private val DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday").withIndex().associate { it.value to it.index + 1 }
     private val PARTS = listOf(Part.Night, Part.Morning, Part.Forenoon, Part.Noon, Part.Afternoon, Part.Evening, Part.Midnight)

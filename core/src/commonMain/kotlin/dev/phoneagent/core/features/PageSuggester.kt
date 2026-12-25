@@ -139,10 +139,10 @@ private class SuggestionMaker(private val page: Page, private val words: Suggest
         val starts = named.mapNotNull { it.open.values["start"] }.toMutableSet()
         for (m in page.times) {
             val d = if (m.date != null) m else if (m.timeOnly && labelled(m)) page.dateNear(m, 2) else null
-            if (d == null || m.start == null || page.isTricky(m.line)) continue
+            if (d == null || m.start == null || page.isTricky(m.line) || page.isOff(m)) continue
             // "Doors 18:30" next to a concert at 19:30: the model has already chosen.
             if (m.date == null && starts.any { it.startsWith(d.date.toString()) }) continue
-            event(Timing(m, d), page.nameFor(if (m.date != null) m else d), null)?.takeIf { starts.add(it.open.values.getValue("start")) }?.let(::add)
+            event(Timing(m, d), page.nameFor(d), null)?.takeIf { starts.add(it.open.values.getValue("start")) }?.let(::add)
         }
         finders.places.forEach { add(map(it.value)) }
         finders.phones.forEach { add(call(it)) }
@@ -173,12 +173,15 @@ private class SuggestionMaker(private val page: Page, private val words: Suggest
     }
 
     private fun timed(item: Item, alarm: Boolean): List<Suggestion> {
-        val t = timing(item) ?: return emptyList()
-        val title = titleSpots(item).minByOrNull { distance(it, t.at) }?.let(page::text) ?: page.nameFor(t.at)
+        val t = timing(item)?.takeUnless { page.isOff(it.at) } ?: return emptyList()
+        val title = titleSpots(item).minByOrNull { distance(it, t.at) }?.let(page::text) ?: page.nameFor(t.at, t.date)
         val start = t.at.start
+        // "周六到周日 10:00 市集" can be one weekend. An alarm would then ring for ever.
+        if (t.at.days.isNotEmpty() && t.at.maybeOnce && !alarm) return emptyList()
         if (t.at.days.isNotEmpty()) return listOfNotNull(start?.takeIf { t.at.zone == null }?.let { alarm(it, title, t.at.days, page.lines[t.at.line].text) })
         val moment = t.moment(page)
-        if (alarm && moment == null && start != null && t.day == null && t.at.timeOnly && t.at.zone == null && item.date.isBlank()) return listOf(alarm(start, title, emptySet(), page.lines[t.at.line].text))
+        // An alarm has no date. The hour must be one of today, not of another day named close by or of an old message.
+        if (alarm && moment == null && start != null && t.day == null && t.at.timeOnly && t.at.zone == null && !t.at.old && item.date.isBlank() && !page.hasDayNear(t.at)) return listOf(alarm(start, title, emptySet(), page.lines[t.at.line].text))
         if (moment == null) return emptyList()
         if (alarm && !moment.wholeDay) {
             // An alarm has an hour but no date. Later than tomorrow at this time it would ring on the wrong day.
@@ -276,7 +279,12 @@ private class SuggestionMaker(private val page: Page, private val words: Suggest
 
     private fun timer(item: Item): Suggestion? {
         val spot = page.find(item.start).firstOrNull() ?: return null
-        val seconds = LENGTH.findAll(fold(page.text(spot))).sumOf { m ->
+        val quote = fold(page.text(spot))
+        val parts = LENGTH.findAll(quote).toList()
+        // "1小时20分" is one length, "30 min - 45 min" and "8 to 10 minutes" are not.
+        if (parts.zipWithNext().any { (a, b) -> !LENGTH_LINK.matches(quote.substring(a.range.last + 1, b.range.first)) }) return null
+        if (parts.isNotEmpty() && RANGE_START.containsMatchIn(quote.substring(0, parts.first().range.first))) return null
+        val seconds = parts.sumOf { m ->
             val (amount, unit) = m.destructured
             val n = (if (amount == "半") 0.5 else amount.toDoubleOrNull() ?: numberIn(amount).toDouble()) + if (unit.startsWith("个半")) 0.5 else 0.0
             (n * when (unit.lowercase().first()) { '小', 'h', '个' -> 3600; '分', 'm' -> 60; else -> 1 }).toInt()
@@ -322,6 +330,8 @@ private class SuggestionMaker(private val page: Page, private val words: Suggest
 
     private companion object {
         val HOUR_LABEL = Regex("(?:时间|开始|开场|入场|发车|出发|起飞|集合|time|starts?|doors|departs?|departure)\\s?:?$", RegexOption.IGNORE_CASE)
+        val LENGTH_LINK = Regex("[\\s,零]*(?:and|又)?\\s*", RegexOption.IGNORE_CASE)
+        val RANGE_START = Regex("[0-9一二两三四五六七八九十]\\s?(?:-|–|—|~|至|到|to|or|或)\\s?$", RegexOption.IGNORE_CASE)
         /** Not the 10 of "8-10分钟": that is not one length. */
         val LENGTH = Regex("(?<![0-9./~到至–一二两三四五六七八九十-])([0-9]+(?:\\.[0-9]+)?|[一二两三四五六七八九十]{1,3}|半)\\s?(个半小时|个?小时|分钟?|秒钟?|h(?:ours?|rs?)?|m(?:in(?:ute)?s?)?|s(?:ec(?:ond)?s?)?)(?![a-z])", RegexOption.IGNORE_CASE)
     }
