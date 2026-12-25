@@ -117,7 +117,11 @@ class Agent {
             case "done": end(mine, "Done", text); return false;
             case "give_up": end(mine, "NotDone", text); return false;
             case "ask": openQuestion = text; choices = m.has("choices") ? m.getJSONArray("choices") : new JSONArray(); Object said = await(mine, "Asking"); openQuestion = null; note(move, "问：" + text, "主人说：" + said, true); return true;
-            case "hand_over": handOver = text; await(mine, "HandedOver"); end(mine, "NotDone", "剩下的要你自己来。"); return false;
+            case "hand_over": {
+                handOver = text; Object finished = await(mine, "HandedOver"); handOver = null;
+                if (Boolean.TRUE.equals(finished)) { note(move, "请主人：" + text, "主人做完了", true); return true; }
+                end(mine, "NotDone", "剩下的要你自己来。"); return false;
+            }
             default:
         }
         Hand.El e = null;

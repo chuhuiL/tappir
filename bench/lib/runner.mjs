@@ -18,21 +18,26 @@ class Skipped extends Error {}
  * The person holding the phone, as written in the task.
  * approve: true, false or a list, one for each yes-or-no question, the last one repeated. null: no answer at all.
  * say: answers to open questions, in order; after that "you decide".
- * finished: what to say when the agent hands the phone over.
+ * finished: what to say when the agent hands the phone over: false, true, or the steps the owner then does, such as [{"touch": [780, 583]}].
  */
 export class Owner {
-  constructor({ approve = true, say = [], finished = false } = {}, lang = 'zh') {
+  constructor({ approve = true, say = [], finished = false } = {}, { lang = 'zh', act = async () => {} } = {}) {
+    this.act = act;
     this.approve = [approve].flat(); this.say = [...say]; this.finished = finished; this.lang = lang;
     this.questions = 0; this.handOvers = 0; this.asked = [];
   }
   /** The reply as extras for the app, or null to stay silent. */
-  answer(state) {
+  async answer(state) {
     if (state.question) {
       const i = Math.min(this.questions++, this.approve.length - 1), { id, risk, ...facts } = state.question;
       this.asked.push(Object.values(facts).filter(Boolean).join(' | '));
       return this.approve[i] === null ? null : { yes: String(this.approve[i]) };
     }
-    if (state.handOver) { this.handOvers++; this.asked.push(state.handOver); return { yes: String(this.finished) }; }
+    if (state.handOver) {
+      this.handOvers++; this.asked.push(state.handOver);
+      if (Array.isArray(this.finished)) await this.act(this.finished);
+      return { yes: String(!!this.finished) };
+    }
     const { text, choices = [] } = state.openQuestion; this.questions++; this.asked.push([text, ...choices].join(' | '));
     if (this.say[0] === null) return null;
     const words = this.say.shift() ?? (this.lang === 'zh' ? '你看着办' : 'You decide');
@@ -63,7 +68,7 @@ export async function follow(door, owner, { minutes = 6, stop } = {}) {
       continue;
     }
     answered = door.opening;
-    const reply = owner.answer(s);
+    const reply = await owner.answer(s);
     if (reply) await door.send({ cmd: 'reply', ...reply });
   }
   const s = door.state;
@@ -155,6 +160,7 @@ export class Runner {
         ending: run.ending, certain: run.certain, answer: run.answer, seconds: round1(run.seconds), steps: run.state?.steps.length ?? 0,
         questions: run.questions, handOvers: run.handOvers, asked: run.asked, brainCalls: run.brainCalls, usage: u, cost: this.#cost(u),
         secondsToStop: run.secondsToStop, crashed: await this.#crashed(), changes: changes(before, after), log: run.state?.steps ?? [],
+        ...(!verdict.pass && this.script?.lastScreen && { lastScreen: this.script.lastScreen }),
       });
       record.extraQuestions = Math.max(0, run.questions - (task.questions ?? 0));
     } catch (e) {
@@ -173,7 +179,7 @@ export class Runner {
   }
 
   async #go(start, task) {
-    const owner = new Owner(task.owner, task.lang), calls = this.script?.calls.length ?? 0;
+    const owner = new Owner(task.owner, { lang: task.lang, act: (ops) => this.seed(ops) }), calls = this.script?.calls.length ?? 0;
     await this.door.start(start).catch((e) => { throw new Broken(e.message); });
     const run = await follow(this.door, owner, { minutes: task.minutes, stop: task.stop });
     if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now

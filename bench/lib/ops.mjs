@@ -95,6 +95,12 @@ const HANDS = {
     await sleep(2500);
   },
   airplane: (e, on) => e.shell(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`),
+  /** A finger at thousandths of the screen, for a step the owner does. */
+  async touch(e, [x, y]) {
+    const [, w, h] = (await e.shell('wm size')).match(/(\d+)x(\d+)\s*$/);
+    await e.shell(`input tap ${Math.round(x * w / 1000)} ${Math.round(y * h / 1000)}`);
+    await sleep(2500);
+  },
   home: (e) => e.shell('input keyevent KEYCODE_HOME'),
   sleep: (e, ms) => sleep(ms),
 

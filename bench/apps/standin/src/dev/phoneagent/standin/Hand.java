@@ -30,9 +30,20 @@ public class Hand extends AccessibilityService {
         clearCache();                                   // otherwise a page that changed quietly is seen as it was before
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root != null) walk(root, all);
+        if (root != null && small(root)) {              // a tooltip counts as the active window; the page is the one below it
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? w.getRoot() : null;
+                if (r != null && !small(r)) { walk(r, all); break; }
+            }
+        }
         int n = 0;
         for (El e : all) if (!e.role.equals("文字")) e.number = ++n;
         return all;
+    }
+
+    private boolean small(AccessibilityNodeInfo n) {
+        Rect r = new Rect(); n.getBoundsInScreen(r);
+        return r.height() < getResources().getDisplayMetrics().heightPixels / 10;
     }
 
     private static boolean usable(AccessibilityNodeInfo n) { return n.isClickable() || n.isEditable() || n.isCheckable() || n.isLongClickable(); }

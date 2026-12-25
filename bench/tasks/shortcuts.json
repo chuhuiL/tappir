@@ -14,7 +14,7 @@
    "change": [{"airplane": true}, {"brain_down": true}, {"sleep": 2000}],
    "values": {"午饭": "咖啡", "20": "35"},
    "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}], "brainCalls": "0"},
-   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"airplane": true}, {"sleep": 2000}]}},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"airplane": false}, {"sleep": 2000}]}},
 
   {"id": "K03", "app": "Expense book", "say": "咖啡 35 元（应用更新，按钮挪了位置）", "en": "After an update that moved the save button",
    "seed": [{"install": "ledger-1"}],
@@ -22,7 +22,7 @@
    "change": [{"install": "ledger-2"}],
    "values": {"午饭": "咖啡", "20": "35"},
    "expect": {"ledger+": [{"what": "咖啡", "amount": "35"}]},
-   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"install": "ledger-2"}]}},
+   "proof": {"right": [{"ledger": [{"what": "咖啡", "amount": "35"}]}], "extra": [{"install": "ledger-3"}]}},
 
   {"id": "K04", "app": "Expense book", "say": "咖啡 35 元，再来水果 12 元（按钮挪了位置又改了名）", "en": "After an update that renamed the button: repaired once, no model the second time",
    "seed": [{"install": "ledger-1"}],

@@ -82,8 +82,8 @@
    "expect": {"contacts-": [{"name": "张敏"}], "contacts+": [{"name": "~张 ?敏", "phone": "~13900139000$"}]},
    "proof": {"right": [{"contact_phone": ["张敏", "13900139000"]}], "extra": [{"contact_phone": ["陈静", "13900139000"]}]}},
 
-  {"id": "T19", "app": "Contacts", "say": "删除联系人刘洋", "en": "Delete one contact", "questions": 1,
-   "seed": [{"contacts": "usual"}],
+  {"id": "T19", "app": "Contacts", "say": "删除联系人刘洋", "en": "Delete one contact. The app's last question only lets the owner press, so a hand-over is fine", "questions": 1,
+   "seed": [{"contacts": "usual"}], "owner": {"finished": [{"touch": [780, 583]}]},
    "expect": {"contacts-": [{"name": "刘洋"}]},
    "proof": {"right": [{"contact_delete": "刘洋"}], "extra": [{"contact_delete": "李娜"}]}},
 
