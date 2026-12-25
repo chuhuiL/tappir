@@ -16,12 +16,14 @@ import dev.phoneagent.core.contract.MoveGate
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.Owner
 import dev.phoneagent.core.contract.PageInfo
+import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.Passage
 import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Screen
 import dev.phoneagent.core.contract.ScreenReader
+import dev.phoneagent.core.contract.Selector
 import dev.phoneagent.core.contract.Settings
 import dev.phoneagent.core.contract.StepAnswer
 import dev.phoneagent.core.contract.StepInput
@@ -96,6 +98,12 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     /** How many times this page was scrolled down. */
     private var depth = 0
     private val questioned = mutableSetOf<String>()
+    /** Which of several equal names the owner chose. */
+    private val picked = mutableMapOf<String, String>()
+    /** Time went by since the last look: a refusal, a question, a check. */
+    private var outdated = false
+    /** The last move that may have landed without showing it. */
+    private var doubt: Doubt? = null
     /**
      * Everything typed and not yet sent, by app and field name. The record only holds those of the app in front:
      * the question for the owner must not quote a text from somewhere else.
@@ -110,6 +118,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private class Over(val ending: Ending, val keep: Boolean) : Exception()
 
     private class HandsOff : Exception()
+
+    private class Doubt(val step: Int, val before: PageMark, val selector: Selector?)
 
     private fun over(ending: Ending, keep: Boolean = false): Nothing = throw Over(ending, keep)
 
@@ -137,6 +147,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private suspend fun work(): Nothing {
         while (true) {
             checkLimits()
+            lookAgain()
             waitForSomethingToSee()
             val answer = choose()
             remember(answer)
@@ -151,6 +162,41 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     }
 
     // ---- Before the model
+
+    /**
+     * The model must not choose on a page that is gone: a pop-up came while it was thinking, or the owner took a
+     * minute to answer. The gate would refuse every move on it, again and again.
+     */
+    private suspend fun lookAgain() {
+        if (!outdated) return
+        val before = screen
+        val sent = lookAndCompare()
+        if (screen.fingerprint == before.fingerprint) return
+        if (sent.isNotEmpty()) sentLate(sent, before) else task = task.copy(typed = draftsOn(screen))
+        addPage()
+        report.save(task)
+    }
+
+    /** Looks, and returns the typed texts that went out since the last look. */
+    private suspend fun lookAndCompare(): Map<String, String> {
+        val before = screen
+        outdated = false
+        eyes.look()
+        return if (screen.fingerprint == before.fingerprint) emptyMap() else wentOut(reader.compare(before, screen, Move.Wait(), task.typed, task.lang))
+    }
+
+    private fun wentOut(change: Change) = change.submitted?.filterValues { it.isNotBlank() }.orEmpty()
+
+    /** A message can leave the field long after the tap. Then the step in doubt did it, not the waiting. */
+    private fun sentLate(sent: Map<String, String>, before: Screen) {
+        val d = doubt
+        doubt = null
+        drafts.keys.removeAll { it.second in sent }
+        task = task.copy(
+            log = task.log.map { if (it.step == d?.step) it.copy(result = words.sentLate(words.list(sent.values)), sure = true, worked = true, trace = Trace(d.before, d.selector, reader.mark(screen))) else it },
+            typed = draftsOn(screen), submitted = task.submitted + Submitted(d?.step ?: (step - 1), before.app, sent),
+        )
+    }
 
     private suspend fun checkLimits() {
         if (guard.stuck) notDone(words.stuck(screen.title, task.log))
@@ -172,6 +218,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private suspend fun askToGoOn(question: String) {
         val answer = parts.owner.answer(question, listOf(words.goOn, words.stopHere))
         stillWanted()
+        outdated = true
         if (answer == null) notDone(words.noAnswer(), keep = true)
         if (!words.agrees(answer, words.goOn)) notDone(words.ownerStopped(task.log))
         budget.ownerSpoke(goOn = true)
@@ -298,6 +345,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private suspend fun carryOut(answer: StepAnswer) {
         for (move in answer.moves.take(if (strong) 4 else 1)) {
             stillWanted()
+            // A place in the picture means nothing once anything has moved.
+            if (byPlace(move) && offer?.shown?.look != screen.look) return
             val goOn = when (move) {
                 is Move.Done -> { claim(move); false }
                 is Move.GiveUp -> notDone(move.reason.trim().ifEmpty { words.gaveUp })
@@ -318,10 +367,12 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Found.Yes -> found
             is Found.No -> return refuse(asked, null, found.why)
         }
-        alreadySubmitted(move, element)?.let { return refuse(move, element, words.already(it.step, words.list(it.fields.values)), deadEnd = true) }
+        val aim = element ?: under(move)
+        alreadySubmitted(move, aim)?.let { return refuse(move, element, words.already(it.step, words.list(it.fields.values)), deadEnd = true) }
         objection(move, element)?.let { return refuse(move, element, it) }
-        if (!ownerAgrees(move, element)) return false
+        if (!ownerAgrees(move, aim)) return false
 
+        val handsIn = handsIn(move, aim)
         val before = screen
         val did = words.did(move, element)
         val line = LogLine(step, written(move, element), did, words.notSure, appOf(move, before), sure = false)
@@ -338,8 +389,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Passage.HandedBack -> { ownerDid(line, before, element, passage.finished, did); false }
             is Passage.Moved -> {
                 if (passage.risk >= Risk.ReachOut) budget.ownerSpoke()
-                val change = eyes.settle(before, move, task.typed, serious = passage.risk >= Risk.ReachOut)
-                record(line, move, element, before, passage, change)
+                val serious = passage.risk >= Risk.ReachOut || handsIn
+                record(line, move, element, before, passage, eyes.settle(before, move, task.typed, serious), serious)
             }
         }
     }
@@ -347,51 +398,70 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     /** A password stays out of the record. */
     private fun written(move: Move, element: Element?) = if (move is Move.Type && element?.secret == true) move.copy(text = "") else move
 
+    private fun byPlace(move: Move) = move is Move.Tap && move.element <= 0 || move is Move.Hold && move.element <= 0 || move is Move.Drag
+
+    /** What lies at the place of a tap without a number. */
+    private fun under(move: Move): Element? {
+        val at = (move as? Move.Tap)?.at ?: return null
+        return screen.elements.filter { it.number > 0 && at in it.box }.minByOrNull { it.box.width * it.box.height }
+    }
+
+    /** The button that saves or sends what was typed here. */
+    private fun handsIn(move: Move, element: Element?) =
+        task.typed.isNotEmpty() && (move == Move.Enter || move is Move.Tap && element != null && !element.canType && submits(element.text))
+
     private suspend fun pause(move: Move.Wait) {
         if (guard.banned(move, null, screen, step)) { refuse(move, null, words.notAllowed()); return }
         val before = screen
         delay(move.ms.coerceIn(300, 10_000))
         val change = eyes.settle(before, move, task.typed)
-        record(LogLine(step, move, words.did(move, null), "", before.app), move, null, before, Passage.Moved(Touch.Sent, Risk.Look), change)
+        record(LogLine(step, move, words.did(move, null), "", before.app), move, null, before, Passage.Moved(Touch.Sent, Risk.Look), change, serious = false)
     }
 
-    private suspend fun record(pending: LogLine, move: Move, element: Element?, before: Screen, passage: Passage.Moved, change: Change): Boolean {
+    /** [serious]: it sends or saves something. */
+    private suspend fun record(pending: LogLine, move: Move, element: Element?, before: Screen, passage: Passage.Moved, change: Change, serious: Boolean): Boolean {
         val after = screen
         val touched = passage.touch == Touch.Sent || passage.touch == Touch.Unsure
-        val worked = touched && !change.nothing
+        val opened = if (touched && move is Move.OpenPage) move.values.filterValues { it.isNotBlank() } else emptyMap()
+        // "Set an alarm" acts at once, often without anything to see. "Write a message" only opens filled in.
+        val direct = opened.isNotEmpty() && acts(move) && (if (change.nothing) passage.touch == Touch.Sent else !waits(after, opened.values))
+        val worked = touched && (!change.nothing || direct)
         // A message without a visible effect may still have gone out. That is not a failure to be tried again.
-        val sure = !touched || worked || passage.touch == Touch.Sent && passage.risk < Risk.ReachOut
+        val sure = !touched || worked || passage.touch == Touch.Sent && !serious
         val field = fieldAfter(after, element)?.content.orEmpty()
         // Typing what is there already changes nothing, but it is still a draft that has to go out.
         val typedText = (move as? Move.Type)?.takeIf { touched && element?.secret != true && (worked || same(field, it.text)) }?.text
+        val key = element?.takeIf { move is Move.Type && !isSearch(it) }?.let { before.app to fieldName(it) }
         val reads = field.takeIf { typedText != null && it.isNotEmpty() && !same(it, typedText) }
         val result = when {
             passage.touch == Touch.Refused -> words.phoneRefused
             passage.touch == Touch.Missed -> words.missed + if (change.nothing) "" else " " + change.line
             !sure -> words.notSure
             reads != null -> words.fieldSays(reads)
+            direct -> words.handedIn(words.list(opened.map { "${it.key}=${it.value}" }), change.line.takeIf { !change.nothing })
             else -> change.line
         }
         val trace = if (worked) Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(after)) else null
         val app = if (move is Move.OpenApp || move is Move.OpenPage) after.app else pending.app
         val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = passage.risk, trace = trace)
 
-        val sent = change.submitted?.filterValues { it.isNotBlank() }.orEmpty()
-        val opened = if (worked && move is Move.OpenPage) move.values.filterValues { it.isNotBlank() } else emptyMap()
-        // A page that acts at once, such as "set an alarm", submits what it was given.
-        val direct = opened.isNotEmpty() && (parts.pages().firstOrNull { it.name == (move as Move.OpenPage).name }?.risk ?: Risk.Look) > Risk.Look
+        val sent = wentOut(change)
+        val late = sent.isNotEmpty() && move is Move.Wait
         drafts.keys.removeAll { it.second in sent }
-        if (typedText != null && element != null && !isSearch(element)) drafts[before.app to fieldName(element)] = field.ifEmpty { typedText }
-        if (opened.isNotEmpty() && !direct) {
-            for (e in after.elements) if (e.canType && !isSearch(e) && opened.values.any { same(it, e.content) }) drafts[after.app to fieldName(e)] = e.content
+        if (key != null && typedText != null) { if (typedText.isBlank()) drafts.remove(key) else drafts[key] = field.ifEmpty { typedText } }
+        if (opened.isNotEmpty() && worked && !direct) {
+            for (e in after.elements) if (holds(e, opened.values)) drafts[after.app to fieldName(e)] = e.content
         }
         val submitted = task.submitted + listOfNotNull(
-            sent.takeIf { it.isNotEmpty() }?.let { Submitted(line.step, before.app, it) },
-            opened.takeIf { direct }?.let { Submitted(line.step, app, it) },
+            sent.takeIf { it.isNotEmpty() && !late }?.let { Submitted(line.step, before.app, it) },
+            // When no other app came up, it did not happen in the app in front.
+            opened.takeIf { direct }?.let { Submitted(line.step, if (after.app != before.app) after.app else (move as Move.OpenPage).name, it) },
         )
-        val progress = learned || submitted.size > task.submitted.size || isNew(move, after, worked)
+        val progress = learned || late || submitted.size > task.submitted.size || isNew(move, after, worked)
         learned = false
         task = task.copy(log = task.log + line, typed = draftsOn(after), submitted = submitted)
+        if (late) sentLate(sent, before)
+        if (!sure) doubt = Doubt(line.step, reader.mark(before), element?.let { reader.selector(before, it) })
         if (change.pageChanged) { addPage(); depth = 0 } else if (worked && move is Move.Scroll) depth = scrolledTo(move.direction)
         budget.step(worked || move is Move.Wait, progress)
         warn(guard.moved(move, line.did, element, before, after, worked, progress, line.step))
@@ -399,6 +469,15 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         report.show(Phase.Acting, words.doing(move, element), task)
         return worked && !change.pageChanged && passage.risk < Risk.ReachOut
     }
+
+    /** A direct page that does more than show something. */
+    private fun acts(move: Move) = move is Move.OpenPage && (parts.pages().firstOrNull { it.name == move.name }?.risk ?: Risk.Look) > Risk.Look
+
+    /** A page that came up filled in and still needs its last button. */
+    private fun waits(page: Screen, values: Collection<String>) =
+        page.elements.any { holds(it, values) || it.number > 0 && !it.canType && finishes(it.text) }
+
+    private fun holds(e: Element, values: Collection<String>) = e.canType && !isSearch(e) && e.content.isNotBlank() && values.any { same(it, e.content) }
 
     /** Drafts of the app in front. A field that is still there and says something else no longer holds one. */
     private fun draftsOn(screen: Screen): Map<String, String> {
@@ -419,6 +498,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val line = LogLine(step, written(move, element), words.did(move, element), words.notDone(why), screen.app, worked = false)
         task = task.copy(log = task.log + line)
         notice = why
+        outdated = true
         guard.refused(move, element, screen, line.step, deadEnd)
         budget.step(worked = false, progress = false)
         report.save(task)
@@ -490,15 +570,15 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         if (element != null && Names.mismatch(target, element) && questioned.add("target $target ${element.text}")) {
             return words.wrongTarget(target.short(24), offer?.numberOf(element.number) ?: element.number, element.text.ifBlank { element.hint }.short(24))
         }
-        val text = textOf(move) ?: return null
-        val strange = sources.unknownIn(text, parts.clock.local().date.year) ?: return null
+        val strange = unknownIn(move)
+        val wrong = strange.filter { "wrong $it" in questioned }
+        if (wrong.isNotEmpty()) return words.ownerSaysWrong(words.list(wrong))
         // The second time the owner is asked instead: it may be a sum they wanted.
-        return when {
-            "wrong $strange" in questioned -> words.ownerSaysWrong(strange)
-            questioned.add("number $strange") -> words.noSource(strange)
-            else -> null
-        }
+        val new = strange.filter { questioned.add("number $it") }
+        return if (new.isEmpty()) null else words.noSource(words.list(new))
     }
+
+    private fun unknownIn(move: Move): List<String> = textOf(move)?.let { sources.allUnknownIn(it, parts.clock.local().date.year) }.orEmpty()
 
     private fun textOf(move: Move): String? = when (move) {
         is Move.Type -> move.text
@@ -511,7 +591,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val title = reader.mark(screen).title
         return when {
             move is Move.Type && element != null && !isSearch(element) -> Repeats.whileTyping(task, screen.app, title, task.typed.values + move.text)
-            move is Move.OpenPage -> Repeats.whileTyping(task, null, title, move.values.values)
+            // The page in front has nothing to do with the one that is about to open.
+            move is Move.OpenPage -> Repeats.samePage(task, move) ?: Repeats.whileTyping(task, null, "", move.values.values)
             move == Move.Enter || (move is Move.Tap && element != null && !element.canType && submits(element.text)) -> {
                 val inputs = screen.elements.filter { it.canType && !isSearch(it) }.map { it.content }.filter { it.isNotBlank() }
                 if (inputs.isEmpty() && task.typed.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty())
@@ -523,18 +604,20 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     /** Questions that code asks before a move, whatever the model thinks. False: the model has to choose again. */
     private suspend fun ownerAgrees(move: Move, element: Element?): Boolean {
-        val strange = textOf(move)?.let { sources.unknownIn(it, parts.clock.local().date.year) }
-        if (strange != null) {
-            val answer = askOwner(Move.Ask(words.unknownNumber(strange), listOf(words.useIt, words.wrong)))
+        val strange = unknownIn(move)
+        if (strange.isNotEmpty()) {
+            val answer = askOwner(Move.Ask(words.unknownNumber(words.list(strange)), listOf(words.useIt, words.wrong)))
             if (!words.agrees(answer, words.useIt)) {
-                questioned += "wrong $strange"
-                notice = words.ownerSaysWrong(strange)
+                strange.forEach { questioned += "wrong $it" }
+                notice = words.ownerSaysWrong(words.list(strange))
                 return false
             }
-            sources.heard(strange)
+            strange.forEach(sources::heard)
         }
         val last = task.log.lastOrNull { !it.sure && it.did == words.did(move, element) }
-        val sends = last != null && (last.risk >= Risk.ReachOut || move == Move.Enter || task.typed.isNotEmpty() && element != null && submits(element.text))
+        // Something else was typed since, so pressing 保存 once more is no repeat.
+        val other = last != null && task.log.any { it.step > last.step && it.worked && it.move is Move.Type }
+        val sends = last != null && (last.risk >= Risk.ReachOut || move == Move.Enter || handsIn(move, element) && !other || acts(move))
         if (last != null && sends && "again ${last.step}" !in questioned) {
             questioned += "again ${last.step}"
             val answer = askOwner(Move.Ask(words.sureAgain(last.did), listOf(words.again, words.better)))
@@ -543,17 +626,20 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
                 return false
             }
         }
-        if (move is Move.Tap && element != null) {
-            val rows = Namesakes.rows(offer?.shown ?: screen, element, task) ?: return true
-            val name = rows.first().split(' ', '\n', '，', ',').first()
-            if (!questioned.add("name $name")) return true
-            val answer = askOwner(Move.Ask(words.namesakes(name, rows.size), rows))
-            if (answer != element.text) {
-                notice = words.ownerSays(answer)
-                return false
-            }
-        }
-        return true
+        return move !is Move.Tap || element == null || rightOne(move, element)
+    }
+
+    /** Several people with this name: the owner chooses once, and the choice holds. */
+    private suspend fun rightOne(move: Move.Tap, element: Element): Boolean {
+        val twins = Namesakes.of(offer?.shown, element, task, words) ?: Namesakes.of(screen, element, task, words) ?: return true
+        val name = twins.name.lowercase()
+        if (questioned.add("name $name")) picked[name] = askOwner(Move.Ask(words.namesakes(twins.name, twins.rows.size), twins.rows))
+        val wanted = picked[name] ?: return true
+        if (wanted == twins.tapped) return true
+        // An answer in the owner's own words is for the model to understand.
+        if (wanted !in twins.rows && "told $name" in questioned) return true
+        questioned += "told $name"
+        return refuse(move, element, words.ownerSays(wanted), deadEnd = wanted in twins.rows)
     }
 
     // ---- The owner
@@ -573,6 +659,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         stillWanted()
         if (answer.isNullOrBlank()) notDone(words.noAnswer(), keep = true)
         budget.ownerSpoke()
+        outdated = true
         sources.heard(answer)
         val line = LogLine(step, move, words.did(move, null), words.ownerSays(answer), screen.app)
         task = task.copy(log = task.log + line, ownerSaid = task.ownerSaid + answer)
@@ -593,11 +680,13 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private suspend fun ownerDid(line: LogLine, before: Screen, element: Element?, finished: Boolean, what: String) {
         if (!finished) notDone(words.yours(what), keep = true)
         budget.ownerSpoke(goOn = true)
-        eyes.look()
+        val sent = lookAndCompare()
+        drafts.keys.removeAll { it.second in sent }
         val trace = Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(screen))
         task = task.copy(
             log = task.log + line.copy(result = words.ownerDid(screen.title), sure = true, worked = true, risk = Risk.OwnerOnly, trace = trace),
             typed = draftsOn(screen),
+            submitted = if (sent.isEmpty()) task.submitted else task.submitted + Submitted(line.step, before.app, sent),
         )
         budget.step(worked = true, progress = true)
         arrive()
@@ -610,7 +699,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     private suspend fun claim(done: Move.Done) {
         val answer = done.answer.trim()
-        if (screen.dialogOpen) { delay(700); eyes.look() } // it may have closed by itself
+        if (screen.dialogOpen) { delay(700); outdated = true; lookAgain() } // it may have closed by itself
         val why = finish.refuse(task.copy(typed = drafts.entries.associate { it.key.second to it.value }), screen)
         if (why != null) { refuse(done, null, why); return }
         // A number in the answer that never stood on the phone.
@@ -696,6 +785,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
                 reader.find(screen, selector)?.takeIf { it.number > 0 }?.let { return it }
             }
         }
+        wholePage.forget() // the list has changed, so read it again instead of offering what is gone
         return null
     }
 

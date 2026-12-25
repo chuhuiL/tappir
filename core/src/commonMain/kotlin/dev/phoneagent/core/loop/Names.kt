@@ -45,23 +45,37 @@ internal object Names {
  * people: search results in the settings also share names, and there a wrong guess costs nothing.
  */
 internal object Namesakes {
-    /** The rows to choose from, or null when there is nothing to ask. */
-    fun rows(screen: Screen, tapped: Element, task: TaskRecord): List<String>? {
+    /** [rows] are the choices for the owner, [tapped] is the one the model went for. */
+    class Twins(val name: String, val rows: List<String>, val tapped: String)
+
+    /** Null when there is nothing to ask. */
+    fun of(screen: Screen?, tapped: Element, task: TaskRecord, words: Words): Twins? {
         val asked = task.said + " " + task.ownerSaid.joinToString(" ")
+        fun wasSaid(s: String) = asked.contains(s, ignoreCase = true)
         val name = head(tapped.text)
-        if (name.length < 2 || name !in asked || ALL.containsMatchIn(task.said)) return null
-        if (tapped.role == Role.Input || tapped.role == Role.Toggle || task.ownerSaid.any { tapped.text in it }) return null
-        val rows = screen.elements.filter { it.number > 0 && it.role == tapped.role && head(it.text) == name }.map { it.text }.distinct()
-        if (rows.size < 2) return null
-        if (rows.none { PHONE.containsMatchIn(it) } && !PEOPLE.containsMatchIn("${screen.app} ${screen.raw.appName} ${screen.title}")) return null
-        val fits = rows.filter { row -> row.split(BREAK).drop(1).any { it.length >= 2 && it in asked } }
-        return if (fits == listOf(tapped.text)) null else rows
+        if (screen == null || name.length < 2 || !wasSaid(name) || everybody(name, task.said)) return null
+        if (tapped.role == Role.Input || tapped.role == Role.Toggle) return null
+        val same = screen.elements.filter { it.number > 0 && it.role == tapped.role && head(it.text).equals(name, ignoreCase = true) }
+        val mine = same.indexOfFirst { it.text == tapped.text && it.ref == tapped.ref && it.box == tapped.box }
+        if (same.size < 2 || mine < 0) return null
+        if (same.none { PHONE.containsMatchIn(it.text) } && !PEOPLE.containsMatchIn("${screen.app} ${screen.raw.appName} ${screen.title}")) return null
+        val fits = same.filter { e -> e.text.split(BREAK).drop(1).any { it.length >= 2 && wasSaid(it) } }
+        if (fits.size == 1 && fits[0] === same[mine]) return null
+        // Many lists show nothing but the name. Then only the place tells them apart.
+        val rows = same.mapIndexed { i, e -> if (same.count { it.text == e.text } > 1) words.nth(e.text, same.take(i + 1).count { it.text == e.text }) else e.text }
+        if (rows[mine] == tapped.text && task.ownerSaid.any { tapped.text in it }) return null
+        return Twins(name, rows, rows[mine])
+    }
+
+    /** "给两个王伟都发". Somewhere else, such as in "大家都到了", these words mean nothing. */
+    private fun everybody(name: String, said: String): Boolean {
+        val n = Regex.escape(name)
+        return Regex("""(所有|全部|每个|两个|几个|\b(all|every|each|both)\b)[^，。,.说]{0,8}$n|$n[^，。,.说]{0,3}都""", RegexOption.IGNORE_CASE).containsMatchIn(said)
     }
 
     private fun head(text: String) = text.trim().split(BREAK).first()
 
     private val BREAK = Regex("""[\s·,，;；|(（)）:：]+""")
     private val PHONE = Regex("""\d[\d *\-]{4,}""")
-    private val ALL = Regex("""所有|全部|每个|都|\b(all|every|each|both)\b""", RegexOption.IGNORE_CASE)
     private val PEOPLE = Regex("联系人|通讯录|收件人|电话|信息|短信|微信|contact|people|recipient|dialer|messag|mms|sms|whatsapp|telegram", RegexOption.IGNORE_CASE)
 }

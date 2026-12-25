@@ -100,6 +100,7 @@ internal class Words(val lang: Lang) {
     fun taskCost(spent: Long, limit: Long) = t("这件事已经花了约 ${dollars(spent)}，到了你定的 ${dollars(limit)}。还要继续吗？", "This task has cost about ${dollars(spent)}. Your limit is ${dollars(limit)}. Keep going?")
     fun dayCost(spent: Long, limit: Long) = t("今天一共花了约 ${dollars(spent)}，到了你定的 ${dollars(limit)}。还要继续吗？", "You've spent about ${dollars(spent)} today. Your daily limit is ${dollars(limit)}. Keep going?")
     fun namesakes(name: String, n: Int) = t("有 $n 个${q(name)}，选哪一个？", "There are $n entries for ${q(name)}. Which one?")
+    fun nth(text: String, n: Int) = t("$text（第 $n 个）", "$text (no. $n)")
     fun unknownNumber(s: String) = t("要填${q(s)}，但你没说过，手机上也没见过。可以用吗？", "I'm about to enter ${q(s)}, but you didn't mention it and I haven't seen it on the phone. Use it?")
     fun sureAgain(did: String) = t("上次${did}，没看出有没有成功。再来一次吗？", "I couldn't tell whether this worked: $did. Do it again?")
     fun unfinished(said: String) = t("上次做到一半：${q(said.short(40))}。接着做吗？", "I didn't finish this: ${q(said.short(60))}. Continue?")
@@ -154,6 +155,9 @@ internal class Words(val lang: Lang) {
     // ---- For the model: result lines
 
     val notSure get() = t("没看出变化，不确定有没有点到。", "No visible change, so it is not certain that this landed.")
+    /** [line] is null when nothing on the screen shows it. */
+    fun handedIn(what: String, line: String?) = t("已提交：$what。", "Submitted: $what. ") + (line ?: t("屏幕上看不出变化，不用重做。", "The screen doesn't show it. No need to do it again."))
+    fun sentLate(what: String) = t("当时没看出变化，后来看到已经提交：$what。", "It took a while, but this was submitted: $what.")
     val missed get() = t("没有执行，屏幕变了。", "Not done, the screen had changed.")
     val phoneRefused get() = t("手机没有接受这个动作。", "The phone did not accept this move.")
     fun notDone(why: String) = t("没有执行：$why", "Not done: $why")
