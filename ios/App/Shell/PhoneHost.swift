@@ -45,6 +45,8 @@ import UniformTypeIdentifiers
     var driver: any PhoneDriver { phone }
     var textFiles: any TextFiles { files }
     var chinese: Bool { Self.chinese }
+    var bundleId: String { Bundle.main.bundleIdentifier ?? "" }
+    var appName: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "" }
     /// The practice phone needs no pairing.
     var ready: Bool {
         #if DEVICE_LINK
@@ -109,3 +111,6 @@ extension PhoneHost: UIDocumentPickerDelegate {
 
     func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { answer(nil) }
 }
+
+/// Every member that Kotlin asks for is above, with the same names.
+extension PhoneHost: @preconcurrency IosHost {}

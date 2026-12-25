@@ -7,9 +7,15 @@ import UIKit
     let shortcuts: (any ShortcutStore)?
     let screen: UIViewController
 
-    /// `host` brings the phone, the files, the key store, the file picker and the way to the settings. Until the parts
-    /// of the shared core are connected here, there is no agent: Siri says so, and the app only shows its screen.
+    /// Called when the app comes to the front: offers to go on with a task that was cut off.
+    let cameToFront: () -> Void
+
+    /// `host` brings the phone, the files, the key store, the file picker and the way to the settings.
     static func make(_ host: PhoneHost) -> SharedParts {
-        SharedParts(agent: nil, shortcuts: nil, screen: MainViewControllerKt.mainViewController())
+        let shell = IosShell(host: host)
+        return SharedParts(
+            agent: shell.agent, shortcuts: shell.shortcuts,
+            screen: MainViewControllerKt.mainViewController(ports: shell.ports, past: shell.past),
+            cameToFront: { shell.cameToFront() })
     }
 }

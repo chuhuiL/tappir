@@ -36,6 +36,9 @@ import UIKit
         // Siri, Spotlight and the Shortcuts app learn the names of new shortcuts.
         door.onShortcuts = { AppShortcuts.updateAppShortcutParameters() }
         if let agent = parts.agent { door.open(agent: agent, shortcuts: parts.shortcuts) }
+        NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { parts.cameToFront() }
+        }
     }
 }
 
