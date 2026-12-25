@@ -1,0 +1,735 @@
+package dev.phoneagent.core.loop
+
+import dev.phoneagent.core.contract.AppInfo
+import dev.phoneagent.core.contract.Brain
+import dev.phoneagent.core.contract.BrainFailure
+import dev.phoneagent.core.contract.Change
+import dev.phoneagent.core.contract.Clock
+import dev.phoneagent.core.contract.Direction
+import dev.phoneagent.core.contract.Element
+import dev.phoneagent.core.contract.Ending
+import dev.phoneagent.core.contract.Goal
+import dev.phoneagent.core.contract.Lang
+import dev.phoneagent.core.contract.LogLine
+import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.MoveGate
+import dev.phoneagent.core.contract.MoveKind
+import dev.phoneagent.core.contract.Owner
+import dev.phoneagent.core.contract.PageInfo
+import dev.phoneagent.core.contract.Passage
+import dev.phoneagent.core.contract.Phase
+import dev.phoneagent.core.contract.Point
+import dev.phoneagent.core.contract.Risk
+import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.ScreenReader
+import dev.phoneagent.core.contract.Settings
+import dev.phoneagent.core.contract.StepAnswer
+import dev.phoneagent.core.contract.StepInput
+import dev.phoneagent.core.contract.Submitted
+import dev.phoneagent.core.contract.TaskRecord
+import dev.phoneagent.core.contract.Touch
+import dev.phoneagent.core.contract.Trace
+import dev.phoneagent.core.contract.Usage
+import dev.phoneagent.core.contract.kind
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What the loop needs from the other parts. Everything here can be a fake. */
+class LoopParts(
+    val gate: MoveGate,
+    val owner: Owner,
+    val reader: ScreenReader,
+    val clock: Clock,
+    val spending: Spending,
+    val settings: () -> Settings,
+    val apps: () -> List<AppInfo>,
+    val pages: () -> List<PageInfo>,
+    /** Short tips for the app in front. */
+    val hints: (app: String, lang: Lang) -> List<String> = { _, _ -> emptyList() },
+    val limits: Limits = Limits(),
+)
+
+/** Where the loop tells what it is doing. */
+interface LoopReport {
+    /** Must be on disk when this returns. */
+    suspend fun save(task: TaskRecord)
+
+    fun show(phase: Phase, now: String, task: TaskRecord)
+
+    fun looked(screen: Screen) {}
+}
+
+/** [keep]: the task can go on later, so its record stays. */
+data class LoopEnd(val ending: Ending, val task: TaskRecord, val keep: Boolean = false)
+
+/**
+ * Works on one task until it ends: look, choose, guard, move, settle. The model only chooses. What happened,
+ * what was submitted and whether it is finished is decided by code.
+ *
+ * Good for one run. To stop it, close the gate and cancel the coroutine; it then never touches the phone again.
+ */
+class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: TaskRecord, private val sources: Sources, private val report: LoopReport) {
+    private val limits = parts.limits
+    private val words = Words(start.lang)
+    private val strong = brain.info.strong
+    private val gate = parts.gate
+    private val reader = parts.reader
+    private val eyes = Eyes(gate, reader, start.lang, brain.info.seesPictures, sources, report::looked)
+    private val guard = LoopGuard(words, strong, limits)
+    private val budget = Budget(limits, strong, parts.clock)
+    private val finish = FinishCheck(words)
+    private val wholePage = WholePage(reader)
+
+    private var task = start
+    private var notice: String? = null
+    /** A long list, for the next step only. */
+    private var listParts = emptyList<String>()
+    private var offer: Offer? = null
+    private val seen = mutableSetOf<String>()
+    private var scrolls = 0
+    /** How many times this page was scrolled down. */
+    private var depth = 0
+    private val questioned = mutableSetOf<String>()
+    /**
+     * Everything typed and not yet sent, by app and field name. The record only holds those of the app in front:
+     * the question for the owner must not quote a text from somewhere else.
+     */
+    private val drafts = start.typed.mapKeys { ("" to it.key) }.toMutableMap()
+
+    private val screen get() = eyes.screen
+    private val step get() = (task.log.lastOrNull()?.step ?: 0) + 1
+    private val partly get() = task.submitted.isNotEmpty() || task.log.any { it.worked && it.risk >= Risk.Edit }
+
+    /** Ends the task from any depth. */
+    private class Over(val ending: Ending, val keep: Boolean) : Exception()
+
+    private class HandsOff : Exception()
+
+    private fun over(ending: Ending, keep: Boolean = false): Nothing = throw Over(ending, keep)
+
+    private fun notDone(text: String, keep: Boolean = false): Nothing = over(Ending.NotDone(text, partly), keep)
+
+    /** [first] is a warning for the first step. Returns null when somebody else closed the gate, such as a finger on the screen. */
+    suspend fun run(first: String? = null): LoopEnd? {
+        notice = first
+        for (text in listOf(task.said) + task.ownerSaid + task.blanks.values) sources.heard(text)
+        if (!strong && task.goals.isEmpty()) task = task.copy(goals = listOf(Goal(1, task.said)))
+        return try {
+            eyes.look()
+            arrive()
+            work()
+        } catch (e: Over) {
+            LoopEnd(e.ending, task, e.keep)
+        } catch (e: BrainFailure) {
+            // Kept, because most of these are fixed in the settings and then the task can go on.
+            LoopEnd(Ending.NotDone(words.brainFailed(e), partly), task, keep = e.kind != BrainFailure.Kind.Refused)
+        } catch (_: HandsOff) {
+            null
+        }
+    }
+
+    private suspend fun work(): Nothing {
+        while (true) {
+            checkLimits()
+            waitForSomethingToSee()
+            val answer = choose()
+            remember(answer)
+            carryOut(answer)
+        }
+    }
+
+    private fun arrive() {
+        seen += screen.fingerprint
+        guard.arrived(screen)
+        addPage()
+    }
+
+    // ---- Before the model
+
+    private suspend fun checkLimits() {
+        if (guard.stuck) notDone(words.stuck(screen.title, task.log))
+        when (budget.verdict()) {
+            Budget.Verdict.Go -> Unit
+            Budget.Verdict.Stuck -> notDone(words.stuck(screen.title, task.log))
+            Budget.Verdict.TooLong -> notDone(words.tooLong(budget.steps, !strong, task.log))
+            Budget.Verdict.Ask -> askToGoOn(words.stillGoing(budget.steps))
+        }
+        if (guard.stalled(budget.sinceProgress)) warn(words.noProgress(task.goals.filter { !it.proven }.map { it.text }, task.pages.takeLast(5)))
+        budget.warning()?.let { warn(words.stepsLeft(it)) }
+    }
+
+    /** One warning at a time. The first one is the most urgent. */
+    private fun warn(text: String?) {
+        if (notice == null) notice = text
+    }
+
+    private suspend fun askToGoOn(question: String) {
+        val answer = parts.owner.answer(question, listOf(words.goOn, words.stopHere))
+        stillWanted()
+        if (answer == null) notDone(words.noAnswer(), keep = true)
+        if (!words.agrees(answer, words.goOn)) notDone(words.ownerStopped(task.log))
+        budget.ownerSpoke(goOn = true)
+    }
+
+    private suspend fun waitForSomethingToSee() {
+        var looks = 0
+        while (true) {
+            if (screen.raw.locked) notDone(words.phoneLocked, keep = true)
+            val pictureHelps = brain.info.seesPictures && screen.raw.picture != null
+            if (!screen.blind || pictureHelps) return
+            if (++looks > 10) notDone(words.cantSee, keep = true)
+            report.show(Phase.Acting, words.waitingForScreen, task)
+            delay(1_000)
+            eyes.look()
+        }
+    }
+
+    // ---- The model
+
+    private suspend fun choose(): StepAnswer {
+        val offer = if (strong) Offer(screen) else wholeOffer()
+        this.offer = offer
+        val away = guard.dead(screen, step).mapNotNull(offer::numberOf).toSet()
+        val input = StepInput(
+            task = task, screen = offer.shown, notice = notice, allowed = allowed(), dead = away, now = words.now(parts.clock.local()),
+            hints = listParts + parts.hints(screen.app, task.lang),
+            apps = parts.apps().filter { !guard.banned(Move.OpenApp(it.name), null, screen, step) }, pages = parts.pages(),
+        )
+        listParts = emptyList()
+        report.show(Phase.Thinking, words.thinking, task)
+        val answer = patiently { brain.step(input).also { if (it.moves.isEmpty()) throw BrainFailure(BrainFailure.Kind.BadAnswer, "no move") } }
+        notice = null
+        paid(answer.usage)
+        return answer
+    }
+
+    private fun allowed(): Set<MoveKind> = buildSet {
+        addAll(MoveKind.entries)
+        removeAll(guard.bannedKinds(screen, step))
+        if (!mayAsk()) remove(MoveKind.Ask)
+        if (parts.pages().isEmpty()) remove(MoveKind.OpenPage)
+        if (!strong) {
+            // Code reads the whole page for a small brain, so there is nothing left to scroll or read.
+            if (wholePage.knows(screen)) { remove(MoveKind.ReadList); remove(MoveKind.Scroll) }
+            if (screen.elements.none { it.canType }) remove(MoveKind.Type)
+            remove(MoveKind.Drag)
+        }
+    }
+
+    private fun mayAsk(): Boolean {
+        val asked = task.log.filter { it.move is Move.Ask && it.worked }
+        return asked.size < limits.questions && asked.none { step - it.step <= 3 }
+    }
+
+    /** Runs one model call. Trouble that may pass is tried again with growing pauses, the rest ends the task. */
+    private suspend fun <T> patiently(tries: Int = limits.brainTries, call: suspend () -> T): T {
+        var pause = 1_000L
+        var bad = 0
+        var n = 0
+        while (true) {
+            askAboutMoney()
+            val failure = try {
+                return withTimeoutOrNull(limits.brainMs) { letGoOnStop(call) } ?: throw BrainFailure(BrainFailure.Kind.Busy, "no answer in time")
+            } catch (e: BrainFailure) {
+                e
+            } catch (e: CancellationException) {
+                stillWanted() // a stop goes on from here, a time limit inside the brain doesn't
+                BrainFailure(BrainFailure.Kind.Network, "timed out")
+            } catch (_: Exception) {
+                BrainFailure(BrainFailure.Kind.Other, "") // its text is for programmers
+            }
+            stillWanted()
+            n++
+            if (failure.kind == BrainFailure.Kind.BadAnswer) bad++ else bad = 0
+            val wait = maxOf(pause, failure.retryAfterMs ?: 0)
+            if (!failure.worthRetrying || n >= tries || bad >= limits.badAnswers || wait > 60_000) throw failure
+            report.show(Phase.Thinking, if (bad > 0) words.thinking else words.tryAgainIn(wait / 1000), task)
+            delay(wait)
+            pause = minOf(pause * 2, 30_000)
+        }
+    }
+
+    private suspend fun askAboutMoney() {
+        val settings = parts.settings()
+        val yes = parts.spending.allowed(task.id)
+        val spent = task.usage.microDollars ?: 0
+        settings.taskLimit?.let { limit ->
+            if (spent < maxOf(limit, yes.taskUpTo)) return@let
+            askToGoOn(words.taskCost(spent, limit))
+            yes.taskUpTo = spent + maxOf(limit, 1)
+        }
+        val day = settings.dayLimit ?: return
+        if (yes.day) return
+        val today = quietly { parts.spending.today() } ?: 0
+        if (today >= day) {
+            askToGoOn(words.dayCost(today, day))
+            yes.day = true
+        }
+    }
+
+    private suspend fun paid(usage: Usage) {
+        task = task.copy(usage = task.usage + usage)
+        usage.microDollars?.let { quietly { parts.spending.add(it) } }
+    }
+
+    private suspend fun remember(a: StepAnswer) {
+        var goals = task.goals
+        if (goals.isEmpty()) {
+            goals = a.goals.map { it.short(120) }.filter { it.isNotEmpty() }.distinct().take(4).ifEmpty { listOf(task.said) }.mapIndexed { i, s -> Goal(i + 1, s) }
+        }
+        val proven = goals.map { if (it.number in a.proven) it.copy(proven = true) else it }
+        val note = a.note.short(120)
+        val notes = if (note.isEmpty() || note in task.notes) task.notes else (task.notes + note).takeLast(8)
+        learned = proven != goals || notes !== task.notes
+        task = task.copy(goals = proven, notes = notes)
+    }
+
+    /** The last answer proved a goal or found a new fact. */
+    private var learned = false
+
+    // ---- The moves
+
+    private suspend fun carryOut(answer: StepAnswer) {
+        for (move in answer.moves.take(if (strong) 4 else 1)) {
+            stillWanted()
+            val goOn = when (move) {
+                is Move.Done -> { claim(move); false }
+                is Move.GiveUp -> notDone(move.reason.trim().ifEmpty { words.gaveUp })
+                is Move.Ask -> { ask(move); false }
+                is Move.HandOver -> { handOver(move); false }
+                Move.ReadList -> { readList(); false }
+                is Move.Wait -> { pause(move); false }
+                else -> act(move)
+            }
+            // The rest of a batch was planned for a page that is gone.
+            if (!goOn) return
+        }
+    }
+
+    /** One move on the phone. True when the page is still the one the model saw. */
+    private suspend fun act(asked: Move): Boolean {
+        val (move, element) = when (val found = find(asked)) {
+            is Found.Yes -> found
+            is Found.No -> return refuse(asked, null, found.why)
+        }
+        alreadySubmitted(move, element)?.let { return refuse(move, element, words.already(it.step, words.list(it.fields.values)), deadEnd = true) }
+        objection(move, element)?.let { return refuse(move, element, it) }
+        if (!ownerAgrees(move, element)) return false
+
+        val before = screen
+        val did = words.did(move, element)
+        val line = LogLine(step, written(move, element), did, words.notSure, appOf(move, before), sure = false)
+        report.show(Phase.Acting, words.doing(move, element), task)
+        // On disk before the touch: after a crash nobody would know whether it happened.
+        report.save(task.copy(log = task.log + line))
+        stillWanted()
+        val passage = gate.pass(move, before, task, task.lang)
+        stillWanted()
+        return when (passage) {
+            Passage.Interrupted -> throw HandsOff()
+            is Passage.Declined -> notDone(words.declined(passage.question.action))
+            is Passage.Refused -> refuse(move, element, passage.why, deadEnd = true)
+            is Passage.HandedBack -> { ownerDid(line, before, element, passage.finished, did); false }
+            is Passage.Moved -> {
+                if (passage.risk >= Risk.ReachOut) budget.ownerSpoke()
+                val change = eyes.settle(before, move, task.typed, serious = passage.risk >= Risk.ReachOut)
+                record(line, move, element, before, passage, change)
+            }
+        }
+    }
+
+    /** A password stays out of the record. */
+    private fun written(move: Move, element: Element?) = if (move is Move.Type && element?.secret == true) move.copy(text = "") else move
+
+    private suspend fun pause(move: Move.Wait) {
+        if (guard.banned(move, null, screen, step)) { refuse(move, null, words.notAllowed()); return }
+        val before = screen
+        delay(move.ms.coerceIn(300, 10_000))
+        val change = eyes.settle(before, move, task.typed)
+        record(LogLine(step, move, words.did(move, null), "", before.app), move, null, before, Passage.Moved(Touch.Sent, Risk.Look), change)
+    }
+
+    private suspend fun record(pending: LogLine, move: Move, element: Element?, before: Screen, passage: Passage.Moved, change: Change): Boolean {
+        val after = screen
+        val touched = passage.touch == Touch.Sent || passage.touch == Touch.Unsure
+        val worked = touched && !change.nothing
+        // A message without a visible effect may still have gone out. That is not a failure to be tried again.
+        val sure = !touched || worked || passage.touch == Touch.Sent && passage.risk < Risk.ReachOut
+        val field = fieldAfter(after, element)?.content.orEmpty()
+        // Typing what is there already changes nothing, but it is still a draft that has to go out.
+        val typedText = (move as? Move.Type)?.takeIf { touched && element?.secret != true && (worked || same(field, it.text)) }?.text
+        val reads = field.takeIf { typedText != null && it.isNotEmpty() && !same(it, typedText) }
+        val result = when {
+            passage.touch == Touch.Refused -> words.phoneRefused
+            passage.touch == Touch.Missed -> words.missed + if (change.nothing) "" else " " + change.line
+            !sure -> words.notSure
+            reads != null -> words.fieldSays(reads)
+            else -> change.line
+        }
+        val trace = if (worked) Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(after)) else null
+        val app = if (move is Move.OpenApp || move is Move.OpenPage) after.app else pending.app
+        val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = passage.risk, trace = trace)
+
+        val sent = change.submitted?.filterValues { it.isNotBlank() }.orEmpty()
+        val opened = if (worked && move is Move.OpenPage) move.values.filterValues { it.isNotBlank() } else emptyMap()
+        // A page that acts at once, such as "set an alarm", submits what it was given.
+        val direct = opened.isNotEmpty() && (parts.pages().firstOrNull { it.name == (move as Move.OpenPage).name }?.risk ?: Risk.Look) > Risk.Look
+        drafts.keys.removeAll { it.second in sent }
+        if (typedText != null && element != null && !isSearch(element)) drafts[before.app to fieldName(element)] = field.ifEmpty { typedText }
+        if (opened.isNotEmpty() && !direct) {
+            for (e in after.elements) if (e.canType && !isSearch(e) && opened.values.any { same(it, e.content) }) drafts[after.app to fieldName(e)] = e.content
+        }
+        val submitted = task.submitted + listOfNotNull(
+            sent.takeIf { it.isNotEmpty() }?.let { Submitted(line.step, before.app, it) },
+            opened.takeIf { direct }?.let { Submitted(line.step, app, it) },
+        )
+        val progress = learned || submitted.size > task.submitted.size || isNew(move, after, worked)
+        learned = false
+        task = task.copy(log = task.log + line, typed = draftsOn(after), submitted = submitted)
+        if (change.pageChanged) { addPage(); depth = 0 } else if (worked && move is Move.Scroll) depth = scrolledTo(move.direction)
+        budget.step(worked || move is Move.Wait, progress)
+        warn(guard.moved(move, line.did, element, before, after, worked, progress, line.step))
+        report.save(task)
+        report.show(Phase.Acting, words.doing(move, element), task)
+        return worked && !change.pageChanged && passage.risk < Risk.ReachOut
+    }
+
+    /** Drafts of the app in front. A field that is still there and says something else no longer holds one. */
+    private fun draftsOn(screen: Screen): Map<String, String> {
+        fun here(key: Pair<String, String>) = key.first == screen.app || key.first.isEmpty()
+        val mine = drafts.filterKeys(::here).entries.associate { it.key.second to it.value }
+        val open = FinishCheck.unsent(mine, screen)
+        drafts.keys.removeAll { here(it) && it.second !in open }
+        return open
+    }
+
+    /** A screen never seen in this task. Typing makes every screen look new, and endless feeds never end. */
+    private fun isNew(move: Move, after: Screen, worked: Boolean): Boolean {
+        scrolls = if (move is Move.Scroll) scrolls + 1 else 0
+        return seen.add(after.fingerprint) && worked && move !is Move.Type && move !is Move.Wait && scrolls <= 15
+    }
+
+    private suspend fun refuse(move: Move, element: Element?, why: String, deadEnd: Boolean = false): Boolean {
+        val line = LogLine(step, written(move, element), words.did(move, element), words.notDone(why), screen.app, worked = false)
+        task = task.copy(log = task.log + line)
+        notice = why
+        guard.refused(move, element, screen, line.step, deadEnd)
+        budget.step(worked = false, progress = false)
+        report.save(task)
+        report.show(Phase.Acting, words.thinking, task)
+        return false
+    }
+
+    // ---- Guards
+
+    private sealed interface Found {
+        data class Yes(val move: Move, val element: Element?) : Found
+        class No(val why: String) : Found
+    }
+
+    /** Turns what the model wrote into something that exists right now. */
+    private suspend fun find(move: Move): Found {
+        fun ok(p: Point?) = p != null && p.x in 0.0..1.0 && p.y in 0.0..1.0
+        return when (move) {
+            is Move.Tap -> if (move.element > 0) onScreen(move.element) { e -> move.copy(e.number, null, move.target.ifBlank { e.text }) }
+                else if (ok(move.at) && brain.info.seesPictures) Found.Yes(move, null) else Found.No(words.noPlace())
+            is Move.Hold -> if (move.element > 0) onScreen(move.element) { e -> move.copy(e.number, null, move.target.ifBlank { e.text }) }
+                else if (ok(move.at) && brain.info.seesPictures) Found.Yes(move, null) else Found.No(words.noPlace())
+            is Move.Type -> {
+                fun into(e: Element) = move.copy(e.number, target = move.target.ifBlank { e.text.ifBlank { e.hint } })
+                if (move.element > 0) {
+                    val found = onScreen(move.element, ::into)
+                    if (found is Found.Yes && found.element?.canType != true) Found.No(words.notAField(move.element)) else found
+                } else {
+                    val fields = screen.elements.filter { it.canType }
+                    val e = fields.firstOrNull { it.focused } ?: fields.singleOrNull()
+                    if (e == null) Found.No(words.notAField(0)) else Found.Yes(into(e), e)
+                }
+            }
+            is Move.Scroll -> if (move.element > 0) onScreen(move.element) { e -> move.copy(element = e.number) } else Found.Yes(move, null)
+            is Move.Drag -> if (ok(move.from) && ok(move.to)) Found.Yes(move, null) else Found.No(words.noPlace())
+            is Move.OpenApp -> {
+                val apps = parts.apps()
+                val page = Names.page(move.name, parts.pages())
+                val app = Names.app(move.name, apps)
+                when {
+                    page != null && apps.none { it.name == move.name } -> Found.Yes(Move.OpenPage(page.name), null)
+                    app != null -> Found.Yes(Move.OpenApp(app.name), null)
+                    apps.isEmpty() && move.name.isNotBlank() -> Found.Yes(move, null) // this phone can't list its apps
+                    else -> Found.No(words.noSuchApp(move.name.short(30)))
+                }
+            }
+            is Move.OpenPage -> Names.page(move.name, parts.pages())?.let { Found.Yes(move.copy(name = it.name), null) } ?: Found.No(words.noSuchPage(move.name.short(30)))
+            else -> Found.Yes(move, null)
+        }
+    }
+
+    private suspend fun onScreen(number: Int, use: (Element) -> Move): Found {
+        val seen = offer ?: return Found.No(words.noElement(number))
+        val shown = seen.shown.element(number) ?: return Found.No(words.noElement(number))
+        val real = seen.onDisplay(number)
+        val e = when {
+            real == null -> bringIntoView(number, seen)
+            seen.shown.look == screen.look -> real
+            // An earlier move of this batch may have changed the numbers.
+            else -> reader.find(screen, reader.selector(seen.shown, real))?.takeIf { it.number > 0 }
+        }
+        return if (e == null) Found.No(words.gone(shown.text.short(24))) else Found.Yes(use(e), e)
+    }
+
+    /** Why code won't let this move through, in words for the model. */
+    private fun objection(move: Move, element: Element?): String? {
+        if (guard.banned(move, element, screen, step)) return words.banned(words.did(move, element))
+        val target = when (move) { is Move.Tap -> move.target; is Move.Hold -> move.target; is Move.Type -> move.target; else -> "" }
+        if (element != null && Names.mismatch(target, element) && questioned.add("target $target ${element.text}")) {
+            return words.wrongTarget(target.short(24), offer?.numberOf(element.number) ?: element.number, element.text.ifBlank { element.hint }.short(24))
+        }
+        val text = textOf(move) ?: return null
+        val strange = sources.unknownIn(text, parts.clock.local().date.year) ?: return null
+        // The second time the owner is asked instead: it may be a sum they wanted.
+        return when {
+            "wrong $strange" in questioned -> words.ownerSaysWrong(strange)
+            questioned.add("number $strange") -> words.noSource(strange)
+            else -> null
+        }
+    }
+
+    private fun textOf(move: Move): String? = when (move) {
+        is Move.Type -> move.text
+        is Move.OpenPage -> move.values.values.joinToString("\n").ifEmpty { null }
+        else -> null
+    }
+
+    private fun alreadySubmitted(move: Move, element: Element?): Submitted? {
+        if (task.submitted.isEmpty()) return null
+        val title = reader.mark(screen).title
+        return when {
+            move is Move.Type && element != null && !isSearch(element) -> Repeats.whileTyping(task, screen.app, title, task.typed.values + move.text)
+            move is Move.OpenPage -> Repeats.whileTyping(task, null, title, move.values.values)
+            move == Move.Enter || (move is Move.Tap && element != null && !element.canType && submits(element.text)) -> {
+                val inputs = screen.elements.filter { it.canType && !isSearch(it) }.map { it.content }.filter { it.isNotBlank() }
+                if (inputs.isEmpty() && task.typed.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty())
+                else Repeats.beforeSubmit(task, screen.app, title, task.typed.values.ifEmpty { inputs })
+            }
+            else -> null
+        }
+    }
+
+    /** Questions that code asks before a move, whatever the model thinks. False: the model has to choose again. */
+    private suspend fun ownerAgrees(move: Move, element: Element?): Boolean {
+        val strange = textOf(move)?.let { sources.unknownIn(it, parts.clock.local().date.year) }
+        if (strange != null) {
+            val answer = askOwner(Move.Ask(words.unknownNumber(strange), listOf(words.useIt, words.wrong)))
+            if (!words.agrees(answer, words.useIt)) {
+                questioned += "wrong $strange"
+                notice = words.ownerSaysWrong(strange)
+                return false
+            }
+            sources.heard(strange)
+        }
+        val last = task.log.lastOrNull { !it.sure && it.did == words.did(move, element) }
+        val sends = last != null && (last.risk >= Risk.ReachOut || move == Move.Enter || task.typed.isNotEmpty() && element != null && submits(element.text))
+        if (last != null && sends && "again ${last.step}" !in questioned) {
+            questioned += "again ${last.step}"
+            val answer = askOwner(Move.Ask(words.sureAgain(last.did), listOf(words.again, words.better)))
+            if (!words.agrees(answer, words.again)) {
+                notice = words.ownerSaysDont()
+                return false
+            }
+        }
+        if (move is Move.Tap && element != null) {
+            val rows = Namesakes.rows(offer?.shown ?: screen, element, task) ?: return true
+            val name = rows.first().split(' ', '\n', '，', ',').first()
+            if (!questioned.add("name $name")) return true
+            val answer = askOwner(Move.Ask(words.namesakes(name, rows.size), rows))
+            if (answer != element.text) {
+                notice = words.ownerSays(answer)
+                return false
+            }
+        }
+        return true
+    }
+
+    // ---- The owner
+
+    private suspend fun ask(move: Move.Ask) {
+        val question = move.question.trim()
+        val before = task.log.firstOrNull { it.worked && it.move is Move.Ask && same(it.move.question, question) }
+        when {
+            question.isEmpty() || !mayAsk() && before == null -> refuse(move, null, words.enoughQuestions())
+            before != null -> refuse(move, null, words.askedBefore(before.result))
+            else -> notice = words.ownerSays(askOwner(move))
+        }
+    }
+
+    private suspend fun askOwner(move: Move.Ask): String {
+        val answer = parts.owner.answer(move.question, move.choices)
+        stillWanted()
+        if (answer.isNullOrBlank()) notDone(words.noAnswer(), keep = true)
+        budget.ownerSpoke()
+        sources.heard(answer)
+        val line = LogLine(step, move, words.did(move, null), words.ownerSays(answer), screen.app)
+        task = task.copy(log = task.log + line, ownerSaid = task.ownerSaid + answer)
+        budget.step(worked = true, progress = false)
+        report.save(task)
+        report.show(Phase.Acting, words.thinking, task)
+        return answer
+    }
+
+    private suspend fun handOver(move: Move.HandOver) {
+        val reason = move.reason.trim().ifEmpty { words.overToYou }
+        val finished = parts.owner.takeOver(reason)
+        stillWanted()
+        val line = LogLine(step, move.copy(reason = reason), words.did(move.copy(reason = reason), null), "", screen.app, risk = Risk.OwnerOnly)
+        ownerDid(line, screen, null, finished, reason)
+    }
+
+    private suspend fun ownerDid(line: LogLine, before: Screen, element: Element?, finished: Boolean, what: String) {
+        if (!finished) notDone(words.yours(what), keep = true)
+        budget.ownerSpoke(goOn = true)
+        eyes.look()
+        val trace = Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(screen))
+        task = task.copy(
+            log = task.log + line.copy(result = words.ownerDid(screen.title), sure = true, worked = true, risk = Risk.OwnerOnly, trace = trace),
+            typed = draftsOn(screen),
+        )
+        budget.step(worked = true, progress = true)
+        arrive()
+        notice = words.ownerDid(screen.title)
+        report.save(task)
+        report.show(Phase.Acting, words.thinking, task)
+    }
+
+    // ---- Done
+
+    private suspend fun claim(done: Move.Done) {
+        val answer = done.answer.trim()
+        if (screen.dialogOpen) { delay(700); eyes.look() } // it may have closed by itself
+        val why = finish.refuse(task.copy(typed = drafts.entries.associate { it.key.second to it.value }), screen)
+        if (why != null) { refuse(done, null, why); return }
+        // A number in the answer that never stood on the phone.
+        val invented = sources.unknownIn(answer, parts.clock.local().date.year) != null
+        if (strong && (invented || finish.doubtful || finish.worthALook(task))) {
+            report.show(Phase.Checking, words.checking, task)
+            val verdict = try {
+                patiently(tries = 2) { brain.check(FinishCheck.input(task, eyes.latest.toList(), answer)) }
+            } catch (_: BrainFailure) {
+                null
+            }
+            if (verdict == null) over(Ending.Done(words.maybeDone(answer), certain = false))
+            paid(verdict.usage)
+            if (!verdict.allMet) {
+                val missing = finish.reject(words.checkSays(verdict.missing))
+                if (missing == null) over(Ending.Done(words.maybeDone(answer), certain = false))
+                refuse(done, null, missing)
+                return
+            }
+            if (!screen.dialogOpen) over(Ending.Done(answer.ifEmpty { words.done }))
+        }
+        if (finish.doubtful || !strong && (invented || !finish.believable(task))) over(Ending.Done(words.maybeDone(answer), certain = false))
+        over(Ending.Done(answer.ifEmpty { words.done }))
+    }
+
+    // ---- Lists
+
+    private suspend fun readList() {
+        if (guard.banned(Move.ReadList, null, screen, step)) { refuse(Move.ReadList, null, words.notAllowed()); return }
+        val before = screen
+        report.show(Phase.Acting, words.readingList, task)
+        // From the top, or the rows above would be missing.
+        do { val again = depth > 0 && scroll(Direction.Up) } while (again)
+        val rows = ListRows().apply { add(screen) }
+        var pages = 0
+        while (pages < 15 && scroll(Direction.Down)) { rows.add(screen); pages++ }
+        val list = words.wholeList(rows.all, pages < 15)
+        if (list.length > SHOWN_IN_LOG) {
+            val chunks = rows.all.joinToString("；").short(3000).chunked(SHOWN_IN_LOG)
+            listParts = chunks.mapIndexed { i, s -> words.listPart(i + 1, chunks.size, s) }
+            warn(words.listBelow())
+        }
+        val line = LogLine(step, Move.ReadList, words.did(Move.ReadList, null), list, before.app, trace = Trace(reader.mark(before), null, reader.mark(screen)))
+        task = task.copy(log = task.log + line)
+        val progress = seen.add("list ${before.fingerprint}")
+        budget.step(worked = true, progress)
+        warn(guard.moved(Move.ReadList, line.did, null, before, screen, worked = progress, progress, line.step))
+        report.save(task)
+        report.show(Phase.Acting, words.thinking, task)
+    }
+
+    /** True when something else came into view. */
+    private suspend fun scroll(direction: Direction): Boolean {
+        val before = screen
+        stillWanted()
+        val passage = gate.pass(Move.Scroll(direction), before, task, task.lang)
+        stillWanted()
+        if (passage == Passage.Interrupted) throw HandsOff()
+        if (passage !is Passage.Moved || passage.touch == Touch.Refused) return false
+        val moved = !eyes.settle(before, Move.Scroll(direction), emptyMap()).nothing && screen.fingerprint != before.fingerprint
+        depth = if (moved) scrolledTo(direction) else if (direction == Direction.Up) 0 else depth
+        if (!strong && wholePage.knows(screen)) wholePage.add(screen)
+        return moved
+    }
+
+    private fun scrolledTo(direction: Direction) = when (direction) { Direction.Down -> depth + 1; Direction.Up -> maxOf(depth - 1, 0); else -> depth }
+
+    private suspend fun wholeOffer(): Offer {
+        if (!wholePage.knows(screen)) {
+            if (!screen.moreBelow || screen.dialogOpen || screen.blind) return Offer(screen)
+            report.show(Phase.Acting, words.readingList, task)
+            wholePage.start(screen)
+            for (page in 1..6) if (!scroll(Direction.Down) || !wholePage.knows(screen)) break
+        }
+        return wholePage.offer(screen)
+    }
+
+    private suspend fun bringIntoView(number: Int, offer: Offer): Element? {
+        val selector = offer.far[number] ?: return null
+        for (direction in listOf(Direction.Up, Direction.Down)) {
+            var pages = 0
+            while (pages++ < 8 && (direction == Direction.Down || depth > 0) && scroll(direction)) {
+                reader.find(screen, selector)?.takeIf { it.number > 0 }?.let { return it }
+            }
+        }
+        return null
+    }
+
+    // ---- Small things
+
+    private fun fieldAfter(after: Screen, element: Element?): Element? =
+        element?.let { e -> after.elements.firstOrNull { it.canType && fieldName(it) == fieldName(e) } }
+
+    private fun appOf(move: Move, screen: Screen) = if (move is Move.OpenApp) move.name else screen.app
+
+    private fun addPage() {
+        val inside = screen.elements.map { it.text }.filter { it.isNotBlank() && it != screen.title }.take(3).map { it.short(12) }
+        val name = screen.title.ifBlank { screen.raw.appName }
+        if (name.isBlank() || task.pages.any { it == name || it.startsWith(name + words.aside("").first()) }) return
+        task = task.copy(pages = (task.pages + (if (inside.isEmpty()) name else name + words.aside(words.list(inside))).short(60)).takeLast(30))
+    }
+
+    private companion object {
+        /** Prompts cut a result line somewhere above this. */
+        const val SHOWN_IN_LOG = 270
+    }
+
+    private suspend fun stillWanted() = currentCoroutineContext().ensureActive()
+}
+
+/**
+ * Waits for [block], but lets go at once on a stop, even when the block can't be cancelled, as with a model
+ * library in another language. Whatever it answers later goes nowhere.
+ */
+internal suspend fun <T> letGoOnStop(block: suspend () -> T): T {
+    val work = CoroutineScope(currentCoroutineContext().minusKey(Job)).async { runCatching { block() } }
+    try {
+        return work.await().getOrThrow()
+    } finally {
+        work.cancel()
+    }
+}
