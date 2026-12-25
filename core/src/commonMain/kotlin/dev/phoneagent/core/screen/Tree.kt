@@ -55,7 +55,7 @@ private const val EDGE = 0.002
 
 /** About 4 pixels across or 9 down on a common phone. Nobody can read a text of that size. */
 private const val TINY = 0.004
-private val DISPLAY = Box(0.0, 0.0, 1.0, 1.0)
+internal val DISPLAY = Box(0.0, 0.0, 1.0, 1.0)
 
 internal fun link(nodes: List<RawNode>): List<Node> {
     val all = nodes.mapIndexed { i, n -> Node(n, i) }
@@ -107,8 +107,11 @@ internal class Tree(raw: RawScreen) {
         fun canBeUsed(w: RawWindow) = visible.any { it.raw.window == w.id && it.touchable }
         fun isTip(w: RawWindow) = !canBeUsed(w) && visible.any { it.raw.window == w.id && it.text.isNotEmpty() }
         // Words with nothing to tap lie on a page that can still be used. Without such a page they are a sign like "正在加载".
-        val tips = if (popUps.all(::isTip) && raw.windows.any { it.kind == WindowKind.App && canBeUsed(it) }) popUps.map { it.id } else emptyList()
-        val front = popUps.firstOrNull(::canBeUsed) ?: popUps.firstOrNull().takeIf { tips.isEmpty() }
+        val usablePage = raw.windows.any { it.kind == WindowKind.App && canBeUsed(it) }
+        val tips = if (popUps.all(::isTip) && usablePage) popUps.map { it.id } else emptyList()
+        // Android hides everything in a window that asks for a permission, except its title.
+        val closed = raw.windows.firstOrNull { it.kind == WindowKind.Dialog && clean(it.title).isNotEmpty() }.takeIf { popUps.isEmpty() && !usablePage }
+        val front = popUps.firstOrNull(::canBeUsed) ?: popUps.firstOrNull().takeIf { tips.isEmpty() } ?: closed
         dialog = front?.let { short(it.title, 60).takeIf(::isForPeople) ?: "" }
         fun shade() = tallSystemWindow(visible.filter { kind(it) == WindowKind.System })
         val inFront = raw.windows.filter { it.app == raw.app }.map { it.kind }

@@ -31,8 +31,11 @@ internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Scr
     val name = clean(target?.label ?: (move as? Move.Tap)?.target ?: "")
     val id = target?.viewId?.let(::idWords) ?: ""
     val sends = SEND.matches(name) || name.isEmpty() && SEND_ID.containsMatchIn(id)
-    val news = after.elements.filter { e -> e.text.isNotEmpty() && before.elements.none { it.text == e.text } }
-    val saysDone = news.any { it.number == 0 && SUCCESS.containsMatchIn(it.text) && !FAILURE.containsMatchIn(it.text) }
+    val behind = if (before.dialogOpen) behindDialog(before) else null
+    val old = (before.elements + behind?.elements.orEmpty()).map { it.text }
+    val news = after.elements.filter { it.text.isNotEmpty() && it.text !in old }
+    // When a dialog had hidden the page, an old "已送达" on it looks new.
+    val saysDone = (!before.dialogOpen || behind != null) && news.any { it.number == 0 && SUCCESS.containsMatchIn(it.text) && !FAILURE.containsMatchIn(it.text) }
 
     fun holds(e: Element, text: String) = e.role == Role.Input && bare(e.content) == bare(text)
     val kept = drafts.filter { (field, text) -> after.elements.any { holds(it, text) || isLeftAlone(it, field, before) } }
@@ -53,7 +56,7 @@ internal fun whatBecameOf(typed: Map<String, String>, before: Screen, after: Scr
     val no = if (visible) TypedText.OutOfSight else TypedText.Untouched
 
     // In a chat the field stays and is empty again.
-    val page = before.takeUnless { it.dialogOpen && !visible } ?: behindDialog(before)
+    val page = before.takeUnless { it.dialogOpen && !visible } ?: behind
     val blank = after.elements.filter { it.role == Role.Input && it.content.isEmpty() }
     val emptied = if (page == null) blank.any { e -> fields.keys.any { isCalled(e, it) } }
     else page.elements.filter { b -> fields.values.any { holds(b, it) } }.any { b -> blank.any { isSameField(b, it, page) } }

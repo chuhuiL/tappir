@@ -404,6 +404,17 @@ class CompareTest {
     }
 
     @Test
+    fun aReceiptThatADialogHadHiddenIsNoNews() {
+        // Android doesn't report the chat behind the dialog, so all of it looks new once the dialog is gone.
+        val draft = "我晚十分钟到"
+        val question = dialog("要把图片存到手机吗？", "取消", "保存", app = "sms")
+        for (field in listOf(draft, "")) {
+            val chat = screen("sms", "信息", "赵敏") { list(700) { text("你到哪了"); text("已送达") }; at(0.9); if (field.isNotEmpty()) field(field, hint = "短信内容", right = 0.8); button("发送", 0.85, 0.95, 0.9) }
+            assertNull(did(question, chat, tap(question, "保存"), mapOf("短信内容" to draft)).submitted, "field: $field")
+        }
+    }
+
+    @Test
     fun aFormThatWasRefusedIsNotSubmitted() {
         // The phone groups the number in a way of its own.
         fun contact(error: String?) = screen("c", "Contacts", "New contact") { title("New contact"); at(0.1); field(description = "Name"); field("(555) 123-4567", description = "Phone"); error?.let { text(it) }; button("Save") }

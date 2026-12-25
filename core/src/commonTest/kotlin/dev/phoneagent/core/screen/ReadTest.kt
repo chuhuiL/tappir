@@ -430,4 +430,21 @@ class ReadTest {
         val s = screen { row("宝安县"); text("“"); text("，请见“"); text("、"); text("¥"); text("✓") }
         assertEquals(listOf("宝安县", "，请见“", "¥", "✓"), s.texts)
     }
+
+    @Test
+    fun aPermissionWindowIsADialogAlthoughAndroidHidesWhatIsInIt() {
+        val question = "要允许“YouTube”向您发送通知吗？"
+        val s = reader.read(RealTrees.permission(question), Lang.Zh)
+        assertTrue(s.dialogOpen && s.blind)
+        assertEquals("屏幕：弹窗「$question」\n(这一屏没有元素列表，只能看图)\n- [弹窗] $question", render(s, Lang.Zh))
+        assertTrue(reader.matches(s, reader.mark(s)))
+        assertFalse(reader.matches(reader.read(RealTrees.permission("要允许“地图”获取位置信息吗？"), Lang.Zh), reader.mark(s)))
+        assertNull(JunkWindows.closeButton(s))
+        val page = reader.read(RealTrees.settings("应用"), Lang.Zh)
+        val change = reader.compare(page, s, Move.Tap(1), emptyMap(), Lang.Zh)
+        assertEquals("弹出窗口「$question」", change.line)
+        // The same without a word in the window, but with a page that can still be used.
+        val over = RawScreen(1, 0, page.app, "设置", "设置", listOf(RawWindow(2, WindowKind.Dialog, "", "弹出式窗口")) + page.raw.windows, page.raw.nodes)
+        assertEquals(page.texts, reader.read(over, Lang.Zh).texts)
+    }
 }

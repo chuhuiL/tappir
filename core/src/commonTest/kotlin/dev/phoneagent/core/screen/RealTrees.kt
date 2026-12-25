@@ -113,6 +113,9 @@ object RealTrees {
         RawNode(13, 12, kind = NodeKind.Item, description = "拨打电话", box = Box(0.02, 0.437, 0.26, 0.545), tappable = true, holdable = true),
     ))
 
+    /** Android tells nobody what is in the window that asks for a permission, not even whose it is. Only its title is known. */
+    fun permission(question: String) = RawScreen(1, 0, "", "", question, listOf(RawWindow(9, WindowKind.System, "com.android.systemui"), RawWindow(2, WindowKind.Dialog, "", question)))
+
     /** Chrome lays a tip over the page, in a window of its own that comes first and has nothing to tap. */
     fun tipOver(page: RawScreen, tip: String) = RawScreen(page.look, page.takenAtMs, page.app, page.appName, page.page,
         listOf(RawWindow(2, WindowKind.Dialog, page.app, "弹出式窗口")) + page.windows,

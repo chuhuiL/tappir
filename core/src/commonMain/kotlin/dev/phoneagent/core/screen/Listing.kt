@@ -209,8 +209,9 @@ internal class Listing(raw: RawScreen) {
         val name = tree.dialog ?: return list
         val title = list.firstOrNull { it.role == Role.Title } ?: list.firstOrNull { it.role == Role.Text && it.number == 0 }
         if (title != null) return listOf(title.copy(role = Role.Dialog)) + (list - title)
-        val first = tree.nodes.firstOrNull() ?: return list
-        return listOf(Element(0, first.raw.ref, Role.Dialog, name, box = first.box)) + list
+        val first = tree.nodes.firstOrNull()
+        if (first == null && name.isEmpty()) return list
+        return listOf(Element(0, first?.raw?.ref ?: NO_NODE, Role.Dialog, name, box = first?.box ?: DISPLAY)) + list
     }
 
     private companion object {
@@ -220,6 +221,9 @@ internal class Listing(raw: RawScreen) {
         fun isMark(s: String) = s.length < 4 && s.all { it.category.code.startsWith("P") || it in "●○◦▪|" }
     }
 }
+
+/** For the title of a window that has no nodes. */
+internal const val NO_NODE = -1
 
 internal fun abs(d: Double) = if (d < 0) -d else d
 

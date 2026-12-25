@@ -17,7 +17,8 @@ internal class Comparison(
     private val nowBefore: Int,
     private val nowAfter: Int,
 ) {
-    private val newApp = before.app != after.app
+    /** Android doesn't say whose window it is that asks for a permission. */
+    private val newApp = before.app != after.app && before.app.isNotEmpty() && after.app.isNotEmpty()
     private val locked = after.raw.locked && !before.raw.locked
     private val scrolled = move is Move.Scroll || move is Move.Drag
     private val pageChanged = newApp || locked || before.dialogOpen != after.dialogOpen ||

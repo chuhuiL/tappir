@@ -33,7 +33,7 @@ class DefaultScreenReader(private val zone: () -> TimeZone = SystemClock::zone) 
             dialogOpen = listing.dialogOpen,
             moreBelow = listing.moreBelow || kept.size < all.size,
             fingerprint = fingerprint(raw.app, listing.dialogOpen, all, secondOfDay(raw)),
-            blind = elements.none { it.text.isNotEmpty() || it.role == Role.Input },
+            blind = elements.none { it.ref != NO_NODE && (it.text.isNotEmpty() || it.role == Role.Input) },
         )
     }
 
@@ -53,10 +53,11 @@ class DefaultScreenReader(private val zone: () -> TimeZone = SystemClock::zone) 
     private fun title(raw: RawScreen, elements: List<Element>, dialogOpen: Boolean, say: Say): String {
         val app = clean(raw.appName).ifEmpty { raw.app }
         val page = short(pageTitle(raw, elements, dialogOpen))
-        return when {
-            dialogOpen -> app + SEP + if (page.isEmpty()) say("弹窗", "pop-up") else say("弹窗", "pop-up ") + say.quote(page)
-            page.isEmpty() || foldName(page) == fold(app) -> app
-            else -> app + SEP + page
+        val where = when {
+            dialogOpen -> if (page.isEmpty()) say("弹窗", "pop-up") else say("弹窗", "pop-up ") + say.quote(page)
+            foldName(page) == fold(app) -> ""
+            else -> page
         }
+        return listOf(app, where).filter { it.isNotEmpty() }.joinToString(SEP)
     }
 }
