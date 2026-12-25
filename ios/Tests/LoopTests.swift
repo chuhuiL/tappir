@@ -69,7 +69,7 @@ final class ScriptedBrain: NSObject, Brain, @unchecked Sendable {
         case move((Screen) -> any Move)
         case hang
         static func tap(_ text: String) -> Turn {
-            .move { screen in MoveTap(element: screen.elements.first { $0.text == text && $0.canTap }?.number ?? 0, at: nil, target: text) }
+            .move { screen in MoveTap(element: screen.elements.first { $0.text == text && $0.canTap }?.number ?? 0, at: nil, target: text, commits: false) }
         }
     }
 
@@ -103,6 +103,6 @@ final class ScriptedBrain: NSObject, Brain, @unchecked Sendable {
     }
     private var usage: Usage { Usage(calls: 1, inputTokens: 0, cachedTokens: 0, outputTokens: 0, microDollars: nil) }
 
-    func check(input: CheckInput) async throws -> CheckAnswer { CheckAnswer(allMet: true, missing: "", usage: usage) }
+    func check(input: CheckInput) async throws -> CheckAnswer { CheckAnswer(allMet: true, missing: "", usage: usage, extra: "") }
     func ask(shot: OneShot) async throws -> OneShotAnswer { OneShotAnswer(text: "", usage: usage) }
 }

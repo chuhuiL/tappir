@@ -42,7 +42,7 @@ struct BorderTests {
     @Test func aTapWithoutAnElementUsesThePoint() async throws {
         let page = try await screen()
         let clock = try #require(page.elements.first { $0.text == "时钟" })
-        let tap = MoveTap(element: 0, at: clock.box.center, target: "")
+        let tap = MoveTap(element: 0, at: clock.box.center, target: "", commits: false)
         #expect(try await phone.act(approved: Approved(move: tap, screen: page, element: nil, point: clock.box.center, generation: 1)) == Touch.sent)
         #expect(link.phone.app == .clock)
         #expect(try await phone.act(approved: Approved(move: tap, screen: page, element: nil, point: nil, generation: 1)) == Touch.refused)
@@ -150,7 +150,7 @@ struct BorderTests {
     func approveTap(_ text: String) async throws -> Approved {
         let page = try await screen()
         let element = try #require(page.elements.first { $0.text == text }, "\(text) is not on the page")
-        return Approved(move: MoveTap(element: element.number, at: nil, target: text), screen: page, element: element, point: nil, generation: 1)
+        return Approved(move: MoveTap(element: element.number, at: nil, target: text, commits: false), screen: page, element: element, point: nil, generation: 1)
     }
 }
 
