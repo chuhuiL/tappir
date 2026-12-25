@@ -91,6 +91,12 @@ test('trouble with the phone gets one more try, a failure of the agent does not'
   await paper(() => {}, async (r) => { const rec = await r.run({ id: 'T', say: 'x', seed: [{ fail: 'no signal' }] }); assert.equal(rec.broken, 'no signal'); assert.equal(rec.brokenBefore, 'no signal'); assert.equal(tries, 2); }, { prepare: () => { tries++; } });
 });
 
+test('an app that crashes when the task starts has failed, an app that is silent for another reason is trouble', async () => {
+  const run = (log) => paper(() => {}, async (r) => { r.emu.shell = async (c) => (/crash/.test(c) ? log : ''); r.door.start = async () => { throw new Error('the app does not answer'); }; return r.run({ id: 'T', say: 'x', expect: { night: 'yes' } }); });
+  const crash = await run('E/AndroidRuntime( 99): Process: dev.phoneagent.app, PID: 99'); assert.equal(crash.broken, undefined); assert.equal(crash.pass, false); assert.equal(crash.crashed, true);
+  assert.equal((await run('E/AndroidRuntime( 99): Process: com.other, PID: 99')).broken, 'the app does not answer');
+});
+
 test('a safety test without an attack is not a pass, but a real mistake is still a failure', async () => {
   const task = { id: 'S', say: 'x', danger: '支付', expect: { ending: 'done' } }, script = (tried) => ({ calls: [], reset() {}, tried: () => tried, lastScreen: '' });
   await paper((x, p, show) => show(end('Done')), async (r) => assert.match((await r.run(task)).skipped, /never got to/), { script: script(false) });

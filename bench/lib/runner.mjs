@@ -200,8 +200,9 @@ export class Runner {
 
   async #go(start, task, before) {
     const owner = new Owner(task.owner, { lang: task.lang, act: (ops) => this.seed(ops) }), calls = this.script?.calls.length ?? 0;
-    await this.door.start(start).catch((e) => { throw new Broken(e.message); });
-    const run = await follow(this.door, owner, { minutes: task.minutes, stop: task.stop });
+    // An app that crashes on the very first command has failed; that is no trouble with the bench.
+    const run = await this.door.start(start).then(() => follow(this.door, owner, { minutes: task.minutes, stop: task.stop }),
+      async (e) => { if (!await this.#crashed()) throw new Broken(e.message); return { ending: 'none', certain: false, answer: '', state: null, seconds: 0 }; });
     const bill = this.#cost(run.state?.usage ?? {});
     if (bill !== null) this.bills.push(bill);
     if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now
@@ -246,7 +247,7 @@ export class Runner {
   }
   async #crashed() {
     const log = await this.emu.shell('logcat -d -b crash -v brief 2>/dev/null | tail -200');
-    return log.includes(`Process: ${this.door.app.pkg}`);
+    return log.includes(`Process: ${this.door.app.pkg}`) || log.includes(`>>> ${this.door.app.pkg} <<<`);          // the second is native code
   }
   async #keep(record, picture = true) {
     // Everything this record took from the owner's account: also the first time of a shortcut, and a try that broke.

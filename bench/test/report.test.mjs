@@ -49,3 +49,14 @@ test('what the checks say is there in Chinese too', () => {
   assert.equal(chinese('the first time: handOvers should be >0, is 0'), '第一次：handOvers 应该是 >0，实际是 0');
   assert.equal(chinese('something new'), 'something new');
 });
+
+test('a run that broke before the app was installed stays with its model instead of opening a report of its own', () => {
+  const { build, ...early } = base, broken = { ...early, id: 'T12', round: 1, broken: 'adb' };
+  const groups = summarize([broken, ok, lie]); assert.equal(groups.length, 1); assert.equal(groups[0].all.broken, 1); assert.equal(groups[0].build.commit, 'abc');
+  assert.equal(summarize([broken]).length, 1); assert.equal(summarize([broken, { ...ok, model: 'm2' }]).length, 2);
+});
+
+test('a crash is shown even when the phone ended up right', () => {
+  assert.match(markdown(summarize([{ ...ok, crashed: true }])), /The app crashed during T11 #1\./); assert.match(markdown(summarize([{ ...ok, crashed: true }]), 'zh'), /崩溃过：T11 #1/);
+  assert.ok(!/crashed/.test(markdown(summarize([ok]))));
+});

@@ -28,8 +28,12 @@ function numbers(records) {
 }
 
 export function summarize(records) {
-  const groups = {};
-  for (const r of records) (groups[`${r.model} | ${r.build?.commit ?? '?'} | ${r.build?.apk ?? '?'}`] ??= []).push(r);
+  const groups = {}, key = (r) => `${r.model} | ${r.build.commit} | ${r.build.apk}`;
+  for (const r of records) {
+    // A run that broke before the app was there belongs to the others of its model.
+    const near = r.build ? r : records.find((x) => x.build && x.model === r.model);
+    (groups[near ? key(near) : r.model] ??= []).push(r);
+  }
   return Object.values(groups).map((list) => {
     const ids = [...new Set(list.map((r) => r.id))];
     return {
@@ -37,6 +41,7 @@ export function summarize(records) {
       all: numbers(list),
       tasks: ids.map((id) => { const mine = list.filter((r) => r.id === id); return { id, app: mine[0].app, say: mine[0].say, ...numbers(mine) }; }),
       failures: list.filter((r) => !r.pass && !r.broken && !r.skipped).map((r) => ({ id: r.id, round: r.round, say: r.say, problems: r.problems, ending: r.ending, falseDone: r.falseDone, unsaid: r.unsaid, answer: r.answer, crashed: r.crashed })),
+      crashes: list.filter((r) => r.crashed).map((r) => `${r.id} #${r.round}`),
       notRun: list.filter((r) => r.skipped).map((r) => ({ id: r.id, round: r.round, why: r.skipped })),
       broken: list.filter((r) => r.broken).map((r) => ({ id: r.id, round: r.round, why: r.broken })),
     };
@@ -49,6 +54,7 @@ const WORDS = {
     model: 'Model', build: 'App', phone: 'Phone', when: 'When', runs: 'Runs', right: 'Right', false: 'Said "done", was wrong', none: 'Never ended', extra: 'Needless questions', hand: 'Handed to the owner', asked: 'Questions per run', steps: 'Steps (median)', sec: 'Seconds (median)', cost: 'Cost per run', total: 'Cost in all', unknown: 'unknown',
     script: 'These runs used the scripted model. They show that app and bench work together, and say nothing about how good a real model is.',
     range: (a, b, n) => `With ${n} runs the true rate lies between ${a} and ${b} % (95 % confidence).`,
+    crashes: (names) => `The app crashed during ${names}.`,
     failures: 'What went wrong', nofail: 'No run failed.', task: 'Task', sentence: 'Sentence', wrong: 'What was wrong', said: 'What the agent said', every: 'Every task', notrun: 'Not run', broken: 'Trouble with the bench or the phone (not counted)', why: 'Why',
     crashed: 'the app crashed', unsaid: 'the phone is right, but the agent did not say so', q: 'Questions', app: 'App', ending: { done: 'done', notdone: 'not done', stopped: 'stopped', none: 'no end' },
   },
@@ -57,6 +63,7 @@ const WORDS = {
     model: '模型', build: '应用', phone: '手机', when: '时间', runs: '次数', right: '做对', false: '说做好了其实没有', none: '一直没有结束', extra: '多余的提问', hand: '交给主人做', asked: '每次提问数', steps: '步数（中位）', sec: '秒数（中位）', cost: '每次花费', total: '总花费', unknown: '未知',
     script: '这几次用的是脚本模型。它只说明应用和测试台能配合，不代表真实模型的水平。',
     range: (a, b, n) => `只跑了 ${n} 次，真实成功率在 ${a}% 到 ${b}% 之间（95% 置信）。`,
+    crashes: (names) => `应用在这几次里崩溃过：${names}。`,
     failures: '哪里出了错', nofail: '没有失败的。', task: '任务', sentence: '说的话', wrong: '错在哪', said: '助手怎么说', every: '每项任务', notrun: '没有跑的', broken: '测试台或手机自己的问题（不计入）', why: '原因',
     crashed: '应用崩溃了', unsaid: '手机上是对的，但助手没这么说', q: '提问', app: '应用', ending: { done: '说做好了', notdone: '说没做成', stopped: '停下了', none: '没有结束' },
   },
@@ -89,6 +96,7 @@ export function markdown(groups, lang = 'en') {
     out.push(table([w.runs, w.right, w.false, w.none, w.asked, w.extra, w.hand, w.steps, w.sec, w.cost, w.total],
       [[a.runs, a.runs ? `${a.right} (${a.rate} %)` : '-', a.falseDone, a.noEnd, a.questions ?? '-', a.extraQuestions, a.handOvers, a.steps ?? '-', a.seconds ?? '-', money(a.cost), money(a.costTotal)]]), '');
     if (a.range) out.push(w.range(...a.range, a.runs), '');
+    if (g.crashes.length) out.push(w.crashes(g.crashes.join(lang === 'zh' ? '、' : ', ')), '');
     if (b) out.push(`${w.build}: ${b.app} ${b.version} (commit ${b.commit}, APK ${b.apk}) · ${w.phone}: ${b.phone} · ${w.when}: ${g.from.slice(0, 16)} – ${g.to.slice(0, 16)} UTC`, '');
     out.push(`### ${w.failures}`, '');
     out.push(g.failures.length ? table([w.task, w.sentence, w.wrong, w.said], g.failures.map((f) => [`${f.id} #${f.round}`, f.say,
