@@ -24,6 +24,23 @@ test('a state cut into pieces is put together, a lost piece costs one state and 
   assert.equal(j.push('{"phase":"X","steps":['), null); assert.equal(j.push('{"a":1}'), null); assert.deepEqual(j.push(']}').steps, [{ a: 1 }], 'a piece may look like JSON of its own');
 });
 
+test('long states: one lost piece costs one state, not the rest of the task', () => {
+  const cut = (n) => JSON.stringify({ phase: 'Acting', taskId: 't', steps: Array.from({ length: 90 }, (_, i) => ({ step: i, did: '点「保存」'.repeat(i % 7), n })) }).match(/[^]{1,1000}/g);
+  for (const lost of [0, 1, cut(0).length - 1]) {
+    const j = new Joiner(), heard = [];
+    for (const n of [0, 1, 2]) for (const [i, piece] of cut(n).entries()) if (n || i !== lost) { const o = j.push(piece); if (o) heard.push(o.steps[0].n); }
+    assert.deepEqual(heard, [1, 2], `piece ${lost} lost`);
+  }
+});
+
+test('an error of the app is heard at once and in its own words, an unknown command is not an error', async () => {
+  const says = (error) => new PaperDoor((x, d) => d.show({ error }));
+  await assert.rejects(says('no such shortcut').start({ cmd: 'run', id: 'x' }), /refused "run": no such shortcut/);
+  await assert.rejects(says('no such brain').brain({ url: 'u', model: 'm' }), /refused "brain": no such brain/);
+  assert.deepEqual(await says('nothing to save').save(), { error: 'nothing to save' });
+  assert.equal(await says('unknown cmd: save').save(), null);
+});
+
 test('reads the ending from any JSON writer', () => {
   const e = (type) => tidyState({ phase: 'Finished', ending: { type, text: 'x' } }).ending.type;
   assert.equal(e('dev.phoneagent.core.contract.Ending.NotDone'), 'notdone');

@@ -122,7 +122,10 @@ export class Runner {
       open: async (e, url) => { await perform(e, [{ open: this.link(url) }]); },
       web: async (e, [page, fields]) => { await fetch(this.web.url + page, { method: 'POST', body: new URLSearchParams(fields), redirect: 'manual' }); },
       /** [id, label, value]: one of the owner's own details, stored in the app. */
-      detail: async (e, [id, label, value]) => { if (!await this.door.detail(id, label, value)) throw new Skipped('the app did not answer the debug command "detail"'); },
+      detail: async (e, [id, label, value]) => {
+        const got = await this.door.detail(id, label, value);
+        if (!got || got.error) throw new Skipped(got ? `the app refused "detail": ${got.error}` : 'the app did not answer the debug command "detail"');
+      },
       brain_down: async (e, down) => { if (this.script) this.script.down = down; },
     };
   }
@@ -212,11 +215,12 @@ export class Runner {
     const first = await this.look(), taught = await this.#go({ cmd: 'say', text: lesson.say }, lesson, first);
     const verdict = judge(lesson, first, taught.after, taught.run);
     if (!verdict.pass) return { before: first, ...taught, verdict: { ...verdict, problems: verdict.problems.map((p) => `the first time: ${p}`) } };
-    const saved = await this.door.save();
+    const saved = await this.door.save(), failed = (problem) => ({ before: first, ...taught, verdict: { pass: false, falseDone: false, unsaid: false, problems: [problem] } });
+    if (saved?.error) return failed(`the finished task could not be saved: ${saved.error}`);
     if (!saved?.id) return { skipped: 'the app did not answer the debug command "save"' };
     record.shortcut = { sentence: saved.sentence, blanks: (saved.blanks ?? []).map((b) => b.name) };
     const lost = Object.keys(task.values).filter((v) => !(saved.blanks ?? []).some((b) => b.usual === v));
-    if (lost.length) return { before: first, ...taught, verdict: { pass: false, falseDone: false, unsaid: false, problems: [`the saved shortcut has no blank for ${lost.join(', ')}`] } };
+    if (lost.length) return failed(`the saved shortcut has no blank for ${lost.join(', ')}`);
     // Blanks have names of the app's choosing, so they are found by the word they had the first time.
     const fill = (words) => JSON.stringify(Object.fromEntries(saved.blanks.filter((b) => b.usual in words).map((b) => [b.name, words[b.usual]])));
     let result;

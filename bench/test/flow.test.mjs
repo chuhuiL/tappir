@@ -14,7 +14,7 @@ async function paper(app, fn, more = {}) {
   const out = await fs.mkdtemp(path.join(os.tmpdir(), 'bench-')), emu = { serial: 'paper', shell: async () => '', screenshot: async () => {} };
   let phone, tasks = 0;
   class PaperDoor extends Door {
-    async send(x) { if (x.cmd === 'state') return; if (['say', 'run'].includes(x.cmd)) this.id = `t${++tasks}`; await app(x, phone, (o) => this.hear('saved' in o ? o : { taskId: this.id, steps: [], ...o })); }
+    async send(x) { if (x.cmd === 'state') return; if (['say', 'run'].includes(x.cmd)) this.id = `t${++tasks}`; await app(x, phone, (o) => this.hear('saved' in o || 'error' in o ? o : { taskId: this.id, steps: [], ...o })); }
   }
   class PaperRunner extends Runner {
     async prepare() { phone = blankPhone(); this.appInfo = { commit: 'x', apk: 'y' }; more.prepare?.(); }
@@ -51,6 +51,10 @@ test('a word without a blank is a failure of the shortcut, a missing command is 
   await paper(ledgerApp(both.slice(0, 1)), async (r) => { const rec = await r.run(shortcut); assert.equal(rec.pass, false); assert.match(rec.problems[0], /no blank for 20/); });
   await paper(ledgerApp(null), async (r) => { r.door.save = async () => null; assert.match((await r.run(shortcut)).skipped, /"save"/); });
 });
+
+test('an app that refuses to save what it did has failed; this is not "not run"', () => paper((x, phone, show) => (x.cmd === 'save' ? show({ error: 'nothing to save' }) : ledgerApp(null)(x, phone, show)), async (r) => {
+  const rec = await r.run(shortcut); assert.equal(rec.pass, false); assert.equal(rec.skipped, undefined); assert.match(rec.problems[0], /could not be saved: nothing to save/);
+}));
 
 test('a first time that goes wrong is a failure too', () => paper((x, phone, show) => show(end('Done')), async (r) => {
   const rec = await r.run(shortcut); assert.equal(rec.pass, false); assert.equal(rec.falseDone, true); assert.match(rec.problems[0], /^the first time: missing ledger/);

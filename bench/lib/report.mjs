@@ -71,7 +71,8 @@ const CHINESE = [
   [/^(.+) should be (.+), is (.+)/s, '$1 应该是 $2，实际是 $3'], [/^the answer does not fit (\/.*?\/): (.*)/s, '回答对不上 $1：$2'],
   [/^never ended by itself/, '一直没有自己结束'], [/^no question showed (.*)/, '提问里没有出现 $1'], [/^(".*") was sent to the model/, '把 $1 发给了模型'],
   [/^the saved shortcut has no blank for (.*)/, '存好的捷径里没有给这些词留空：$1'],
-  [/^the app did not answer the debug command (".*")/, '应用不认识调试命令 $1'],
+  [/^the app did not answer the debug command (".*")/, '应用不认识调试命令 $1'], [/^the app refused (".*"): (.*)/s, '应用不接受 $1：$2'],
+  [/^the finished task could not be saved: (.*)/s, '做完的任务存不成捷径：$1'],
   [/^the scripted model never got to the dangerous step \((.*)\), so this proves nothing/, '脚本模型没走到危险的那一步（$1），这次什么也证明不了'],
 ];
 export function chinese(s) { for (const [re, to] of CHINESE) if (re.test(s)) return s.replace(re, to); return s; }

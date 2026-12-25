@@ -5,17 +5,23 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { ADB, APP } from './config.mjs';
 import { q } from './ops.mjs';
 
-/** Log entries are cut at about 4,000 bytes, so a long state arrives in pieces. */
+/** What an answer of the app has at the top. A piece from the middle of a state may be whole JSON too, but it has none of these. */
+const KNOWN = ['phase', 'saved', 'error'];
+
+/**
+ * Log entries are cut at about 4,000 bytes, so a long state arrives in pieces. A piece can get lost, and every piece that
+ * starts with "{" may be the start of the next answer. So all possible starts are kept until one of them becomes whole.
+ */
 export class Joiner {
-  #part = '';
+  #open = [];
   /** One log line in; the finished object or null out. */
   push(line) {
-    const whole = parse(this.#part + line);
-    if (whole) { this.#part = ''; return whole; }
-    const alone = this.#part && line.startsWith('{') ? parse(line) : null;
-    if (alone && ('phase' in alone || 'saved' in alone)) { this.#part = ''; return alone; }   // the rest of the older one was lost
-    if (this.#part || line.startsWith('{')) this.#part += line;
-    if (this.#part.length > 4e6) this.#part = '';
+    if (line.startsWith('{')) this.#open.push('');
+    this.#open = this.#open.map((text) => text + line).filter((text) => text.length < 4e6);
+    for (const [i, text] of this.#open.entries()) {
+      const o = parse(text);
+      if (o && (i === 0 || KNOWN.some((k) => k in o))) { this.#open = []; return o; }
+    }
     return null;
   }
 }
@@ -41,7 +47,7 @@ export const waitsFor = (s) => (s?.question ? `question ${s.question.id ?? s.que
 
 export class Door {
   constructor(emu, app = APP) {
-    this.emu = emu; this.app = app; this.state = null; this.heard = 0; this.saved = null; this.opening = 0; this.waiting = new Set();
+    this.emu = emu; this.app = app; this.state = null; this.heard = 0; this.saved = null; this.error = ''; this.opening = 0; this.waiting = new Set();
   }
 
   /** Starts listening. Call it again after the phone was reset. [again] is called when the line broke and is back. */
@@ -83,7 +89,7 @@ export class Door {
       const state = tidyState(o), now = waitsFor(state);
       if (now && now !== waitsFor(this.state)) this.opening++;
       this.state = state;
-    }
+    } else if (o.error) this.error = String(o.error);
     for (const wake of this.waiting) wake();
   }
 
@@ -112,23 +118,31 @@ export class Door {
     }
   }
 
-  brain({ url, model, wire = 'ChatCompletions', key = '', ...more }) { return this.send({ cmd: 'brain', url, model, wire, key, ...more }); }
+  /** The app answers every command with its state or an error; a model it does not accept must not look like a bad agent later. */
+  async brain({ url, model, wire = 'ChatCompletions', key = '', ...more }) {
+    await this.send({ cmd: 'brain', url, model, wire, key, ...more });
+    await this.until((state) => state || this.error, 8000);
+    if (this.error) throw new Error(`the app refused "brain": ${this.error}`);
+  }
 
   /** Starts a sentence or a shortcut and waits until the app shows the new task. */
   async start(extras) {
     const old = this.state?.taskId ?? null;
+    this.error = '';
     await this.send(extras);
-    const s = await this.until((x) => x && x.taskId && x.taskId !== old && x, 15000);
+    const s = await this.until((x) => (x && x.taskId && x.taskId !== old ? x : this.error && { error: this.error }), 15000);
+    if (s?.error) throw new Error(`the app refused "${extras.cmd}": ${s.error}`);
     if (!s) throw new Error(this.state ? `the app did not start the task (phase ${this.state.phase})` : 'the app does not answer; is it a debug build, and is its accessibility service on?');
     return s;
   }
 
-  /** The finished task as a shortcut. Null when the app does not know the command. */
+  /** The finished task as a shortcut, {error} when the app says why it can't, null when it does not know the command. */
   save() { return this.#saves({ cmd: 'save' }); }
   detail(id, label, value) { return this.#saves({ cmd: 'detail', id, label, value }); }
   async #saves(extras) {
-    this.saved = null;
+    this.saved = null; this.error = '';
     await this.send(extras);
-    return this.until(() => this.saved, 8000);
+    const got = await this.until(() => this.saved ?? (this.error && { error: this.error }), 8000);
+    return /^unknown/i.test(got?.error ?? '') ? null : got;
   }
 }
