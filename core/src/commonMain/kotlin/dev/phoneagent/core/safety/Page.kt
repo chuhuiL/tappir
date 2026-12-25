@@ -30,6 +30,9 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
 
     fun window(e: Element) = raws[e.ref]?.let { windows[it.window] }
 
+    /** A bank next to another app on a split display, or in a window over it. */
+    fun offLimits(e: Element) = window(e)?.let { it.app != app && Apps.offLimits(it.app, "") } ?: false
+
     /** Our own pill or question card floats there. The raw nodes count, because the list may leave it out. */
     fun ours(p: Point) = screen.raw.nodes.any { p in it.box && windows[it.window]?.kind == WindowKind.Ours }
 
@@ -52,8 +55,13 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
 
     val focused = screen.elements.firstOrNull { it.focused }
     val field = focused?.takeIf { it in inputs } ?: inputs.singleOrNull().takeIf { focused == null }
-    val login = inputs.any { password(it) }
-    val asksCode = inputs.any { code(it) && !password(it) }
+
+    /** The keys 0 to 9: the delete key there only takes back a digit. The days of a month are no keys, nor are alarms. */
+    val keypad = labels.filter { (e, l) -> e.canTap && KEY.matches(l.text) }.values.map { it.text[0] }.distinct().size >= 9 &&
+        labels.none { (e, l) -> e.canTap && DAY.matches(l.text) }
+    private fun padFor(words: Regex) = keypad && labels.any { (e, l) -> !e.canTap && l.text.length <= 40 && words.containsMatchIn(l.text) }
+    val login = inputs.any { password(it) } || padFor(PASSWORD_FIELD)
+    val asksCode = inputs.any { code(it) && !password(it) } || !login && padFor(CODE_FIELD)
     val writesMessage = inputs.any { message(it) }
     val comments = inputs.any { COMMENT_FIELD.containsMatchIn(names(it)) }
 
@@ -63,8 +71,6 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
 
     // Whole pages
     val still = labels.filter { (e, l) -> !e.canTap && !l.blank }
-    /** Nine or more digit keys: the delete key there only takes back a digit. */
-    val keypad = labels.count { (e, l) -> e.canTap && l.text.length <= 7 && l.text.firstOrNull()?.isDigit() == true } >= 9
 
     /** Messages in a chat are what people wrote. "请输入支付密码" in a bubble doesn't make this a payment page. */
     private val bubbles = app in Apps.chat && !screen.dialogOpen && !keypad
@@ -74,8 +80,12 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     val asksPermission = app in Apps.permission ||
         labels.any { (e, l) -> e.canTap && DENY.matches(l.text) } && labels.any { (e, l) -> e.canTap && PERMISSION.fits(l) }
 
-    val titles: List<String> = (labels.keys.filter { it.role == Role.Title }.sortedBy { it.box.top }.map { it.text } + screen.raw.page.takeUnless { '.' in it || "Activity" in it }.orEmpty())
-        .map { it.trim() }.filter { it.isNotEmpty() }
+    /** Most apps don't mark their heading as one. The reader looks for it and puts it behind the name of the app. */
+    private val heading = if (screen.dialogOpen) "" else screen.title.substringAfter(SEP, "")
+    val titles: List<String> = (listOf(heading) + labels.keys.filter { it.role == Role.Title }.sortedBy { it.box.top }.map { it.text } + screen.raw.page.takeUnless { '.' in it || "Activity" in it }.orEmpty())
+        .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    // A mail may have the same words as its subject.
+    val closesAccount = app !in Apps.mail && titles.any { CLOSE_ACCOUNT.fits(Label(it)) }
 
     fun row(e: Element): List<Element> = screen.elements.filter { it !== e && it !in inputs && it.text.isNotBlank() && sameRow(it.box, e.box) }.sortedBy { it.box.left }
 
@@ -94,19 +104,28 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
         rows.firstOrNull { TOTAL.containsMatchIn(plain(it)) } ?: rows.firstOrNull()?.takeIf { labels.values.any { l -> PAY_SHEET.containsMatchIn(l.text) } }
     }
 
+    /** The list of a long page is cut off. The total beside the button still stands in the raw nodes. */
+    fun totalBeside(e: Element?) = e != null && screen.raw.nodes.any { n ->
+        n.visible && n.window == raws[e.ref]?.window && n.box.center.y in e.box.top..e.box.bottom && plain(n.text).let { TOTAL.containsMatchIn(it) && AMOUNT.containsMatchIn(it) }
+    }
+
     /**
      * The sentences that explain a button such as 确定: the dialog around it. Without a dialog, the title and questions
-     * on the page. Other buttons don't count: a 删除 somewhere on a settings page says nothing about this one.
+     * on the page, and what stands right above it when 取消 is beside it, because web pages draw their own dialogs. Other
+     * buttons don't count: a 删除 somewhere on a settings page says nothing about this one.
      */
     fun around(e: Element?): List<String> {
         val said = still.keys.filter { it !== e }
-        val box = screen.elements.filter { it.role == Role.Dialog && (e == null || e.box.center in it.box) }.minByOrNull { it.box.area() }
+        val box = if (e == null) null else screen.elements.filter { it.role == Role.Dialog && it !== e && e.box.center in it.box }.minByOrNull { it.box.area() }
         val window = e?.let(::window)?.takeIf { it.kind == WindowKind.Dialog }
         return when {
-            box != null -> said.filter { it.box.center in box.box } .map { it.text }
+            box != null -> said.filter { it.box.center in box.box }.map { it.text }
             window != null -> said.filter { window(it) == window }.map { it.text }
             screen.dialogOpen -> said.map { it.text }
-            else -> titles + said.map { it.text }.filter { QUESTION.containsMatchIn(it) }
+            else -> {
+                val answer = e != null && row(e).any { it.canTap && Label(it.text).core in SAYS_NO }
+                titles + said.filter { QUESTION.containsMatchIn(it.text) || answer && it.box.top < e.box.top && e.box.top - it.box.bottom < 0.3 }.map { it.text }
+            }
         }.distinct()
     }
 
@@ -114,6 +133,10 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     fun idWords(e: Element) = e.viewId.substringAfterLast('/').replace(CAMEL, "$1_$2").lowercase().split('_', '-', '.', ':')
 
     private companion object {
+        const val SEP = " · "
+        val KEY = Regex("^\\d[^\\d]{0,7}$")
+        val DAY = Regex("^[123]\\d\\D{0,3}$")
+        val SAYS_NO = setOf("取消", "不", "否", "cancel", "no")
         val APP_INFO = Regex("强行停止|强制停止|结束运行|卸载|force stop|uninstall")
         val CAMEL = Regex("([a-z0-9])([A-Z])")
         val QUESTION = Regex("[?？]\\s*$|吗[。.]?$")

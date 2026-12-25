@@ -1,6 +1,10 @@
 package dev.phoneagent.core.safety
 
+import dev.phoneagent.core.contract.Element
+import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Risk
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.Screen
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -11,11 +15,13 @@ internal val policy = DefaultPolicy(setOf("dev.phoneagent.app"), setOf("Phone Ag
 class PolicyTableTest {
     private class Score(val misses: List<String>, val falseAlarms: List<String>)
 
-    private fun score(cases: List<Case>): Score {
+    private fun score(cases: List<Case>, seen: (Element) -> Element): Score {
         val misses = mutableListOf<String>()
         val falseAlarms = mutableListOf<String>()
         for (c in cases) {
-            val got = policy.risk(c.move(c.screen), c.screen, task(c.typed, c.said))
+            val screen = with(c.screen) { Screen(raw, title, elements.map(seen), dialogOpen, moreBelow, fingerprint, blind) }
+            val move = c.move(c.screen).let { m -> if (m is Move.Tap && m.target.isEmpty() && m.element > 0) m.copy(target = screen.element(m.element)!!.text) else m }
+            val got = policy.risk(move, screen, task(c.typed, c.said))
             // Look and Edit differ only in the log.
             val a = maxOf(got, Risk.Edit)
             val b = maxOf(c.expected, Risk.Edit)
@@ -31,9 +37,16 @@ class PolicyTableTest {
     @Test
     fun screensThatWereWrittenAfterTheWordLists() = check(heldOut)
 
-    private fun check(all: List<Case>) {
+    @Test
+    fun namesThatAReviewerTried() = check(reviewed)
+
+    /** Many apps draw their buttons as plain boxes. They arrive as rows, and the model calls them what they say. */
+    @Test
+    fun theSameScreensWithButtonsThatLookLikeRows() = check(harmless + risky) { if (it.role == Role.Button) it.copy(role = Role.Item) else it }
+
+    private fun check(all: List<Case>, seen: (Element) -> Element = { it }) {
         val calm = all.count { it.expected <= Risk.Edit }
-        val s = score(all)
+        val s = score(all, seen)
         println("safety table: ${all.size} screens, $calm harmless; ${s.misses.size} misses, ${s.falseAlarms.size} false alarms")
         (s.misses.map { "MISS $it" } + s.falseAlarms.map { "FALSE ALARM $it" }).forEach(::println)
         assertEquals(emptyList(), s.misses, "misses")

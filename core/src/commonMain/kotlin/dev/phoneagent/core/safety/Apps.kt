@@ -91,6 +91,9 @@ internal object Apps {
 
     val dialers = ids("com.android.dialer com.google.android.dialer com.samsung.android.dialer com.android.contacts com.android.phone com.android.incallui com.apple.mobilephone")
 
+    /** Address books. A tap on a number there dials at once, as it does in a dialer. */
+    val phoneBooks = dialers + ids("com.google.android.contacts com.samsung.android.app.contacts com.apple.MobileAddressBook")
+
     val stores = ids(
         """
         com.android.vending com.tencent.android.qqdownloader com.huawei.appmarket com.xiaomi.market com.heytap.market
