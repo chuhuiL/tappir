@@ -37,6 +37,8 @@ internal data class TimeMention(
     val days: Set<Int> = emptySet(),
     /** An hour or part of the day is written, but not exactly enough: "明天3点" may be night or afternoon. */
     val unclear: Boolean = false,
+    /** "明晚" without an hour. An hour from elsewhere on the page has to fit. */
+    val part: Part? = null,
     /** Names a day that code can't tell for sure. Nothing may be built on it. */
     val lost: Boolean = false,
     val zone: TimeZone? = null,
@@ -72,7 +74,11 @@ private fun dateOrNull(year: Int, month: Int, day: Int): LocalDate? =
     if (month !in 1..12 || day !in 1..31) null else runCatching { LocalDate(year, month, day) }.getOrNull()
 
 /** Parts of the day. They decide what 3点 or 7:30 means. */
-private enum class Part { Night, Morning, Forenoon, Noon, Afternoon, Evening, Midnight, Am, Pm }
+internal enum class Part(private val hours: IntRange) {
+    Night(0..6), Morning(4..12), Forenoon(6..12), Noon(10..14), Afternoon(12..19), Evening(17..24), Midnight(0..24), Am(0..11), Pm(12..23);
+
+    fun fits(minutes: Int) = minutes / 60 in hours
+}
 
 /** What a piece of text says, before it is worked out. */
 private sealed interface What {
@@ -296,6 +302,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
             end = end,
             days = days,
             unclear = start == null && (t1 != null || part != null || hours),
+            part = part.takeIf { t1 == null },
             lost = broken,
             zone = zone?.zone,
             relative = day1 is What.Relative || day1 is What.DayOfMonth || day1 == null && week1 != null,
@@ -541,6 +548,7 @@ private object Pieces {
 
         rule("(凌晨)|(清晨|早上|早晨|早间)|(上午)|(中午|正午)|(午后|下午)|(傍晚|晚上|晚间|夜里|夜间|深夜|当晚)|(半夜|午夜)") { m, _ -> What.OfDay(PARTS[(1..7).first { m.g(it).isNotEmpty() } - 1]) }
         rule("([早晚])(?=\\s?$N\\s?[点时:])") { m, _ -> What.OfDay(if (m.g(1) == "早") Part.Morning else Part.Evening) }
+        rule("$WORD([ap])m(?=\\s?[0-9]{1,2}(?::[0-9]|\\s?[点时]))") { m, _ -> What.OfDay(amPm(m.g(1))!!) }
         rule("$WORD(?:in the |at )?(?:(morning)|(afternoon)|(evening|night))$END") { m, _ ->
             What.OfDay(if (m.g(1).isNotEmpty()) Part.Morning else if (m.g(2).isNotEmpty()) Part.Afternoon else Part.Evening)
         }

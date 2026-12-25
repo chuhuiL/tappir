@@ -46,7 +46,7 @@ class DetailsFill {
             val found = byCode(f, usable, invoice)
             when {
                 found == null -> Unit
-                found.size == 1 || f.kind in BOTH -> chosen[f] = found
+                found.size == 1 || f.kind in BOTH && found.distinctBy { it.label }.size == found.size -> chosen[f] = found
                 else -> choices[f] = found
             }
         }

@@ -131,8 +131,8 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
     /** Does the date [d] belong to the hour [t]? Only when it is the closest date before it, or the only one around. */
     fun belong(d: TimeMention, t: TimeMention): Boolean {
         if (d.date == null || !nothingBetween(d.spot, t.spot, d.date)) return false
-        // "明晚" and "凌晨2点": the night after or the night before?
-        if (d.unclear && t.start != null && t.start < 6 * 60) return false
+        // "12月31日晚上的演出，8:00开始" is not at eight in the morning. "明晚" and "凌晨2点" can be two nights.
+        if (d.part != null && t.start != null && !d.part.fits(t.start)) return false
         if (d.line == t.line || d.line < t.line) return true
         val before = times.lastOrNull { it.line < t.line && (it.date != null || it.lost) }
         return before == null || before.date == d.date
@@ -159,7 +159,7 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
     /** The one date around a time without a date, or null when there are none or several. */
     fun dateNear(t: TimeMention, reach: Int): TimeMention? {
         val near = times.filter { it.line - t.line in -reach..reach && (it.date != null || it.lost) }
-        return near.firstOrNull()?.takeIf { d -> near.all { it.date == d.date && !it.lost } }
+        return near.firstOrNull()?.takeIf { d -> near.all { it.date == d.date && !it.lost && belong(it, t) } }
     }
 
     /** Words for an entry when the model gave none that are on the page: the rest of the line, or a line close by. */
