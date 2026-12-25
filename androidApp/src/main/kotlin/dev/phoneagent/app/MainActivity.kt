@@ -1,6 +1,7 @@
 package dev.phoneagent.app
 
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
         return super.dispatchTouchEvent(event)
     }
 
+    @SuppressLint("RestrictedApi") // Lint takes a method of every Activity for a private one of androidx.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         shell.hand.key(event.deviceId, SystemClock.uptimeMillis())
         return super.dispatchKeyEvent(event)
