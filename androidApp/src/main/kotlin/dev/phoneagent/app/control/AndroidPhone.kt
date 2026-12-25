@@ -267,20 +267,21 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         return finger(Stroke(x, y, x, y), if (long) Fingers.HOLD_MS else Fingers.TAP_MS, display, go)
     }
 
+    /**
+     * The gate looks again without a picture just before a move. Then what stood there must still stand there. Where the
+     * list says nothing about the place, as in WeChat or on a map, it must look as it did on the last picture before.
+     */
     private suspend fun looksTheSame(a: Approved, at: Point, display: Display): Boolean {
         val look = remembered(a.screen.look) ?: return false
         if (display.app != look.app) return false
-        // The gate looks again without a picture just before a move. The place was chosen on the last picture before that.
-        val before = look.outline ?: synchronized(looks) {
+        val there = look.tree.nodes.filter { it.raw.visible && at in it.raw.box }.minByOrNull { it.area.size }
+        val named = there != null && there.area.size * 10 < display.area.size
+        val before = look.outline ?: if (named) null else synchronized(looks) {
             looks.firstOrNull { it.number < look.number && it.outline != null }?.takeIf { it.app == look.app }?.outline
         }
-        if (before != null) {
-            val now = shots.take(display) ?: return false
-            return shots.encode(now, secrets(look.tree)).outline.sameAround(before, at.x, at.y)
-        }
-        // There is no picture. Then what stood there must still stand there.
-        val there = look.tree.nodes.filter { it.raw.visible && at in it.raw.box }.minByOrNull { it.area.size } ?: return false
-        return find(a, there.raw.ref) != null
+        if (before == null) return there != null && find(a, there.raw.ref) != null
+        val now = shots.take(display) ?: return false
+        return shots.encode(now, secrets(look.tree)).outline.sameAround(before, at.x, at.y)
     }
 
     private suspend fun finger(stroke: Stroke, ms: Long, display: Display, go: () -> Boolean): Touch {

@@ -105,6 +105,23 @@ class OutlineTest {
         assertTrue(page(0).sameAround(page(0) { x, y -> x == 45 && y in 98..102 }, 0.5, 0.5))
     }
 
+    /** Rows of 12 cells with a name on the left and nothing in the middle. [names] tells which cells of a name are dark. */
+    private fun list(shift: Int = 0, badge: Boolean = false, names: (Int) -> Int) = Outline(
+        90, 200, ByteArray(90 * 200) { i ->
+            val (x, y) = i % 90 to i / 90 + shift
+            val dark = y % 12 in 4..7 && x in 4..24 && (names(y / 12) shr (x / 4 + y % 2)) % 2 == 1
+            (if (dark || badge && x in 80..82 && i / 90 in 99..101) 120 else 255).toByte()
+        },
+    )
+
+    @Test fun `in the empty middle of a row its name decides`() {
+        val before = list { it * 37 }
+        assertTrue(list { it * 37 }.sameAround(before, 0.5, 0.5))
+        assertTrue(list(badge = true) { 63 }.sameAround(list { 63 }, 0.5, 0.5), "a badge has come up at the end of the row")
+        assertFalse(list(shift = 6) { it * 37 }.sameAround(before, 0.5, 0.5), "moved by half a row")
+        assertFalse(list { (it + 1) * 37 }.sameAround(before, 0.5, 0.5), "another chat has taken this place")
+    }
+
     @Test fun `nothing but black proves nothing`() {
         val forbidden = Outline(90, 200, ByteArray(90 * 200) { i -> (if (i / 90 < 10) 200 else 0).toByte() })
         assertTrue(forbidden.black)
