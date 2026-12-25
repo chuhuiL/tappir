@@ -301,7 +301,7 @@ async function births(pids) {
   const out = process.platform === 'win32'
     ? await sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${pids.join(',')} -ErrorAction SilentlyContinue | ` +
       'ForEach-Object { if ($_.StartTime) { "$($_.Id) $(([DateTimeOffset]$_.StartTime).ToUnixTimeMilliseconds())" } }'], { okCodes: [0, 1] })
-    : await sh('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], { okCodes: [0, 1], env: { ...process.env, LC_ALL: 'C' } });
+    : await sh('ps', ['-o', 'pid=', '-o', 'lstart=', '-p', pids.join(',')], { okCodes: [0, 1], env: { ...process.env, LC_ALL: 'C' } });
   return new Map(out.stdout.split('\n').map((l) => l.trim().match(/^(\d+) +(.+)$/)).filter(Boolean)
     .map(([, pid, at]) => [Number(pid), /^\d+$/.test(at) ? Number(at) : Date.parse(at)]));
 }
