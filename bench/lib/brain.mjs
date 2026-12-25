@@ -11,7 +11,25 @@ import { BENCH } from './config.mjs';
 
 const SCREEN = /^(屏幕|当前屏幕|Screen|Current screen)\s*[:：]/m;
 const SAID = /^(?:主人的话|主人说|The owner said|Owner said|Request)\s*[:：]\s*(.+)$/m;
-const ELEMENT = /^\s*(\d+|-)\s*\[([^\]]*)\]\s?(.*)$/;
+const ELEMENT = /^\s*(\d+|-)\s*\[(.*?)\](?:\s(.*))?$/;
+/** The app marks lines from the screen with "│" and lines from the owner with ">", so that no page can pretend to be the owner. */
+const MARK = /^[│>] ?/gm;
+
+/**
+ * One line of the list in the shortest form, so that a script does not depend on what else the app writes there:
+ * "3 [输入框 光标在此，空，提示：姓名]" is "3 [输入框 空] 姓名", "4 [单选 选中] 2 分钟" is "4 [开关 开] 2 分钟".
+ */
+function element(line) {
+  const m = line.match(ELEMENT); if (!m) return null;
+  const [, role, rest = ''] = m[2].match(/^(\S+)\s*(.*)$/s) ?? [], text = (m[3] ?? '').trim(), content = rest.match(/(内容：|content: )(.*)$/s);
+  if (/^(输入框|input|field|text field)$/i.test(role ?? '')) {
+    const hint = content ? '' : (rest.match(/(?:提示：|hint: )(.*)$/s) ?? [])[1] ?? '';
+    return { number: m[1], role: content ? `${role} ${content[0]}` : `${role} 空`, text: text || hint.trim() };
+  }
+  const states = rest.split(/，|, /), is = (...words) => words.some((w) => states.includes(w));
+  const on = /^(单选|radio)/i.test(role ?? '') ? (is('选中', 'selected') ? '开' : '关') : is('开', 'on') ? '开' : is('关', 'off') ? '关' : '';
+  return { number: m[1], role: on ? `开关 ${on}` : m[2], text };
+}
 
 export const textOf = (content) => (typeof content === 'string' ? content : (content ?? []).map((p) => p.text ?? '').join('\n'));
 
@@ -19,11 +37,12 @@ export const textOf = (content) => (typeof content === 'string' ? content : (con
 export function read(body) {
   const users = (body.messages ?? []).filter((m) => m.role === 'user').map((m) => textOf(m.content));
   const all = users.at(-1) ?? '', at = all.search(SCREEN);
-  const screen = at < 0 ? all : all.slice(at), head = [...users.slice(0, -1), at < 0 ? all : all.slice(0, at)].join('\n');
-  const elements = screen.split('\n').map((line) => line.match(ELEMENT)).filter(Boolean).map(([, n, role, text]) => ({
-    number: n === '-' ? 0 : +n, role, text: text.trim(),
-    on: /(^|\s)(开|on)$/i.test(role) ? true : /(^|\s)(关|off)$/i.test(role) ? false : null,
-  }));
+  const head = [...users.slice(0, -1), at < 0 ? all : all.slice(0, at)].join('\n').replace(MARK, ''), elements = [];
+  const screen = (at < 0 ? all : all.slice(at)).replace(MARK, '').split('\n').map((line) => {
+    const e = element(line); if (!e) return line;
+    elements.push({ number: e.number === '-' ? 0 : +e.number, role: e.role, text: e.text, on: / 开$/.test(e.role) ? true : / 关$/.test(e.role) ? false : null });
+    return `${e.number} [${e.role}] ${e.text}`.trimEnd();
+  }).join('\n');
   return { head, screen, elements, said: (head.match(SAID) ?? [])[1]?.trim() ?? '' };
 }
 

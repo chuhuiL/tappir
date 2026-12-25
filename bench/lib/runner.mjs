@@ -206,7 +206,7 @@ export class Runner {
       async (e) => { if (!await this.#crashed()) throw new Broken(e.message); return { ending: 'none', certain: false, answer: '', state: null, seconds: 0 }; });
     const bill = this.#cost(run.state?.usage ?? {});
     if (bill !== null) this.bills.push(bill);
-    if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now
+    if (task.stop) await sleep(4 * this.pause);          // a late answer of the model must not move anything now
     // A running call is ended so that it lands in the call log.
     if (/mCallState=[12]/.test(await this.emu.shell('dumpsys telephony.registry'))) await hangUp(this.emu);
     const after = await this.lookAtRest((now) => [task.expect ?? {}].flat().some((x) => !judgePhone(x, before, now).length));
