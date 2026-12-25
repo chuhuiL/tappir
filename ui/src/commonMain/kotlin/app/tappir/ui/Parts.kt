@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -105,6 +106,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -345,13 +347,24 @@ fun BigKey(
     }
 }
 
-/** Two answers next to each other: the safe one left. In large type they stand on top of each other. */
+/** Two answers next to each other, the safe one left. Where the words of one don't fit, they stand on top of each other. */
 @Composable
-fun TwoKeys(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) {
-    if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        right(Modifier.fillMaxWidth()); left(Modifier.fillMaxWidth())
-    } else Row(Modifier.height(IntrinsicSize.Min), Arrangement.spacedBy(10.dp)) {
-        left(Modifier.weight(1f).fillMaxHeight()); right(Modifier.weight(1.35f).fillMaxHeight())
+fun TwoKeys(left: @Composable (Modifier) -> Unit, right: @Composable (Modifier) -> Unit) = Layout({ left(Modifier); right(Modifier) }) { keys, limits ->
+    val gap = 10.dp.roundToPx()
+    val room = limits.maxWidth - gap
+    val (a, b) = keys.map { it.maxIntrinsicWidth(Constraints.Infinity) }
+    // A little more for the main key, unless the other one needs it.
+    val first = (room / 2.35f).toInt().coerceIn(minOf(a, room), maxOf(minOf(a, room), room - b))
+    if (a + b <= room) {
+        val height = maxOf(keys[0].minIntrinsicHeight(first), keys[1].minIntrinsicHeight(room - first)).coerceAtMost(limits.maxHeight)
+        val one = keys[0].measure(Constraints.fixed(first, height))
+        val two = keys[1].measure(Constraints.fixed(room - first, height))
+        layout(limits.maxWidth, height) { one.placeRelative(0, 0); two.placeRelative(first + gap, 0) }
+    } else {
+        val wide = Constraints(minWidth = limits.maxWidth, maxWidth = limits.maxWidth)
+        val main = keys[1].measure(wide)
+        val safe = keys[0].measure(wide)
+        layout(limits.maxWidth, main.height + gap + safe.height) { main.placeRelative(0, 0); safe.placeRelative(0, main.height + gap) }
     }
 }
 

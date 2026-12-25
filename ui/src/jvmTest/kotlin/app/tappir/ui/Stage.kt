@@ -2,8 +2,12 @@ package app.tappir.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -13,11 +17,11 @@ import androidx.compose.ui.unit.Density
 import app.tappir.core.contract.Clock
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.TextFiles
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import dev.chrisbanes.haze.glass.GlassAccessibilitySettings
 import dev.chrisbanes.haze.glass.LocalGlassAccessibilitySettings
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 
 class MemoryFiles(val files: MutableMap<String, String> = mutableMapOf()) : TextFiles {
     override suspend fun read(name: String) = files[name]
@@ -52,6 +56,7 @@ fun onStage(
     glass: Boolean = false,
     act: suspend SkikoComposeUiTest.() -> Unit,
 ) = runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f, fontScale)) {
+    stage = this
     val files = MemoryFiles(mutableMapOf(PastTasks.FILE to PastTasks.encode(past)))
     val tasks = PastTasks(ports.agent, CoroutineScope(Dispatchers.Unconfined), files, clock)
     val font = pictureFont(ports.lang.value)
@@ -60,4 +65,21 @@ fun onStage(
     }
     waitForIdle()
     act()
+}
+
+
+@OptIn(ExperimentalTestApi::class)
+private lateinit var stage: SkikoComposeUiTest
+
+/** Scrolls as an owner would: until it lies clear of the keys that float over the page. A finger can't press what is under them. */
+@OptIn(ExperimentalTestApi::class)
+fun SemanticsNodeInteraction.reach(): SemanticsNodeInteraction {
+    performScrollTo()
+    fun edge(tag: String) = stage.onAllNodesWithTag(tag).fetchSemanticsNodes().lastOrNull()?.boundsInRoot
+    val at = fetchSemanticsNode().boundsInRoot
+    val by = maxOf(0f, at.bottom + 8 - (edge("floating")?.top ?: Float.MAX_VALUE)).takeIf { it > 0 } ?: minOf(0f, at.top - 8 - (edge("navigation")?.bottom ?: 0f))
+    val page = generateSequence(fetchSemanticsNode()) { it.parent }.lastOrNull { SemanticsActions.ScrollBy in it.config }
+    if (by != 0f) page?.config?.get(SemanticsActions.ScrollBy)?.action?.invoke(0f, by)
+    stage.waitForIdle()
+    return this
 }

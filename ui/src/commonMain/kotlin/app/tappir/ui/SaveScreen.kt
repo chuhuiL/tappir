@@ -175,7 +175,7 @@ private fun SentenceWithSwitches(form: Shortcut, isNew: Boolean, onChange: (Shor
                 Row(Modifier.bleed(16.dp).fillMaxWidth().heightIn(min = 56.dp)
                     .toggleable(blank.asked, remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Switch) { update(blank, it) }.padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    if (LocalDensity.current.fontScale > 1.3f) Column(Modifier.weight(1f)) {
+                    if (LocalDensity.current.fontScale >= 1.3f || blank.usual.length > 16) Column(Modifier.weight(1f)) {
                         Text(blank.name, color = tone.text, style = type.body)
                         if (blank.usual.isNotEmpty()) Note(blank.usual)
                     } else {

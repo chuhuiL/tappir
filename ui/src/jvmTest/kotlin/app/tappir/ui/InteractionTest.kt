@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -33,15 +32,15 @@ import app.tappir.core.contract.Settings
 import app.tappir.core.contract.SetupStep
 import app.tappir.core.contract.SetupStepId
 import app.tappir.core.contract.Trigger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class InteractionTest {
@@ -141,7 +140,7 @@ class InteractionTest {
         tap("存成快捷指令")
         onNodeWithContentDescription("谁: 妈妈").assertIsOn().performClick().assertIsOff()
         onNodeWithContentDescription("名字").performTextReplacement("到家了")
-        onNodeWithText("桌面上的图标").performScrollTo().performClick()
+        onNodeWithText("桌面上的图标").reach().performClick()
         tap("存好")
         val saved = ports.shortcuts.all.value.last()
         assertEquals("到家了", saved.name)
@@ -158,7 +157,7 @@ class InteractionTest {
         onStage(ports) {
             agent(AgentState(Phase.Finished, "t", demo.said, ending = demo.done, canSave = true))
             tap("存成快捷指令")
-            onNodeWithText("桌面上的图标").performScrollTo().performClick()
+            onNodeWithText("桌面上的图标").reach().performClick()
             tap("存好")
             assertEquals(emptyList(), ports.shortcuts.all.value.last().triggers)
             onNodeWithText("桌面没收下这个图标，有的桌面不让加。").assertExists()
@@ -227,7 +226,7 @@ class InteractionTest {
     fun deletedAndBroughtBack() = onStage(ports) {
         val before = ports.shortcuts.all.value
         onNodeWithContentDescription("看看「报平安」").performClick()
-        onNodeWithText("删掉这个快捷").performScrollTo().performClick()
+        onNodeWithText("删掉这个快捷").reach().performClick()
         assertEquals(3, ports.shortcuts.all.value.size)
         onNodeWithText("删掉了「报平安」").assertExists()
         tap("撤销")
@@ -237,8 +236,8 @@ class InteractionTest {
 
     @Test
     fun clearedTasksCanBeBroughtBack() = onStage(ports) {
-        onNodeWithContentDescription("管理最近任务").performScrollTo().performClick()
-        onNodeWithText("全部清掉").performScrollTo().performClick()
+        onNodeWithContentDescription("管理最近任务").reach().performClick()
+        onNodeWithText("全部清掉").reach().performClick()
         onNodeWithText("闹钟定在明早 7:00").assertDoesNotExist()
         tap("撤销")
         onNodeWithText("闹钟定在明早 7:00").assertExists()
@@ -260,7 +259,7 @@ class InteractionTest {
         tap("收下")
         assertEquals("shared", ports.shortcuts.all.value.last().id)
         // The first run of a stranger's file starts on its page, not with one tap.
-        onNodeWithText("订会议室").performScrollTo().performClick()
+        onNodeWithText("订会议室").reach().performClick()
         assertEquals(emptyList(), ports.asked)
     }
 
@@ -294,11 +293,11 @@ class InteractionTest {
     @Test
     fun aTimeAndDaysArePickedInTheSentence() = onStage(ports) {
         tapIcon("看看「睡觉」")
-        onNodeWithText("22:45").performScrollTo().performClick()
-        onNodeWithContentDescription("点，加").performScrollTo().performClick()
-        onNodeWithContentDescription("分，减").performScrollTo().performClick()
-        onNodeWithText("天").performScrollTo().performClick()
-        for (day in listOf("六", "日")) onNodeWithText(day).performScrollTo().performClick()
+        onNodeWithText("22:45").reach().performClick()
+        onNodeWithContentDescription("点，加").reach().performClick()
+        onNodeWithContentDescription("分，减").reach().performClick()
+        onNodeWithText("天").reach().performClick()
+        for (day in listOf("六", "日")) onNodeWithText(day).reach().performClick()
         waitForIdle()
         assertEquals(listOf<Trigger>(Trigger.AtTime(23, 40, setOf(1, 2, 3, 4, 5))), ports.shortcuts.get("builtin-bedtime")!!.triggers)
         onNodeWithText("个工作日").assertExists()
@@ -325,7 +324,7 @@ class InteractionTest {
     fun aDoubleTapSavesOnceAndKeepsOnce() = onStage(ports) {
         agent(AgentState(Phase.Finished, "t", demo.said, ending = demo.done, canSave = true))
         tap("存成快捷指令")
-        onNodeWithText("桌面上的图标").performScrollTo().performClick()
+        onNodeWithText("桌面上的图标").reach().performClick()
         onNodeWithText("存好").performTouchInput { click(); click() }
         waitForIdle()
         assertEquals(1, ports.asked.count { it == "pin new" })
@@ -339,11 +338,11 @@ class InteractionTest {
     @Test
     fun aTapDoesNotReachThePageUnderneath() = onStage(ports) {
         onNodeWithContentDescription("想让手机做什么？").performTextInput("打开勿扰")
-        val settings = onNodeWithContentDescription("设置").fetchSemanticsNode().boundsInRoot.center
+        val card = onNodeWithContentDescription("看看「睡觉」").fetchSemanticsNode().boundsInRoot.center
         mainClock.autoAdvance = false
         onNodeWithContentDescription("开始做").performClick()
         mainClock.advanceTimeBy(60)
-        onAllNodes(isRoot())[0].performTouchInput { click(settings) }
+        onAllNodes(isRoot())[0].performTouchInput { click(card) }
         mainClock.autoAdvance = true
         waitForIdle()
         onNodeWithText("停").assertExists()
@@ -389,7 +388,7 @@ class InteractionTest {
 
     /** Stop fills the desk. When the agent hands over in that very moment, "Done, carry on" lies under the finger. */
     @Test
-    fun aTapMeantForStopDoesNotSayDone() = onStage(ports) {
+    fun aTapMeantForStopStopsAlsoWhenTheOwnerIsAskedMeanwhile() = onStage(ports) {
         val running = AgentState(Phase.Acting, "t", demo.said, steps = demo.steps)
         agent(running)
         val stop = onNodeWithText("停").fetchSemanticsNode().boundsInRoot.center
@@ -398,9 +397,20 @@ class InteractionTest {
         mainClock.advanceTimeBy(300)
         onAllNodes(isRoot())[0].performTouchInput { click(stop) }
         mainClock.advanceTimeBy(100)
+        assertEquals("stop", ports.asked.single())
+    }
+
+    @Test
+    fun aKeyThatHasJustComeUpSleeps() = onStage(ports) {
+        agent(AgentState(Phase.Acting, "t", demo.said, steps = demo.steps))
+        mainClock.autoAdvance = false
+        (ports.agent.state as MutableStateFlow).value = AgentState(Phase.HandedOver, "t", demo.said, handOver = demo.handOver)
+        mainClock.advanceTimeBy(300)
+        onNodeWithText("弄好了，继续").performClick()
+        mainClock.advanceTimeBy(100)
         assertEquals(emptyList(), ports.asked)
-        mainClock.advanceTimeBy(600)
-        onAllNodes(isRoot())[0].performTouchInput { click(stop) }
+        mainClock.advanceTimeBy(700)
+        onNodeWithText("弄好了，继续").performClick()
         mainClock.advanceTimeBy(100)
         assertEquals("reply HandedBack(finished=true)", ports.asked.single())
     }
@@ -416,7 +426,7 @@ class InteractionTest {
         assertEquals(listOf("stop"), ports.asked)
         mainClock.advanceTimeBy(700)
         tapAt(left)
-        assertEquals(listOf("stop", "start ${demo.said}"), ports.asked)
+        assertEquals(listOf("stop"), ports.asked)
     }
 
     /** The task ends by itself in the moment the owner presses Stop. */
@@ -445,7 +455,7 @@ class InteractionTest {
         mainClock.advanceTimeBy(300)
         assertEquals(listOf("run builtin-bedtime {}"), ports.asked)
         tapAt(start)
-        assertEquals(listOf("run builtin-bedtime {}", "stop"), ports.asked)
+        assertEquals(listOf("run builtin-bedtime {}"), ports.asked)
     }
 
     /** The agent needs a moment to take an answer in. A second reply in that time would answer whatever it asks next. */
@@ -470,7 +480,7 @@ class InteractionTest {
     fun theFinishedPageDoesNotGoBlankOnItsWayOut() = onStage(ports) {
         agent(AgentState(Phase.Finished, "t", demo.said, ending = demo.done))
         mainClock.autoAdvance = false
-        onNodeWithText("好了").performClick()
+        onNodeWithContentDescription("关闭").performClick()
         mainClock.advanceTimeBy(60)
         onNodeWithText("你说的是").assertExists()
         mainClock.autoAdvance = true
@@ -496,7 +506,7 @@ class InteractionTest {
     fun aLongQuestionDoesNotPushTheFactsAway() = onStage(ports, width = 320, height = 568) {
         agent(AgentState(Phase.Asking, "t", demo.said, question = demo.question.copy(action = "提交「" + "很长的按钮文字".repeat(30) + "」", recipient = "陌生人", content = "内容".repeat(400))))
         onNodeWithText("先不要").assertIsDisplayed()
-        onNodeWithText("陌生人").performScrollTo().assertIsDisplayed()
+        onNodeWithText("陌生人").reach().assertIsDisplayed()
     }
 
     /** What does not fit is announced, and leads to its end. The next question starts at its top again. */
@@ -543,7 +553,7 @@ class InteractionTest {
         tapIcon("看看「报平安」")
         tapIcon("改一下")
         onNodeWithContentDescription("谁: 妈妈").performClick()
-        onNodeWithContentDescription("「谁」平时填什么").performScrollTo().performTextReplacement("")
+        onNodeWithContentDescription("「谁」平时填什么").reach().performTextReplacement("")
         tap("存好")
         assertTrue(ports.shortcuts.get("builtin-safe-arrival")!!.blanks.first().ask)
         onNodeWithContentDescription("谁").assertExists()
@@ -560,8 +570,8 @@ class InteractionTest {
 
     @Test
     fun aDoubleTapOnUndoBringsBackOnce() = onStage(ports) {
-        onNodeWithContentDescription("管理最近任务").performScrollTo().performClick()
-        onNodeWithText("全部清掉").performScrollTo().performClick()
+        onNodeWithContentDescription("管理最近任务").reach().performClick()
+        onNodeWithText("全部清掉").reach().performClick()
         waitForIdle()
         onNodeWithText("撤销").performTouchInput { click(); click() }
         waitForIdle()
@@ -584,11 +594,11 @@ class InteractionTest {
     fun aStoredKeyIsNotSentToAnotherAddress() = onStage(ports) {
         tapIcon("设置")
         tap("Example Cloud")
-        onNodeWithContentDescription("地址").performScrollTo().performTextReplacement("https://other.example.net/v1")
+        onNodeWithContentDescription("地址").reach().performTextReplacement("https://other.example.net/v1")
         tap("试一下")
         assertEquals(emptyList(), ports.asked)
         onNodeWithText("还没填密钥。").assertExists()
-        onNodeWithContentDescription("地址").performScrollTo().performTextReplacement("https://api.example.com/v2")
+        onNodeWithContentDescription("地址").reach().performTextReplacement("https://api.example.com/v2")
         tap("试一下")
         assertEquals("test example-a stored key", ports.asked.single())
     }

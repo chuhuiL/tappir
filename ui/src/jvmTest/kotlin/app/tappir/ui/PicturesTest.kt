@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import app.tappir.core.contract.AgentState
@@ -60,7 +59,7 @@ class PicturesTest {
         clock.now += 48_000
         agent.value = state
         waitForIdle()
-        mainClock.advanceTimeBy(700) // Keys that have just appeared sleep for a moment.
+        mainClock.advanceTimeBy(700, ignoreFrameDuration = true) // Keys that have just appeared sleep for a moment. Nobody watches it.
     }
 
     private val clock = HandClock()
@@ -80,7 +79,7 @@ class PicturesTest {
         Shot("10-finished") { show(it, it.state(Phase.Finished).copy(steps = it.demo.steps + it.demo.sent, ending = it.demo.done, canSave = true)) },
         Shot("11-finished-unsure") {
             show(it, it.state(Phase.Finished).copy(steps = it.demo.steps + it.demo.sent, ending = it.demo.unsure))
-            onNodeWithText(it.t("看看它做了什么", "See what it did")).performScrollTo().performClick()
+            onNodeWithText(it.t("看看它做了什么", "See what it did")).reach().performClick()
         },
         Shot("12-stopped") { show(it, it.state(Phase.Finished).copy(ending = it.demo.stopped)) },
         Shot("13-save") {
@@ -91,21 +90,21 @@ class PicturesTest {
             show(it, it.state(Phase.Finished).copy(ending = it.demo.done, canSave = true))
             onNodeWithText(it.t("存成快捷指令", "Save as shortcut")).performClick()
             onNodeWithContentDescription(it.t("谁: 妈妈", "who: Mom")).performClick()
-            onNodeWithText(it.t("到点自己开始", "At a set time")).performScrollTo().performClick()
-            onNodeWithText("07:30").performScrollTo().performClick()
-            onNodeWithText(it.t("到点时手机锁着的话", "If the phone is locked"), substring = true).performScrollTo()
+            onNodeWithText(it.t("到点自己开始", "At a set time")).reach().performClick()
+            onNodeWithText("07:30").reach().performClick()
+            onNodeWithText(it.t("到点时手机锁着的话", "If the phone is locked"), substring = true).reach()
         },
         Shot("15-shortcut") { open(it, "报平安", "I’m home") },
         Shot("16-shortcut-below") {
             open(it, "报平安", "I’m home")
-            onNodeWithText(it.t("5 步", "5 steps")).performScrollTo().performClick()
-            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).performScrollTo()
+            onNodeWithText(it.t("5 步", "5 steps")).reach().performClick()
+            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).reach()
         },
         Shot("17-edit") { open(it, "报平安", "I’m home"); onNodeWithContentDescription(it.t("改一下", "Edit")).performClick() },
         Shot("18-import") { onNodeWithContentDescription(it.t("打开别人分享的快捷", "Open a shared shortcut")).performClick() },
-        Shot("19-details") { settings(it); onNodeWithText(it.t("我的资料", "My details")).performScrollTo().performClick() },
+        Shot("19-details") { settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick() },
         Shot("20-details-new") {
-            settings(it); onNodeWithText(it.t("我的资料", "My details")).performScrollTo().performClick()
+            settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick()
             onNodeWithText(it.t("加一条", "Add one")).performClick()
             onNodeWithContentDescription(it.t("什么", "what")).performTextInput(it.t("会员号", "member number"))
         },
@@ -124,7 +123,7 @@ class PicturesTest {
         Shot("27-first-run-iphone-control", ports = { FakePorts(it, Platform.IPhone, settings = Settings(lang = it), setup = Demo(it).setup(Platform.IPhone, false).drop(1)) }),
         Shot("28-deleted") {
             open(it, "睡觉", "Bedtime")
-            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).performScrollTo().performClick()
+            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).reach().performClick()
         },
 
         // What strangers, screens and models can put in: far too long, without spaces, with line breaks.
@@ -143,12 +142,12 @@ class PicturesTest {
         Shot("35-long-shortcut", ports = { lang ->
             val s = Demo(lang).shortcuts.first()
             FakePorts(lang, shortcuts = listOf(s.copy(name = LONG, blanks = s.blanks.map { it.copy(usual = LONG) }, author = LONG, origin = Origin.Imported)))
-        }) { onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).performScrollTo().performClick() },
+        }) { onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).reach().performClick() },
         Shot("36-long-edit", ports = { lang ->
             val s = Demo(lang).shortcuts.first()
             FakePorts(lang, shortcuts = listOf(s.copy(name = LONG, blanks = s.blanks.map { it.copy(usual = LONG) })))
-        }) {
-            onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).performScrollTo().performClick()
+        }, dots = true) {
+            onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).reach().performClick()
             onNodeWithContentDescription(it.t("改一下", "Edit")).performClick()
         },
         Shot("37-long-import", ports = { lang ->
@@ -163,14 +162,14 @@ class PicturesTest {
             onNodeWithText(it.t("试一下", "Test it")).performClick()
         },
         Shot("39-long-details", ports = { FakePorts(it, details = listOf(Detail("a", LONG, LONG, LONG), Detail("b", WORD, WORD, WORD))) }) {
-            settings(it); onNodeWithText(it.t("我的资料", "My details")).performScrollTo().performClick()
+            settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick()
         },
     )
 
     private fun SkikoComposeUiTest.settings(ports: FakePorts) = onNodeWithContentDescription(ports.t("设置", "Settings")).performClick()
 
     private fun SkikoComposeUiTest.open(ports: FakePorts, zh: String, en: String) =
-        onNodeWithContentDescription(if (ports.lang.value == Lang.Zh) "看看「$zh」" else "More about “$en”").performScrollTo().performClick()
+        onNodeWithContentDescription(if (ports.lang.value == Lang.Zh) "看看「$zh」" else "More about “$en”").reach().performClick()
 
     // Bent light takes a computer without a graphics card seconds for each picture. So most are drawn as for owners who
     // asked their phone for less transparency, and the glass itself only on the screens that show most of it.
@@ -216,7 +215,7 @@ class PicturesTest {
             if (name.isBlank()) out += "something to press has no name: ${node.config}"
             val touch = node.touchBoundsInRoot
             // Scrolled half out of sight is not too small.
-            if (node.boundsInRoot.height * node.boundsInRoot.width > 0 && !node.isCut() && (touch.width < 95f || touch.height < 87f)) out += "too small to hit: $name ${touch.size / 2f}"
+            if (node.boundsInRoot.height * node.boundsInRoot.width > 0 && !node.isCut() && (touch.width < 95f || touch.height < 95f)) out += "too small to hit: $name ${touch.size / 2f}"
         }
         // What is inside a field of one line scrolls sideways; that is not a mistake.
         fun texts(node: SemanticsNode): List<SemanticsNode> =

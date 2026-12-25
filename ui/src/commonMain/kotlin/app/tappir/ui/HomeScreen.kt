@@ -3,13 +3,6 @@ package app.tappir.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.text.font.FontWeight
-import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,11 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,16 +43,20 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tappir.core.contract.BrainSetup
+import app.tappir.core.contract.Origin
 import app.tappir.core.contract.SetupStepId
 import app.tappir.core.contract.Shortcut
 import app.tappir.core.contract.Trigger
 import app.tappir.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -108,7 +109,10 @@ fun HomeScreen(
                 if (shortcuts.size > 4) TextKey(stringResource(if (all) Res.string.home_less else Res.string.home_all)) { all = !all }
             }
             Spacer(Modifier.height(4.dp))
-            ShortcutGrid(if (all) shortcuts else shortcuts.take(4), onTap, onOpen)
+            // What the owner has kept comes first, the newest at the top. What came with the app follows.
+            val (given, own) = shortcuts.partition { it.origin == Origin.BuiltIn }
+            val sorted = own.asReversed() + given
+            ShortcutGrid(if (all) sorted else sorted.take(4), onTap, onOpen)
         }
         if (past.isNotEmpty()) Recent(past, onStart, onClearPast)
     }
