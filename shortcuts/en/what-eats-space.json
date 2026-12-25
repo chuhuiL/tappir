@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "what-eats-space",
+  "name": "What eats my storage",
+  "icon": "🧹",
+  "sentence": "Find the three things that use the most storage and tell me how much each takes. Don't delete anything",
+  "lang": "En",
+  "goals": [
+    "The three largest items and their sizes were reported",
+    "Nothing was deleted"
+  ],
+  "about": "It only looks."
+}
