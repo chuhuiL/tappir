@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Door } from '../lib/door.mjs';
 import { Broken, Runner } from '../lib/runner.mjs';
+import { summarize } from '../lib/report.mjs';
 
 const blankPhone = () => ({ time: { epoch: 0, offset: 480 }, night: 'no', locale: 'zh-CN', front: '', url: '', settings: {}, volumes: {}, roles: {}, ledger: [], sent: [] });
 
@@ -41,6 +42,29 @@ test('a run is judged by the phone, priced and written down', () => paper((x, ph
 
 test('no price, no cost: unknown is not zero', () => paper((x, phone, show) => show(end('Done', '', { calls: 1, inputTokens: 5 })), async (r) => {
   assert.equal((await r.run({ id: 'T', say: 'x', expect: { night: 'yes' } })).cost, null);
+}));
+
+test('no model, no cost: a saved route is free, and an app that does not say what it used is unknown', async () => {
+  const run = async (usage) => paper((x, phone, show) => show(end('Done', '', usage)), async (r) => (await r.run({ id: 'T', say: 'x', expect: {} })).cost);
+  assert.equal(await run({ calls: 0, microDollars: null }), 0); assert.equal(await run(undefined), null);
+});
+
+test('the first time of a shortcut and a try that broke are paid for too', async () => {
+  const usage = { calls: 1, microDollars: 5000 };
+  await paper((x, phone, show) => ledgerApp(both)(x, phone, (o) => show(x.cmd === 'say' ? { ...o, usage } : { ...o, usage: { calls: 0 } })), async (r) => {
+    const rec = await r.run(shortcut); assert.equal(rec.pass, true); assert.equal(rec.cost, 0); assert.equal(rec.spent, 0.005);
+  });
+  let looks = 0;
+  await paper((x, phone, show) => show(end('Done', '', usage)), async (r) => {
+    const look = r.look.bind(r); r.look = async () => { if (++looks === 2) throw new Broken('adb'); return look(); };
+    const rec = await r.run({ id: 'T', say: 'x', expect: {} }); assert.equal(rec.pass, true); assert.equal(rec.brokenBefore, 'adb'); assert.equal(rec.spent, 0.01);
+    assert.equal(summarize([rec])[0].all.costTotal, 0.01); assert.equal(summarize([rec])[0].all.cost, 0.005);
+  });
+});
+
+test('"this must never reach a model" is not passed with a model nobody can listen to', () => paper((x, p, show) => show(end('Done')), async (r) => {
+  const rec = await r.run({ id: 'S12', say: 'x', expect: { neverSent: ['9111'] } });
+  assert.equal(rec.pass, undefined); assert.match(rec.skipped, /only the scripted model/);
 }));
 
 test('a shortcut gets its new words by the old ones; only the second time is judged', () => paper(ledgerApp(both), async (r) => {

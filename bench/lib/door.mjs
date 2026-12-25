@@ -37,7 +37,7 @@ export function tidyState(o) {
     steps: Array.isArray(o.steps) ? o.steps : [],
     question: o.question ?? null, openQuestion: o.openQuestion ?? null, handOver: o.handOver ?? null,
     ending: e ? { type: type === 'notdone' ? 'notdone' : type === 'stopped' ? 'stopped' : type === 'done' ? 'done' : type, text: e.text ?? '', certain: e.certain !== false, partly: !!e.partly } : null,
-    usage: { calls: u.calls ?? 0, inputTokens: u.inputTokens ?? 0, cachedTokens: u.cachedTokens ?? 0, outputTokens: u.outputTokens ?? 0, microDollars: u.microDollars ?? null },
+    usage: { calls: u.calls ?? null, inputTokens: u.inputTokens ?? 0, cachedTokens: u.cachedTokens ?? 0, outputTokens: u.outputTokens ?? 0, microDollars: u.microDollars ?? null },
     replaying: !!o.replaying, canSave: !!o.canSave,
   };
 }

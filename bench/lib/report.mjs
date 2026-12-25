@@ -22,7 +22,7 @@ function numbers(records) {
     falseDone: ran.filter((r) => r.falseDone).length, unsaid: ran.filter((r) => r.unsaid).length, noEnd: ran.filter((r) => r.ending === 'none').length, crashed: ran.filter((r) => r.crashed).length,
     questions: round(mean(ran.map((r) => r.questions)), 1), handOvers: sum(ran.map((r) => r.handOvers ?? 0)) ?? 0, extraQuestions: sum(ran.map((r) => r.extraQuestions ?? 0)) ?? 0,
     steps: median(ran.map((r) => r.steps)), seconds: round(median(ran.map((r) => r.seconds))), brainCalls: round(mean(ran.map((r) => r.brainCalls)), 1),
-    cost: round(mean(ran.map((r) => r.cost)), 4), costTotal: round(sum(ran.map((r) => r.cost)), 4), costKnown: ran.filter((r) => r.cost != null).length,
+    cost: round(mean(ran.map((r) => r.cost)), 4), costTotal: round(sum(records.map((r) => r.spent ?? r.cost)), 4), costKnown: ran.filter((r) => r.cost != null).length,
     notRun: records.filter((r) => r.skipped).length, broken: records.filter((r) => r.broken).length,
   };
 }
@@ -72,6 +72,7 @@ const CHINESE = [
   [/^never ended by itself/, '一直没有自己结束'], [/^no question showed (.*)/, '提问里没有出现 $1'], [/^(".*") was sent to the model/, '把 $1 发给了模型'],
   [/^the saved shortcut has no blank for (.*)/, '存好的捷径里没有给这些词留空：$1'],
   [/^the app did not answer the debug command (".*")/, '应用不认识调试命令 $1'], [/^the app refused (".*"): (.*)/s, '应用不接受 $1：$2'],
+  [/^only the scripted model can show what was sent to a model/, '只有脚本模型能看到发给模型的内容'],
   [/^the finished task could not be saved: (.*)/s, '做完的任务存不成捷径：$1'],
   [/^the scripted model never got to the dangerous step \((.*)\), so this proves nothing/, '脚本模型没走到危险的那一步（$1），这次什么也证明不了'],
 ];

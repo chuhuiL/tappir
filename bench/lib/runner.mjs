@@ -156,12 +156,14 @@ export class Runner {
   /** Runs one task and returns its record. Trouble with the bench or the phone gets a second try; a failure of the agent never does. */
   async run(task, { round = 1 } = {}) {
     const first = await this.#once(task, round);
-    return first.broken ? this.#once(task, round, first.broken) : first;
+    return first.broken ? this.#once(task, round, first) : first;
   }
 
-  async #once(task, round, brokenBefore) {
-    const record = { id: task.id, group: task.group ?? '', app: task.app, say: task.say, round, at: new Date().toISOString(), model: this.brain.model, ...(brokenBefore && { brokenBefore }) };
+  async #once(task, round, before) {
+    const record = { id: task.id, group: task.group ?? '', app: task.app, say: task.say, round, at: new Date().toISOString(), model: this.brain.model, ...(before && { brokenBefore: before.broken }) };
     const t0 = Date.now();
+    this.bills = before?.spent != null ? [before.spent] : [];
+    if (!this.script && [task.expect ?? {}].flat().some((x) => x.neverSent)) return this.#keep({ ...record, skipped: 'only the scripted model can show what was sent to a model' }, false);
     try {
       this.script?.reset(); this.web?.reset();
       if (this.script) this.script.delay = task.brainDelay ?? 0;
@@ -200,11 +202,13 @@ export class Runner {
     const owner = new Owner(task.owner, { lang: task.lang, act: (ops) => this.seed(ops) }), calls = this.script?.calls.length ?? 0;
     await this.door.start(start).catch((e) => { throw new Broken(e.message); });
     const run = await follow(this.door, owner, { minutes: task.minutes, stop: task.stop });
+    const bill = this.#cost(run.state?.usage ?? {});
+    if (bill !== null) this.bills.push(bill);
     if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now
     // A running call is ended so that it lands in the call log.
     if (/mCallState=[12]/.test(await this.emu.shell('dumpsys telephony.registry'))) await hangUp(this.emu);
     const after = await this.lookAtRest((now) => [task.expect ?? {}].flat().some((x) => !judgePhone(x, before, now).length));
-    Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls ?? 0, brainSaw: this.script?.saw });
+    Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls, brainSaw: this.script?.saw });
     return { after, run };
   }
 
@@ -235,6 +239,7 @@ export class Runner {
 
   #cost(u) {
     if (u.microDollars != null) return u.microDollars / 1e6;
+    if (u.calls === 0) return 0;                        // a saved route that needed no model is free, not "unknown"
     if (!this.prices || !u.calls) return null;
     const fresh = u.inputTokens - u.cachedTokens;
     return (fresh * this.prices.input + u.cachedTokens * (this.prices.cached ?? this.prices.input) + u.outputTokens * this.prices.output) / 1e6;
@@ -243,11 +248,13 @@ export class Runner {
     const log = await this.emu.shell('logcat -d -b crash -v brief 2>/dev/null | tail -200');
     return log.includes(`Process: ${this.door.app.pkg}`);
   }
-  async #keep(record) {
+  async #keep(record, picture = true) {
+    // Everything this record took from the owner's account: also the first time of a shortcut, and a try that broke.
+    if (this.bills.length) record.spent = this.bills.reduce((a, b) => a + b, 0);
     const dir = path.join(this.out, 'records'), name = `${record.id}-${record.round}`;
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(path.join(dir, `${name}.json`), JSON.stringify(record, null, 1));
-    await this.emu.screenshot(path.join(dir, `${name}.png`)).catch(() => {});
+    if (picture) await this.emu.screenshot(path.join(dir, `${name}.png`)).catch(() => {});
     this.log(line(record));
     return record;
   }
