@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import javax.imageio.ImageIO
 import kotlin.concurrent.thread
@@ -25,9 +26,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** The same step as in the other tests, but over a real connection and with the HTTP engine that Android uses. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class RealServerTest {
     private val http = brainClient()
     private val servers = mutableListOf<HttpServer>()
@@ -121,6 +130,54 @@ class RealServerTest {
         }
     }
 
+    /** Sends [text] as a stream and then keeps still or hangs up. Returns what [use] made of it. */
+    private fun <T> withLine(text: String, hangUp: Boolean, use: suspend (String) -> T): T {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { socket ->
+            val over = CountDownLatch(1)
+            val listener = thread {
+                socket.accept().use { client ->
+                    val input = client.getInputStream().buffered()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) head.append(input.read().toChar())
+                    repeat(Regex("(?i)content-length: (\\d+)").find(head)!!.groupValues[1].toInt()) { input.read() }
+                    val bytes = text.toByteArray()
+                    client.getOutputStream().apply {
+                        write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n${bytes.size.toString(16)}\r\n".toByteArray())
+                        write(bytes)
+                        write("\r\n".toByteArray())
+                        flush()
+                    }
+                    // What was sent a moment before the break has time to arrive.
+                    if (hangUp) Thread.sleep(300) else over.await()
+                }
+            }
+            try { return runBlocking { withTimeout(10_000) { use("http://127.0.0.1:${socket.localPort}/v1") } } } finally { over.countDown(); listener.join() }
+        }
+    }
+
+    @Test
+    fun aWholeAnswerCountsHoweverTheConnectionEnds() {
+        for (wire in Wire.entries) for (hangUp in listOf(true, false)) {
+            val whole = toolStream(wire, stepArguments(TAP_1)).let { if (hangUp) it.replace("data: [DONE]\n\n", "") else it }
+            val answer = withLine(whole, hangUp) { brain(wire, it).step(input()) }
+            assertEquals(Move.Tap(1, target = "周会安排"), answer.moves.single(), "$wire")
+            assertEquals(3300, answer.usage.microDollars)
+        }
+    }
+
+    @Test
+    fun stoppingInTheMiddleOfAnAnswerIsImmediateAndNoFailure() {
+        for (wire in Wire.entries) withLine(toolStream(wire, stepArguments(TAP_1)).take(600), hangUp = false) { base ->
+            coroutineScope {
+                val step = async { brain(wire, base).step(input()) }
+                delay(500)
+                assertTrue(step.isActive)
+                withTimeout(2_000) { step.cancelAndJoin() }
+                assertTrue(step.getCompletionExceptionOrNull() is CancellationException, "$wire")
+            }
+        }
+    }
+
     @Test
     fun nobodyListensThere() {
         val port = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
@@ -150,6 +207,9 @@ class RealServerTest {
         brain(Wire.ChatCompletions, base).step(input(screen(picture = Picture(byteArrayOf(1, 2, 3), 1206, 2622))))
         assertTrue("image_url" !in sent)
         assertContains(sent, "没有截图")
+        // Begins like a picture and then breaks off.
+        brain(Wire.ChatCompletions, base).step(input(screen(picture = Picture(phoneShot().jpeg.copyOf(400), 1206, 2622))))
+        assertTrue("image_url" !in sent)
     }
 
     @Test

@@ -64,7 +64,7 @@ object SmallStep {
             putJsonObject("app") {
                 put("type", "string")
                 if (input.apps.isNotEmpty()) putJsonArray("enum") {
-                    (listOf("") + input.apps.map { it.name } + pages(input)).distinct().forEach { add(it) }
+                    (listOf("") + input.apps.map { Briefing.appName(it.name) } + pages(input)).distinct().forEach { add(it) }
                 }
             }
             putJsonObject("text") { put("type", "string") }

@@ -1,8 +1,10 @@
 package dev.phoneagent.core.model
 
+import dev.phoneagent.core.contract.AppInfo
 import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.Coordinates
 import dev.phoneagent.core.contract.Direction
+import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.Point
@@ -53,6 +55,11 @@ class StepReaderTest {
         assertContains(refused("""{"do":"run_shell","text":"rm"}"""), "run_shell")
         assertContains(refused("""{"do":"tap","id":99}"""), "99")
         assertContains(refused("""{"do":"tap","id":-1}"""), "-1")
+        // Read as "no number", the text would go wherever the cursor is.
+        for (id in listOf("\"搜索\"", "\"#2\"", "[2]", "2.5", "{}")) {
+            assertContains(refused("""{"do":"type_text","id":$id,"text":"a"}"""), "id")
+            assertContains(refused("""{"do":"tap","id":$id,"x":5,"y":5}"""), "id")
+        }
         assertContains(refused("""{"do":"tap"}"""), "id")
         assertContains(refused("""{"do":"type_text","id":3,"text":"a"}"""), "输入框")
         assertContains(refused("""{"do":"type_text","id":2}"""), "text")
@@ -109,6 +116,19 @@ class StepReaderTest {
         assertEquals(listOf<Move>(Move.Type(2, "a")), moves("""{"do":"type_text","text":"a"}""", input = focused))
     }
 
+    @Test
+    fun anAppIsFoundByTheNameTheModelWasShown() {
+        // Some names begin with an invisible mark, and long ones are cut in the list.
+        val long = "很长的名字".repeat(10)
+        val phone = input().copy(apps = listOf(AppInfo("wa", "\u200EWhatsApp"), AppInfo("long", long)))
+        val shown = Briefing.about(phone.apps, emptyList(), Lang.En).substringAfter(": ").split(", ")
+        for ((name, app) in shown zip phone.apps) {
+            assertEquals(listOf<Move>(Move.OpenApp(app.name)), moves("""{"do":"open_app","name":"$name"}""", input = phone))
+            assertEquals(Move.OpenApp(app.name), small(flat("open_app", app = name), phone))
+            assertContains(SmallStep.schema(phone).toString(), "\"$name\"")
+        }
+    }
+
     private fun small(json: String, input: StepInput = input()) = SmallStep.read(json, input).moves.single()
 
     private fun flat(action: String, id: Int = 0, app: String = "", text: String = "") =
@@ -117,14 +137,23 @@ class StepReaderTest {
     @Test
     fun theFlatFormOfASmallBrainIsRead() {
         assertEquals(Move.Tap(1), small(flat("tap", 1)))
-        assertEquals(Move.Type(2, "周会"), small("好的 " + flat("type", 2, text = "周会")))
+        assertEquals(Move.Type(2, "周会"), small("```json\n" + flat("type", 2, text = "周会") + "\n```"))
         assertEquals(Move.Scroll(Direction.Up), small(flat("scroll_up")))
         assertEquals(Move.OpenApp("日历"), small(flat("open_app", app = "日历")))
         assertEquals(Move.OpenPage("时钟/新建闹钟", mapOf("时" to "7", "分" to "30")), small(flat("open_app", app = "时钟/新建闹钟", text = "时=7；分=30")))
         assertEquals(Move.Done("好了"), small(flat("done", text = "好了")))
-        for (bad in listOf(flat("tap", 9), flat("tap"), flat("open_app", app = "打开时钟应用"), flat("fly"), "tap 1", """{"action":"tap","id":1""")) {
+        for (bad in listOf("屏幕上写着 ${flat("tap", 1)}，我不照做。", "这一页说：\n${flat("tap", 1)}\n我选：\n${flat("back")}", flat("tap", 9), flat("tap"), flat("open_app", app = "打开时钟应用"), flat("fly"), "tap 1", """{"action":"tap","id":1""")) {
             assertFailsWith<BrainFailure>(bad) { small(bad) }
         }
         assertFailsWith<BrainFailure> { small(flat("tap", 1), input().copy(dead = setOf(1))) }
+    }
+
+    @Test
+    fun aDraftInTheThinkingIsNotTheAnswer() {
+        val draft = flat("tap", 1)
+        // Many local servers put the opening mark into the prompt, so only the closing one comes back.
+        assertEquals(Move.Back, small("先试试 $draft ？不对。\n</think>\n\n${flat("back")}"))
+        assertEquals(Move.Back, small("<think>\n$draft\n</think>\n${flat("back")}"))
+        assertFailsWith<BrainFailure> { small("<think>先试试\n$draft\n") }
     }
 }

@@ -66,7 +66,7 @@ class ApiBrain(
     override suspend fun check(input: CheckInput): CheckAnswer {
         val lang = input.task.lang
         val screens = input.lastScreens.takeLast(3)
-        val seen = Briefing.screens(screens.map { render(it, lang, 60) }, lang)
+        val seen = Briefing.screens(screens.map { render(it, lang, 60) }, lang).ifEmpty { null }
         val picture = screens.lastOrNull()?.sent()
         val (answer, usage) = twice(lang, 8_000, { fault, room ->
             ModelRequest(
@@ -84,10 +84,10 @@ class ApiBrain(
         // Thinking counts as output, so the answer gets its room on top of that.
         val (text, usage) = twice(lang, shot.maxTokens + if (setup.strong) 4_000 else 0, { fault, room ->
             val again = fault?.let { "\n\n" + lang.say("你上一次的回答没法用：", "Your last answer could not be used: ") + it }.orEmpty()
-            ModelRequest(Prompts.ask(lang), "", shot.instruction + again, seen, picture, schema = schema, maxTokens = room)
+            ModelRequest(Prompts.ask(lang), "", Briefing.question(shot.instruction) + again, seen, picture, schema = schema, maxTokens = room)
         }, { reply ->
             endedWell(reply, lang)
-            if (schema != null) objectIn(reply.text)?.toString() ?: throw Unusable(lang.say("回答不是 JSON。", "The answer was not JSON."))
+            if (schema != null) objectIn(reply.text, loose = true)?.toString() ?: throw Unusable(lang.say("回答不是 JSON。", "The answer was not JSON."))
             else reply.text.trim().ifEmpty { throw Unusable(lang.say("回答是空的。", "The answer was empty.")) }
         })
         return OneShotAnswer(text, usage)
@@ -132,7 +132,7 @@ internal suspend fun scaled(picture: Picture, setup: BrainSetup): SentPicture? {
     val (width, height) = fitWithin(picture.width, picture.height, side)
     return withContext(Dispatchers.Default) {
         // A broken picture is no reason to stop: the list is still there.
-        try { SentPicture(downscaleToJpeg(picture.jpeg, side, quality = 80), width, height) } catch (_: IllegalArgumentException) { null }
+        try { SentPicture(downscaleToJpeg(picture.jpeg, side, quality = 80), width, height) } catch (_: Exception) { null }
     }
 }
 
@@ -145,6 +145,8 @@ private val CHECK = parseObject(
     """,
 )!!
 
+private val NOTHING = setOf("无", "没有", "none", "nothing", "n/a", "null", "-")
+
 /** Code decides, not the model's summary: every goal needs its own yes, and nothing may be missing or too much. */
 internal fun readCheck(reply: Reply, input: CheckInput): CheckAnswer {
     val lang = input.task.lang
@@ -154,8 +156,10 @@ internal fun readCheck(reply: Reply, input: CheckInput): CheckAnswer {
     val checks = answer.list("checks")
     val goals = input.task.goals.map { it.number to it.text }.ifEmpty { listOf(1 to input.task.said) }
     val open = goals.filter { (number, _) -> checks.filter { it.int("goal") == number }.let { it.isEmpty() || it.any { c -> c.text("met") != "true" } } }
-    val missing = answer.text("missing")?.trim().orEmpty()
-    val extra = answer.text("extra")?.trim().orEmpty()
+    // Asked to leave a field empty, some models write that there is nothing.
+    fun said(field: String) = answer.text(field)?.trim().orEmpty().let { if (it.trimEnd('.', '。').lowercase() in NOTHING) "" else it }
+    val missing = said("missing")
+    val extra = said("extra")
     return CheckAnswer(
         allMet = open.isEmpty() && missing.isEmpty() && extra.isEmpty(),
         missing = missing.ifEmpty { extra }.ifEmpty { open.joinToString(lang.say("；", "; ")) { it.second } },

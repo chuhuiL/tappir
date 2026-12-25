@@ -79,6 +79,9 @@ internal interface WireFormat {
 internal interface Collector {
     fun add(event: JsonObject)
 
+    /** The service has said its last word. Whatever happens to the connection now doesn't matter. */
+    val finished: Boolean get() = false
+
     /** Null when the stream stopped before the model had finished. [marked]: the closing [DONE] was seen. */
     fun answer(marked: Boolean): JsonObject?
 }

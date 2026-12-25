@@ -27,12 +27,19 @@ internal object Briefing {
     /** Also line breaks that only some programs treat as such. */
     private val BREAKS = Regex("\r\n|[\n\r\u000B\u000C\u0085\u2028\u2029]")
 
-    /** <|im_start|>, </tool_call>, <end_of_turn>: local servers may take these for the end of a message. */
-    private val CONTROL = Regex("<(?=/?\\|?[A-Za-z_][A-Za-z0-9_:]*\\|?>)")
+    /** <|im_start|>, <｜User｜>, </tool_call>, [INST]: local servers may take these for the end of a message. */
+    private val CONTROL = Regex("<(?=/?[|｜]|/?[A-Za-z_][A-Za-z0-9_:]*>)|\\[(?=/?(INST|SYSTEM_PROMPT|TOOL_CALLS|TOOL_RESULTS|AVAILABLE_TOOLS)\\])")
 
     private fun clean(text: String) = buildString {
-        text.forEachIndexed { i, c -> if (!invisible(c) && !(i > 0 && text[i - 1] == HIDDEN_COPY)) append(if (c == '\t') ' ' else c) }
-    }.replace(CONTROL, "‹")
+        text.forEachIndexed { i, c ->
+            if (!invisible(c) && !(i > 0 && text[i - 1] == HIDDEN_COPY) && !half(text, i)) append(if (c == '\t') ' ' else c)
+        }
+    }.replace(CONTROL) { if (it.value == "<") "‹" else "［" }
+
+    /** Half an emoji, left where somebody cut a text. It can't be sent. */
+    private fun half(text: String, i: Int) =
+        text[i].isHighSurrogate() && text.getOrNull(i + 1)?.isLowSurrogate() != true ||
+            text[i].isLowSurrogate() && text.getOrNull(i - 1)?.isHighSurrogate() != true
 
     /** First half of an invisible copy of ASCII, which is used to hide orders in plain sight. */
     private const val HIDDEN_COPY = '\uDB40'
@@ -43,8 +50,14 @@ internal object Briefing {
 
     fun oneLine(text: String, limit: Int = 300): String {
         val line = clean(text.replace(BREAKS, " ")).trim()
-        return if (line.length <= limit) line else line.take(limit) + "…"
+        return if (line.length <= limit) line else line.take(limit).dropLastWhile { it.isHighSurrogate() } + "…"
     }
+
+    /** An app's name as the model sees it. */
+    fun appName(name: String) = oneLine(name, 40)
+
+    /** A question from another part of the app. It can hold lines from the screen, so it is cleaned but not marked. */
+    fun question(text: String) = text.split("\n").joinToString("\n") { clean(it.replace(BREAKS, " ")).trimEnd() }
 
     private fun marked(text: String, mark: String) =
         text.split(BREAKS).joinToString("\n") { mark + clean(it).trimEnd() }
@@ -65,7 +78,7 @@ internal object Briefing {
 
     /** Apps and pages change rarely, so they stand in the cached part. */
     fun about(apps: List<AppInfo>, pages: List<PageInfo>, lang: Lang) = buildList {
-        if (apps.isNotEmpty()) add(lang.say("手机上的应用：", "APPS ON THIS PHONE: ") + apps.joinToString(lang.say("、", ", ")) { oneLine(it.name, 40) })
+        if (apps.isNotEmpty()) add(lang.say("手机上的应用：", "APPS ON THIS PHONE: ") + apps.joinToString(lang.say("、", ", ")) { appName(it.name) })
         if (pages.isNotEmpty()) add(lang.say("可以直接打开的页面：", "PAGES YOU CAN OPEN DIRECTLY:") + pages.joinToString("") { page ->
             val values = page.values.joinToString(lang.say("、", ", "))
             "\n- ${page.name}" + if (values.isEmpty()) "" else lang.say("（可以填：$values）", " (can be filled in: $values)")
