@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -14,6 +13,7 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.phoneagent.core.contract.AppInfo
 import dev.phoneagent.core.contract.Approved
+import dev.phoneagent.core.contract.Box
 import dev.phoneagent.core.contract.Direction
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.PageInfo
@@ -32,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
 /** Sees and moves the phone through the accessibility service. One move at a time. */
@@ -71,7 +72,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         if (locked()) return@withContext RawScreen(numbers.incrementAndGet(), System.currentTimeMillis(), app = "", appName = "", locked = true)
         // One page has gone and the next one isn't there yet.
         if (!arrived(reader.display()) && connected) awaitRest(100, 2000)
-        var shot: Bitmap?
+        var shot: Shot?
         var display: Display
         var tree: Tree
         var tries = 0
@@ -79,22 +80,26 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
             fresh()
             val before = rest.changes
             display = reader.display()
-            coroutineScope {
-                val picture = if (withPicture) async(Dispatchers.IO) { shots.take(display) } else null
-                tree = reader.tree(display)
-                shot = picture?.await()
-            }
-            if (rest.changes == before || ++tries == LOOK_TRIES) break
-            // Something happened in between. A ticking clock doesn't matter, but if the page has moved, list and
+            tree = reader.tree(display)
+            // Our own app shows the owner's details and settings. They are no business of a model.
+            val picture = if (withPicture && display.app != service.packageName) shots.take(display) else null
+            // Android reports a change up to a sixth of a second late, too late to rely on here. So the list is read
+            // before and after the picture. A ticking clock doesn't matter, but if the page has moved, list and
             // picture show two different moments.
-            fresh()
-            if (reader.tree(reader.display()).sameAs(tree)) break
-            shot?.recycle()
+            val same = coroutineScope {
+                val coded = picture?.let { async { shots.encode(it, secrets(tree)) } }
+                val same = if (picture == null && rest.changes == before) true else {
+                    fresh()
+                    reader.tree(reader.display()).sameAs(tree)
+                }
+                shot = coded?.await()
+                same
+            }
+            if (same || ++tries == LOOK_TRIES) break
             awaitRest(150, 600)
         }
         // A black picture of a page that has something on it would only confuse the model. Better none.
-        val seen = shot?.let { shots.encode(it, secrets(tree)) }
-            ?.takeUnless { it.outline.black && display.front?.let { page -> shots.isForbidden(page.raw.id) } == true }
+        val seen = shot?.takeUnless { it.outline.black && display.front?.let { page -> shots.isForbidden(page.raw.id) } == true }
         val look = numbers.incrementAndGet()
         synchronized(looks) {
             looks.addFirst(Look(look, display.app, tree, seen?.outline))
@@ -185,7 +190,11 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         is Move.OpenPage -> openPage(move, go)
         Move.Back -> if (stillIn(a)) key(AccessibilityService.GLOBAL_ACTION_BACK, go) else Touch.Missed
         Move.Home -> key(AccessibilityService.GLOBAL_ACTION_HOME, go)
-        Move.Enter -> if (stillIn(a)) typist.enter(a.screen.app, go).also { rest.moved() } else Touch.Missed
+        Move.Enter -> when {
+            ours(a) -> Touch.Refused
+            stillIn(a) -> typist.enter(a.screen.app, go).also { rest.moved() }
+            else -> Touch.Missed
+        }
         is Move.Wait -> {
             val end = SystemClock.uptimeMillis() + move.ms.coerceIn(0, 30_000)
             while (go() && SystemClock.uptimeMillis() < end) delay(50)
@@ -197,6 +206,9 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
 
     /** Another app may have come to the front since: a call, an alarm, the owner. */
     private fun stillIn(a: Approved): Boolean = reader.display().app == a.screen.app
+
+    /** The agent has no business in its own app, least of all where it asks for permission. */
+    private fun ours(a: Approved): Boolean = a.screen.app == service.packageName
 
     /** An element of an earlier look, found again on the screen of now. */
     private class Found(val node: Seen, val tree: Tree, val display: Display, val above: List<Area>) {
@@ -243,6 +255,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
 
     /** Without a node there is only the picture to go by, so the place must still look the way it did. */
     private suspend fun pressPoint(a: Approved, at: Point, long: Boolean, go: () -> Boolean): Touch {
+        if (at !in EVERYWHERE) return Touch.Refused
         val display = reader.display()
         if (!looksTheSame(a, at, display)) return Touch.Missed
         val x = (at.x * display.area.width).toInt().coerceIn(0, display.area.width - 1)
@@ -253,12 +266,15 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private suspend fun looksTheSame(a: Approved, at: Point, display: Display): Boolean {
         val look = remembered(a.screen.look) ?: return false
         if (display.app != look.app) return false
-        val before = look.outline
+        // The gate looks again without a picture just before a move. The place was chosen on the last picture before that.
+        val before = look.outline ?: synchronized(looks) {
+            looks.firstOrNull { it.number < look.number && it.outline != null }?.takeIf { it.app == look.app }?.outline
+        }
         if (before != null) {
             val now = shots.take(display) ?: return false
             return shots.encode(now, secrets(look.tree)).outline.sameAround(before, at.x, at.y)
         }
-        // That look had no picture. Then what stood there must still stand there.
+        // There is no picture. Then what stood there must still stand there.
         val there = look.tree.nodes.filter { it.raw.visible && at in it.raw.box }.minByOrNull { it.area.size } ?: return false
         return find(a, there.raw.ref) != null
     }
@@ -266,7 +282,6 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private suspend fun finger(stroke: Stroke, ms: Long, display: Display, go: () -> Boolean): Touch {
         val aside = PhoneControl.ownWindows
         val inTheWay = (display.ours + aside?.areas().orEmpty().map { it.area() }).any { it.size > 1 && it.has(stroke.x1, stroke.y1) }
-        // The agent has no business in its own app, least of all where it asks for permission.
         if (display.app == service.packageName || display.closed) return Touch.Refused
         rest.moved()
         val touch = when {
@@ -281,6 +296,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private suspend fun type(a: Approved, text: String, go: () -> Boolean): Touch {
         val ref = a.element?.ref
         if (ref == null) {
+            if (ours(a)) return Touch.Refused
             if (!stillIn(a)) return Touch.Missed
             return typist.type(null, a.screen.app, text, open = { false }, go).also { rest.moved() }
         }
@@ -344,6 +360,7 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     }
 
     private suspend fun drag(a: Approved, move: Move.Drag, go: () -> Boolean): Touch {
+        if (move.from !in EVERYWHERE || move.to !in EVERYWHERE) return Touch.Refused
         val display = reader.display()
         if (!looksTheSame(a, move.from, display)) return Touch.Missed
         fun x(p: Point) = (p.x * display.area.width).toInt()
@@ -368,7 +385,10 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
         val pages = directPages()
         if (pages.isCopy(move.name)) return if (go() && pages.copy(move.values)) Touch.Sent else Touch.Refused
         val intent = pages.intent(move.name, move.values) ?: return Touch.Refused
-        return start(intent, pages.appOf(intent), go)
+        val app = pages.appOf(intent)
+        // Without a name of its own, Android takes the page for the one that is still open from last time, and brings
+        // that one back with what was filled in then.
+        return start(intent.setIdentifier(UUID.randomUUID().toString()), app, go)
     }
 
     /** Some phones quietly drop an app that is started from the background, so this waits to see it. */
@@ -431,6 +451,8 @@ internal class AndroidPhone(private val service: AccessibilityService) : PhoneDr
     private companion object {
         /** Shared by all instances: after a restart of the service, an old number must not mean a new screen. */
         val numbers = AtomicLong()
+        /** Points are fractions. A model that answers in pixels must not end up pressing the bottom right corner. */
+        val EVERYWHERE = Box(0.0, 0.0, 1.0, 1.0)
         const val LOOK_TRIES = 3
         const val LOOKS_KEPT = 6
         const val START_MS = 8000L

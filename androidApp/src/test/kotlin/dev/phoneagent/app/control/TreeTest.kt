@@ -58,11 +58,13 @@ class TreeTest {
     }
 
     @Test fun `list and picture belong together when only numbers have changed`() {
-        fun page(text: String, area: Area = row, checked: Boolean = false) = Tree(listOf(root(), node(1, area, text = text, checked = checked)))
+        fun page(text: String, area: Area = row, checked: Boolean = false, visible: Boolean = true) =
+            Tree(listOf(root(), node(1, area, text = text, checked = checked, visible = visible)))
         assertTrue(page("9 分钟 57 秒").sameAs(page("9 分钟 56 秒")))
         assertFalse(page("9 分钟").sameAs(page("到点了")))
         assertFalse(page("9 分钟").sameAs(page("9 分钟", Area(0, 420, 1000, 520))))
         assertFalse(page("9 分钟").sameAs(page("9 分钟", checked = true)))
+        assertFalse(page("9 分钟").sameAs(page("9 分钟", visible = false)), "the keyboard has come up in between")
     }
 
     @Test fun `the same button in a row that now belongs to something else is not the same button`() {

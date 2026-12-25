@@ -113,7 +113,7 @@ internal class Tree(val nodes: List<Seen>) {
 
     /** The same things in the same places. Numbers may differ, because clocks and counters never stand still. */
     fun sameAs(o: Tree): Boolean = nodes.size == o.nodes.size && nodes.indices.all { i ->
-        nodes[i].area.almost(o.nodes[i].area) && saysTheSame(nodes[i], o.nodes[i]) { a, b -> a == b || a.replace(NUMBER, "0") == b.replace(NUMBER, "0") }
+        nodes[i].raw.visible == o.nodes[i].raw.visible && nodes[i].area.almost(o.nodes[i].area) && saysTheSame(nodes[i], o.nodes[i]) { a, b -> a == b || a.replace(NUMBER, "0") == b.replace(NUMBER, "0") }
     }
 
     private fun saysTheSame(a: Seen, b: Seen, same: (String, String) -> Boolean): Boolean =

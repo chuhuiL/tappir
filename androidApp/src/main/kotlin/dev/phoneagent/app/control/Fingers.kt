@@ -122,7 +122,8 @@ internal class Fingers(private val service: AccessibilityService, private val on
         const val TAP_MS = 50L
         /** Owners can set how long a long press takes. */
         val HOLD_MS get() = ViewConfiguration.getLongPressTimeout() + 200L
-        const val SWIPE_MS = 350L
+        /** Slow enough that a list stops soon after the finger. A quick flick rolls past rows that nobody has seen. */
+        const val SWIPE_MS = 800L
         const val DRAG_MS = 600L
     }
 }

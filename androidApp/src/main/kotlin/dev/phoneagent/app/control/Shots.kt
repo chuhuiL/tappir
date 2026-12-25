@@ -74,6 +74,8 @@ internal class Shots(private val service: AccessibilityService) {
             if (p.info.type == Display.OVERLAY || p.raw.kind == WindowKind.Ours) continue
             val hit = areas.map { it.cutTo(p.area) }.filter { !it.isEmpty }
             if (hit.isEmpty()) continue
+            // Each window has its own clock. The next look must wait for that one as well, or this place stays grey.
+            pace.taken(SystemClock.uptimeMillis())
             val window = ask { service.takeScreenshotOfWindow(p.raw.id, EXECUTOR, it) }.bitmap ?: continue
             for (a in hit) {
                 val from = Rect(a.left - p.area.left, a.top - p.area.top, a.right - p.area.left, a.bottom - p.area.top)

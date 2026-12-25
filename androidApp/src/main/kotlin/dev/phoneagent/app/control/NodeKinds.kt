@@ -40,19 +40,16 @@ private val TAB_NAMES = setOf("tab", "标签", "标签页", "选项卡")
 
 /**
  * A field whose content is nobody's business. When the owner lets an app show a password, the system stops calling it
- * one, so a "visible password" field counts too if anything about it says password.
+ * one, and a web page then has an ordinary text field. So every field counts if anything about it says password.
  */
-internal fun isSecret(password: Boolean, inputType: Int, vararg about: String): Boolean {
-    if (password) return true
+internal fun isSecret(password: Boolean, inputType: Int, editable: Boolean, vararg about: String): Boolean {
+    if (password || editable && about.any { SECRET_WORDS.containsMatchIn(it) }) return true
     val kind = inputType and InputType.TYPE_MASK_CLASS
     val variation = inputType and InputType.TYPE_MASK_VARIATION
     return when (kind) {
         InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
-        InputType.TYPE_CLASS_TEXT -> when (variation) {
-            InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD -> true
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD -> about.any { SECRET_WORDS.containsMatchIn(it) }
-            else -> false
-        }
+        InputType.TYPE_CLASS_TEXT ->
+            variation == InputType.TYPE_TEXT_VARIATION_PASSWORD || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
         else -> false
     }
 }
