@@ -28,7 +28,23 @@ Not in this repository. A build with `-Ptappir.voice=true` fetches them, checks 
 | Model that waits for the wake word, 5.4 MB | [icefall-kws-zipformer-zh-en-3M-2025-12-20](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) by pkufool, packed by sherpa-onnx | chunk 16, left 64, int8 | "Apache License 2.0" on its ModelScope page. The page does not say what it was trained on |
 | Model that writes the sentence, 169 MB | [X-ASR-zh-en](https://huggingface.co/GilgameshWind/X-ASR-zh-en) by GilgameshWind, packed by sherpa-onnx | streaming, 480 ms, int8, 2026-06-05 | Apache-2.0 |
 
-Stay at sherpa-onnx 2.0 or newer: older versions contain espeak-ng, which is GPL-3.0.
+Linked into the engine, as the build files of sherpa-onnx 2.0.3 name them:
+
+| Library | Version | Licence |
+|---|---|---|
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) | 1.28.2 | MIT, [text](licenses/ONNX-Runtime-MIT.txt). It contains code of others: [its own notices](licenses/ONNX-Runtime-ThirdPartyNotices.txt) |
+| [kaldi-native-fbank](https://github.com/csukuangfj/kaldi-native-fbank), [kaldi_native_io](https://github.com/csukuangfj/kaldi_native_io), [kaldi-hmm-gmm](https://github.com/csukuangfj/kaldi-hmm-gmm), [kaldi-decoder](https://github.com/k2-fsa/kaldi-decoder), [kaldifst](https://github.com/k2-fsa/kaldifst) | 1.23.1, 1.23.2, 1.2.1, 0.4.0, 1.9.0 | Apache-2.0 |
+| [OpenFst](https://github.com/csukuangfj/openfst), © 2005-2026 Google LLC | 1.8.5 | Apache-2.0 |
+| [simple-sentencepiece](https://github.com/pkufool/simple-sentencepiece) | 0.7 | Apache-2.0 |
+| [JSON for Modern C++](https://github.com/nlohmann/json), © 2013-2026 Niels Lohmann | 3.12.0 | MIT, [text](licenses/sherpa-onnx-parts.txt) |
+| [utf8proc](https://github.com/JuliaStrings/utf8proc) | 2.12.0 | MIT, with Unicode data, [text](licenses/sherpa-onnx-parts.txt) |
+| [hclust-cpp](https://github.com/csukuangfj/hclust-cpp), © 2011 Daniel Müllner, © 2018 Christoph Dalitz | 2026-02-25 | BSD-2-Clause, [text](licenses/sherpa-onnx-parts.txt) |
+| [KISS FFT](https://github.com/mborgerding/kissfft), © 2003-2010 Mark Borgerding | febd4ca | BSD-3-Clause, [text](licenses/sherpa-onnx-parts.txt) |
+| [Eigen](https://gitlab.com/libeigen/eigen) | 5.0.1 | **MPL-2.0**, unchanged. Its source: https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz. The text is in the notices of ONNX Runtime |
+
+Eigen is the only part that is not under an Apache, MIT or BSD licence. The MPL asks that whoever gets the APK can find the source of Eigen; the address above and in [NOTICE](../NOTICE) does that. It asks nothing of our own code.
+
+Stay at sherpa-onnx 2.0 or newer: older versions contain espeak-ng, which is GPL-3.0. In the library that is fetched here only messages about it are left, none of its code.
 
 The end of a sentence is found by loudness against the room and the loudest voice. That idea is from [Codync](https://github.com/leepokai/Codync)'s `PauseDetector` (Apache-2.0); the code is our own.
 
