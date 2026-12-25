@@ -13,6 +13,9 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 
 fun speechEngine(app: Context): Engine? = SherpaEngine(app.assets)
 
+/** How many guesses the search keeps at once. More of them hear a soft voice better and are fooled more often. */
+private const val WIDTH = 8
+
 /**
  * sherpa-onnx with two models out of the APK; build.gradle.kts says which. Everything is computed on this phone.
  * The library ends the process when a file is missing or broken, so nothing in here may come from outside the APK.
@@ -20,13 +23,12 @@ fun speechEngine(app: Context): Engine? = SherpaEngine(app.assets)
  * assets/voice/wake/keywords.txt has one word per line: its sounds from tokens.txt, ":" how much the search favours it,
  * "#" how sure the model must be, and "@" which [Word] it is. Several lines are different ways to say the same.
  */
-class SherpaEngine(private val assets: AssetManager?, private val folder: String = "voice") : Engine {
+class SherpaEngine(private val assets: AssetManager?, private val folder: String = "voice", private val width: Int = WIDTH) : Engine {
     override fun spotter(): Spotter {
         val config = KeywordSpotterConfig(
             featConfig = FeatureConfig(RATE, 80, 0f),
             modelConfig = model("wake", threads = 1),
-            // With 4 it missed half of the words that were spoken from across the room.
-            maxActivePaths = 16,
+            maxActivePaths = width,
             keywordsFile = "$folder/wake/keywords.txt",
             numTrailingBlanks = 1,
         )

@@ -28,13 +28,22 @@ class VoiceRulesTest {
             "黑塔本，打开手电筒" to "打开手电筒",
             "Hey topper turn on the flashlight" to "turn on the flashlight",
             "小莫小莫" to "",
-        )) assertEquals(meant, afterName(heard), heard)
+        )) assertEquals(meant, afterName(heard)?.said, heard)
+    }
+
+    @Test fun onlyWhatSoundsLikeTheWakeWordStartsByItself() {
+        for (yes in listOf("小莫小莫，打开手电筒", "小墨小末打开手电筒", "晓沫，小莫。打开勿扰", "小摸小摸，打开勿扰", "好吧小莫小莫，打开勿扰", "小貘小貘给妈妈打电话", "小莫小莫莫名其妙",
+            "Hey Tappir, call Mom", "Hey tapper call Mom", "Hey tap here, call Mom", "Hey tappy call Mom", "Hey topper, call Mom", "Hey taper call Mom", "黑塔皮尔打开勿扰", "嗨 Tapper 打开勿扰"))
+            assertTrue(afterName(yes)?.sure == true, yes)
+        for (no in listOf("消磨消磨时间吧", "我想消磨消磨时间", "消磨消磨", "小魔小魔女来了", "小莫小陌生人", "小摩小摩托", "小磨小蘑菇", "想不想去看电影", "项目小木", "向末向末日", "笑默笑默默",
+            "On a tablet, turn off Wi-Fi", "He tapped her on the arm", "a table for two", "He took a taper", "Pay tap here", "I hate tamper", "黑塔本来了", "嘿他不是走了吗", "可以踏平它", "Hey table", "Hey tap the door"))
+            assertFalse(afterName(no)?.sure == true, no)
     }
 
     @Test fun onlyTheFirstNameCountsAsOne() {
         // The sentence may talk about somebody of that name.
-        assertEquals("给小莫小莫发短信", afterName("小莫小莫，给小莫小莫发短信"))
-        assertEquals("text Kim, hey tapper is here", afterName("Hey tap here, text Kim, hey tapper is here"))
+        assertEquals("给小莫小莫发短信", afterName("小莫小莫，给小莫小莫发短信")?.said)
+        assertEquals("text Kim, hey tapper is here", afterName("Hey tap here, text Kim, hey tapper is here")?.said)
     }
 
     @Test fun withoutTheWakeWordNothingWasMeantForUs() {
@@ -120,7 +129,8 @@ class VoiceRulesTest {
         override fun close() { closed = true }
     }
 
-    private fun Listener.run(sound: List<FloatArray>, duty: Duty = Duty.Name) = sound.mapNotNull { hear(it, duty) }
+    private fun Listener.run(sound: List<FloatArray>, duty: Duty = Duty.Name) = sound.mapNotNull { hear(it, Order(0, duty)) }
+    private fun Listener.write(sound: List<FloatArray>) = sound.mapNotNull { hear(it, Order(1, Duty.Nothing, write = true)) }
 
     private val quiet = List(10) { hush }
 
@@ -142,7 +152,7 @@ class VoiceRulesTest {
         ear.run(quiet + List(10) { tone(-25) } + List(30) { hush })
         assertEquals(0, writer.blocks)
         loaded = true
-        assertEquals(Caught.Said("打开勿扰"), ear.hear(hush, Duty.Name))
+        assertEquals(Caught.Said("打开勿扰"), ear.hear(hush, Order(0, Duty.Name)))
     }
 
     @Test fun aTelevisionThatFooledTheSmallModelStartsNothingByItself() {
@@ -153,32 +163,53 @@ class VoiceRulesTest {
         assertTrue("今天晚上有雨夹雪".endsWith(caught.text) && caught.text.length < 8, caught.text)
     }
 
+    @Test fun aCommonWordThatSoundsLikeItAsksFirst() {
+        val ear = Listener(Script(mapOf(5 to Word.Name))) { Writer("消磨消磨时间吧") }
+        assertEquals(Caught.Said("时间吧", sure = false), ear.run(quiet + List(10) { tone(-25) } + quiet).last())
+    }
+
     @Test fun afterSixSecondsOfSilenceItGivesUp() {
         val ear = Listener(Script()) { Writer("") }
-        ear.write()
-        val caught = ear.run(List(100) { hush })
+        val caught = ear.write(List(100) { hush })
         assertEquals(60, caught.indexOf(Caught.Nobody) + 1)
     }
 
     @Test fun aShortPauseEndsItAndAnOpenEndWaitsLonger() {
         fun blocksAfter(text: String): Int {
             val ear = Listener(Script()) { Writer(text) }
-            ear.write()
-            ear.run(List(text.length) { tone(-25, it % 3) })
-            return List(60) { ear.hear(hush, Duty.Nothing) }.indexOfFirst { it is Caught.Said } + 1
+            ear.write(List(text.length) { tone(-25, it % 3) })
+            return ear.write(List(60) { hush }).indexOfFirst { it is Caught.Said } + 1
         }
         assertEquals(9, blocksAfter("明早七点叫我"))
         assertEquals(18, blocksAfter("打开微信然后"))
     }
 
-    @Test fun cancelledMeansForgotten() {
-        val writer = Writer("明早七点叫我")
-        val ear = Listener(Script()) { writer }
-        ear.write()
-        ear.run(List(6) { tone(-25) })
-        ear.cancel()
+    @Test fun aNewOrderEndsWhatWasBegunUnderTheOldOne() {
+        val writer = Writer("小莫小莫，明早七点叫我")
+        val ear = Listener(Script(mapOf(5 to Word.Name))) { writer }
+        assertEquals(Caught.Name, ear.run(quiet + List(9) { tone(-25) }).first())
+        // A shortcut has started a task before anybody heard of the sentence.
+        val after = (List(6) { tone(-25) } + List(30) { hush }).mapNotNull { ear.hear(it, Order(1, Duty.Stop)) }
+        assertEquals(emptyList(), after)
         assertTrue(writer.closed)
-        assertEquals(emptyList(), ear.run(List(30) { hush }))
+    }
+
+    @Test fun whatIsSaidAfterTheEndStaysOut() {
+        // The big model is still being loaded while somebody goes on talking in the room.
+        val writer = Writer("小莫小莫，打开勿扰他说你好吗再见")
+        var loaded = false
+        val ear = Listener(Script(mapOf(5 to Word.Name))) { writer.takeIf { loaded } }
+        ear.run(quiet + List(8) { tone(-25) } + List(12) { hush } + List(9) { tone(-25) } + List(12) { hush })
+        loaded = true
+        assertEquals(Caught.Said("打开勿扰"), ear.hear(hush, Order(0, Duty.Name)))
+    }
+
+    @Test fun itDoesNotWaitForTheBigModelForEver() {
+        val ear = Listener(Script(mapOf(5 to Word.Name))) { null }
+        val caught = ear.run(quiet + List(8) { tone(-25) } + List(400) { hush })
+        assertEquals(Caught.NotReady, caught.last())
+        assertEquals(1, caught.count { it == Caught.NotReady })
+        assertTrue(caught.size < 130, "${caught.size} blocks")
     }
 
     @Test fun theNameMeansNothingDuringATaskAndStopNothingOtherwise() {
@@ -202,7 +233,7 @@ class VoiceRulesTest {
             Listener(Script(mapOf(8 to Word.Stop))) { null }.run(quiet + List(before) { tone(-25) } + after, Duty.Stop) == listOf(Caught.Stop)
         assertTrue(stops(5, quiet))
         assertFalse(stops(5, List(10) { tone(-25) }))
-        assertNull(Listener(Script()) { null }.hear(hush, Duty.Stop))
+        assertNull(Listener(Script()) { null }.hear(hush, Order(0, Duty.Stop)))
     }
 
     @Test fun theRingKeepsOnlyTheNewest() {

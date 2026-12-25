@@ -85,11 +85,12 @@ microphone ─► loudness gate ─► keyword model, 5 MB ─► "Hey Tappir" �
 ```
 
 1. **A quiet room costs next to nothing.** The keyword model only runs while something is louder than the room.
-2. **Nothing after the wake word is lost.** The last two seconds of sound are kept in memory and go to the sentence model first, also when that model is still being loaded.
-3. **Two witnesses.** The sentence model writes the wake word down as well. If it is not in the text, a television may have fooled the keyword model: then the card asks "Was that for me?" and nothing starts without a press.
+2. **Nothing after the wake word is lost.** The last two seconds of sound are kept in memory and go to the sentence model first, also when that model is still being loaded. What is said after the end of the sentence never gets in, and after ten seconds without the model the app gives up and says so.
+3. **Two witnesses.** The sentence model writes the wake word down as well. If the text has no close spelling of it, a television may have fooled the keyword model, or somebody said 消磨消磨: then the card asks "Was that for me?" and nothing starts without a press.
 4. **Speech starts a task or stops one, and that is all.** While a task runs only "stop" counts, and only when it stands alone. Words never answer a question.
 5. **It gives way.** During a call, while another app records, while the owner types into the card, and with the control permission off, the microphone is closed. On a locked phone it only says that the phone has to be unlocked.
-6. No sound and no transcript is stored, logged or sent. Debug builds log what they hear, for the bench.
+6. **The sound never leaves the phone and is never stored.** Neither is what was recognised without starting a task. The sentence that starts a task is treated like a typed one: it is in the task record and the recent tasks, in the notification while it runs, and it goes to the chosen model. Debug builds also log what they hear, for the bench.
+7. **Nothing old can act.** Every order to the listening thread has a number, and what was heard under an old one is dropped (`Talk`). Before a sentence begins and again before it starts its task, the app checks that no task runs, no question is open, the phone is unlocked and the control permission is on. Turning the wake word off also ends a sentence that it began.
 
 Android 14 and later let a microphone service start from the background only in a few cases. An accessibility service with its binding is one of them; that is why listening comes back by itself after a restart. Where a phone does not allow it, the notification says so and a tap brings it back.
 

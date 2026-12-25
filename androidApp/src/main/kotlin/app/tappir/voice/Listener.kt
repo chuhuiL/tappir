@@ -3,6 +3,9 @@ package app.tappir.voice
 /** What to listen for right now. */
 enum class Duty { Name, Stop, Nothing }
 
+/** What the listening thread has to do. A new [number] voids everything that was begun under the old one, see [Talk]. */
+data class Order(val number: Int, val duty: Duty, /** Write down what is said from now on, without a wake word. */ val write: Boolean = false)
+
 /** What was noticed in the newest block of sound. */
 sealed interface Caught {
     /** The wake word. What follows it is already being written down. */
@@ -12,6 +15,8 @@ sealed interface Caught {
     data class Said(val text: String, val sure: Boolean = true) : Caught
     /** Nobody spoke, or it was not meant for us. */
     data object Nobody : Caught
+    /** The big model took too long to load. */
+    data object NotReady : Caught
     data object Stop : Caught
 }
 
@@ -27,18 +32,25 @@ class Listener(private val spotter: Spotter, /** Null while the big model is sti
     private var sentence: Sentence? = null
     private var stop: StopCheck? = null
 
-    /** Writes from now on, without a wake word. */
-    fun write() {
-        sentence?.close()
-        sentence = Sentence(room, scribe, emptyList(), named = false)
+    private var number: Int? = null
+
+    fun hear(sound: FloatArray, order: Order): Caught? {
+        if (order.number != number) {
+            number = order.number
+            drop()
+            if (order.write) sentence = Sentence(room, scribe, emptyList(), named = false)
+        }
+        return hear(sound, order.duty)
     }
 
-    fun cancel() {
+    private fun drop() {
         sentence?.close()
         sentence = null
+        stop = stop?.close()
+        sleep()
     }
 
-    fun hear(sound: FloatArray, duty: Duty): Caught? {
+    private fun hear(sound: FloatArray, duty: Duty): Caught? {
         val db = loudness(sound)
         room.hear(db)
         val lets = gate.lets(db)
@@ -46,7 +58,7 @@ class Listener(private val spotter: Spotter, /** Null while the big model is sti
 
         sentence?.let { now ->
             val caught = now.hear(sound, db)
-            if (caught is Caught.Said || caught is Caught.Nobody) {
+            if (caught !is Caught.Words) {
                 now.close()
                 sentence = null
                 sleep()
@@ -88,8 +100,7 @@ class Listener(private val spotter: Spotter, /** Null while the big model is sti
     }
 
     fun close() {
-        cancel()
-        stop = stop?.close()
+        drop()
         ring.clear()
     }
 
@@ -114,12 +125,15 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
     private var text: Written? = null
     /** Where the wake word ended, in seconds from the first sound of [before]. */
     private val called = before.size * BLOCK / RATE.toFloat()
+    /** Nothing that is said after this belongs to the sentence, also when nobody has written it down yet. */
     private var over = false
     private var blocks = 0
+    private var late = 0
 
-    fun hear(sound: FloatArray, db: Float): Caught? {
-        waiting.addLast(sound)
+    fun hear(sound: FloatArray, db: Float): Caught {
+        if (!over) waiting.addLast(sound)
         write()
+        if (over && writer == null && ++late > LOADING) return Caught.NotReady
         if (!over) when (pause.hear(db, text?.let(::meant))) {
             Pause.Turn.Going -> if (++blocks > LONGEST) over = true
             Pause.Turn.Over -> over = true
@@ -129,7 +143,7 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
         if (!over || now == null) return Caught.Words(text?.let(::meant).orEmpty(), ((db - LOW) / (HIGH - LOW)).coerceIn(0f, 1f))
         val all = now.end()
         val said = meant(all)
-        return if (said.isEmpty()) Caught.Nobody else Caught.Said(said, sure = !named || afterName(all.text) != null)
+        return if (said.isEmpty()) Caught.Nobody else Caught.Said(said, sure = !named || afterName(all.text)?.sure == true)
     }
 
     private fun write() {
@@ -138,13 +152,15 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
     }
 
     /** The wake word is cut off by what is written, or else by the time. */
-    private fun meant(all: Written) = if (!named) tidy(all.text) else afterName(all.text) ?: tidy(all.after(called))
+    private fun meant(all: Written) = if (!named) tidy(all.text) else afterName(all.text)?.said ?: tidy(all.after(called))
 
     fun close() { writer?.close() }
 
     private companion object {
         /** Blocks: half a minute. */
         const val LONGEST = 300
+        /** Blocks that the finished sentence waits for the big model. After ten seconds nobody expects an answer any more. */
+        const val LOADING = 100
         /** Loudness of a whisper and of a loud voice near the phone, see [loudness]. */
         const val LOW = -65f
         const val HIGH = -30f
