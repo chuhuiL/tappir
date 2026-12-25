@@ -16,7 +16,7 @@ enum class FaceButton(val label: Int) {
     NotNow(R.string.shell_not_now),
 }
 
-enum class Tone { Busy, Waiting, Good, Unsure, Bad }
+enum class Tone { Busy, Waiting, Good, Unsure, Bad, Still }
 
 /** What the pill shows. Null fields are left out. */
 data class Face(val title: String, val detail: String? = null, val buttons: List<FaceButton>, val tone: Tone = Tone.Busy)
@@ -52,12 +52,13 @@ fun faceOf(state: AgentState, words: Words): Face? {
             val tone = when (val end = state.ending) {
                 is Ending.Done -> if (end.certain) Tone.Good else Tone.Unsure
                 is Ending.NotDone -> if (end.partly) Tone.Unsure else Tone.Bad
-                is Ending.Stopped, null -> Tone.Bad
+                // The owner wanted it so. That is no alarm.
+                is Ending.Stopped, null -> Tone.Still
             }
             val said = state.ending?.text?.trim().orEmpty()
             Face(
                 line,
-                said.takeIf { it.isNotEmpty() && it != line },
+                said.takeIf { it.trimEnd('。', '.') !in listOf("", line) },
                 listOfNotNull(FaceButton.Close, FaceButton.Save.takeIf { state.canSave }),
                 tone,
             )

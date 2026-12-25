@@ -1,25 +1,25 @@
 package app.tappir.shell
 
 import android.annotation.SuppressLint
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
-import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.tappir.R
 import kotlin.math.hypot
 
 /**
- * The small window over other apps: a dot while the agent rests, one line with Stop while it works,
+ * The small window over other apps: an orb while the agent rests, one line with Stop while it works,
  * a few lines when it needs the owner or has finished. Can be dragged anywhere along both sides.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility") // Never in a layout file; its children take the clicks.
 class PillView(private val look: Look) : FingerOnly(look.context) {
     var onButton: (FaceButton) -> Unit = {}
-    /** On the dot or on the words. */
+    /** On the orb or on the words. */
     var onTap: () -> Unit = {}
     var onDrag: (dx: Float, dy: Float) -> Unit = { _, _ -> }
     var onDrop: () -> Unit = {}
@@ -27,43 +27,45 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
     private var shown: Face? = null
     private var line: TextView? = null
     private var more: TextView? = null
+    private var moving: (Float) -> Unit = {}
+    private val beat = Beat(this) { moving(it) }
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
     private var dragging = false
 
-    /** Null shows the resting dot. */
+    /** Null shows the resting orb. */
     fun show(face: Face?) {
         val old = shown
         if (childCount > 0 && old == face) return
         shown = face
         // Only the words changed: keep the views, so that nothing blinks and a finger that lies on Stop still stops.
         if (old != null && face != null && (old.detail == null) == (face.detail == null) && face.copy(title = old.title, detail = old.detail) == old) {
-            line?.text = plain(face.title)
+            line?.let { if (it.text.toString() != plain(face.title).toString()) it.change(plain(face.title)) }
             more?.text = plain(face.detail.orEmpty())
             return
         }
         more = null
         removeAllViews()
+        moving = {}
+        beat.on = face != null
         addView(if (face == null) dot() else if (face.detail == null && face.buttons.size == 1) bar(face) else sheet(face))
     }
 
-    private fun dot(): View = ImageView(context).apply {
-        setImageResource(R.drawable.shell_ic_mark)
-        setColorFilter(look.onAccent)
-        background = look.box(look.accent, 24)
+    private fun dot(): View = FrameLayout(context).apply {
+        background = look.glass(24)
         contentDescription = look.word(R.string.shell_ask_title)
-        val edge = look.dp(11)
-        setPadding(edge, edge, edge, edge)
+        addView(Orb(context, colorsOf(Tone.Busy)), FrameLayout.LayoutParams(look.dp(30), look.dp(30), Gravity.CENTER))
         layoutParams = FrameLayout.LayoutParams(look.dp(48), look.dp(48))
-        alpha = 0.9f
         elevation = look.dp(4).toFloat()
         onPress { onTap() }
     }
 
     /** One line. */
     private fun bar(face: Face): View {
-        val words = look.text(face.title, 15f, bold = true, lines = 1).apply {
+        val words = look.text(face.title, 15f, lines = 1).apply {
+            typeface = Typeface.create(Typeface.DEFAULT, 500, false)
+            letterSpacing = 0.02f
             maxWidth = (look.context.resources.displayMetrics.widthPixels * 0.5f).toInt()
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             gravity = Gravity.CENTER_VERTICAL
@@ -71,21 +73,35 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
             onPress { onTap() }
         }
         line = words
-        return look.row(light(face.tone), words, *buttons(face).toTypedArray(), gap = 10).apply {
-            background = look.box(look.surface, 28, look.outline)
+        val glass = look.glass(28, colorsOf(face.tone))
+        val orb = orb(face.tone, 26)
+        val gleam = Gleam(words).takeIf { face.tone == Tone.Busy }
+        moving = { t ->
+            glass.turn = t * 0.14f
+            orb.time = t
+            gleam?.move(t)
+        }
+        return look.row(orb, words, *buttons(face).toTypedArray(), gap = 9).apply {
+            background = glass
             elevation = look.dp(4).toFloat()
-            setPadding(look.dp(16), look.dp(4), look.dp(4), look.dp(4))
+            setPadding(look.dp(13), look.dp(2), look.dp(if (face.buttons == listOf(FaceButton.Stop)) 3 else 8), look.dp(2))
         }
     }
 
     private fun sheet(face: Face): View {
         val title = look.text(face.title, 16f, bold = true, lines = 2).apply { onPress { onTap() } }
+        val glass = look.glass(28, colorsOf(face.tone))
+        val orb = orb(face.tone, 22)
+        moving = { t ->
+            glass.turn = t * 0.14f
+            orb.time = t
+        }
         line = title
         val width = minOf(look.dp(320), (look.context.resources.displayMetrics.widthPixels * 0.86f).toInt())
         val words = look.column(
             *listOfNotNull(
-                look.row(light(face.tone), title.wide(), gap = 10),
-                face.detail?.let { detail -> look.scroller(look.text(detail, 15f, look.ink).also { more = it }, 0.22f) },
+                look.row(orb, title.wide(), gap = 9),
+                face.detail?.let { detail -> look.scroller(look.text(detail, 15f, look.quiet).also { more = it }, 0.22f) },
             ).toTypedArray(),
             gap = 6,
         )
@@ -94,14 +110,16 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         val content = if (beside) look.row(words.wide(), buttons(face).single(), gap = 12)
         else look.column(words, look.buttons(*buttons(face).toTypedArray()), gap = 12)
         return content.apply {
-            background = look.box(look.surface, 24, look.outline)
-            elevation = look.dp(4).toFloat()
-            setPadding(look.dp(16), look.dp(12), look.dp(12), look.dp(12))
+            background = glass
+            elevation = look.dp(5).toFloat()
+            setPadding(look.dp(16), look.dp(15), look.dp(16), look.dp(16))
             layoutParams = FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)
         }
     }
 
-    private fun buttons(face: Face) = face.buttons.map { button ->
+    /** The square alone is enough beside one line. Beside another button it needs its word. */
+    private fun buttons(face: Face): List<View> = face.buttons.map { button ->
+        if (button == FaceButton.Stop && face.buttons.size == 1) return@map look.stopButton { onButton(button) }
         val kind = when (button) {
             FaceButton.Stop -> Look.Kind.Stop
             FaceButton.DidIt, FaceButton.Save -> Look.Kind.Main
@@ -110,9 +128,16 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         look.button(look.word(button.label), kind) { onButton(button) }
     }
 
-    private fun light(tone: Tone) = View(context).apply {
-        background = look.box(look.tone(tone), 5)
-        layoutParams = LinearLayout.LayoutParams(look.dp(10), look.dp(10))
+    private fun orb(tone: Tone, size: Int) = Orb(context, colorsOf(tone)).apply {
+        layoutParams = LinearLayout.LayoutParams(look.dp(size), look.dp(size))
+    }
+
+    /** New words come up softly instead of jumping in. */
+    private fun TextView.change(words: CharSequence) {
+        text = words
+        if (context.standsStill()) return
+        alpha = 0.25f
+        animate().alpha(1f).setDuration(220).start()
     }
 
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {

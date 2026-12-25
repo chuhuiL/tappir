@@ -1,7 +1,6 @@
 package app.tappir.shell
 
 import android.accessibilityservice.AccessibilityService
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
@@ -13,7 +12,6 @@ import android.graphics.Rect
 import android.graphics.RuntimeShader
 import android.graphics.SweepGradient
 import android.os.Build
-import android.os.PowerManager
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.RoundedCorner
@@ -70,9 +68,6 @@ class Glow(private val host: AccessibilityService) {
     /** 0..1, how loud the voice is right now. */
     var level = 0f
 
-    /** Without motion the light still stands there: owners who switched animations off, and a phone that saves power. */
-    private val still get() = !ValueAnimator.areAnimatorsEnabled() || host.getSystemService(PowerManager::class.java).isPowerSaveMode
-
     fun show(next: GlowMood?) {
         if (next == asked) return
         asked = next
@@ -87,7 +82,7 @@ class Glow(private val host: AccessibilityService) {
         clock.removeFrameCallback(tick)
         strips.first().removeCallbacks(goOut)
         if (next == GlowMood.Done) strips.first().postDelayed(goOut, DONE_MS)
-        if (!still) {
+        if (!host.standsStill()) {
             last = 0
             clock.postFrameCallback(tick)
         } else if (next == null) {

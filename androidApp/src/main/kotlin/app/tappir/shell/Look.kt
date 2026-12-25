@@ -5,6 +5,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.view.Gravity
@@ -12,9 +13,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import app.tappir.R
 import app.tappir.core.contract.Lang
 import java.util.Locale
 
@@ -35,23 +39,27 @@ fun Context.speaking(lang: Lang): Context = createConfigurationContext(
  * around them, must be there at once, and need the raw touch events.
  */
 class Look(val context: Context) {
-    private val dark = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    // The same in light and in dark mode, see [Glass]. The colours are those of the dark half of the app's own screens.
+    val field = 0xFF2B3633.toInt()
+    val ink = 0xFFF3F6F2.toInt()
+    val quiet = 0xFFA9B6B0.toInt()
+    val accent = 0xFFFFB454.toInt()
+    val onAccent = 0xFF1B2A24.toInt()
+    val stop = 0xFFFF8A7D.toInt()
+    val stopField = 0xFF2F3936.toInt()
 
-    val surface = if (dark) 0xFF25272C.toInt() else 0xFFFFFFFF.toInt()
-    val field = if (dark) 0xFF33363D.toInt() else 0xFFF1F2F5.toInt()
-    val outline = if (dark) 0xFF454952.toInt() else 0xFFDFE1E7.toInt()
-    val ink = if (dark) 0xFFF3F4F6.toInt() else 0xFF1A1C20.toInt()
-    val quiet = if (dark) 0xFFB4B8C1.toInt() else 0xFF565B66.toInt()
-    val accent = if (dark) 0xFFA9BCFF.toInt() else 0xFF2F55D4.toInt()
-    val onAccent = if (dark) 0xFF0E1B4D.toInt() else 0xFFFFFFFF.toInt()
-    val stop = if (dark) 0xFFFFB4AB.toInt() else 0xFFB3261E.toInt()
-    val onStop = if (dark) 0xFF601410.toInt() else 0xFFFFFFFF.toInt()
+    fun glass(radius: Int, light: IntArray? = null) = context.resources.displayMetrics.density.let { Glass(radius * it, it, light) }
 
-    fun tone(tone: Tone): Int = when (tone) {
-        Tone.Busy -> accent
-        Tone.Waiting, Tone.Unsure -> if (dark) 0xFFFFC46B.toInt() else 0xFFA15C00.toInt()
-        Tone.Good -> if (dark) 0xFF7FD99A.toInt() else 0xFF1B7A3D.toInt()
-        Tone.Bad -> stop
+    /** Round, with the square that every player has. The whole 48 dp take the finger. */
+    fun stopButton(action: () -> Unit) = ImageButton(context, null, 0, 0).apply {
+        setImageResource(R.drawable.shell_ic_stop)
+        setColorFilter(stop)
+        contentDescription = word(R.string.shell_stop)
+        background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), box(stopField, 24), null), dp(5))
+        scaleType = ImageView.ScaleType.CENTER
+        isFocusable = true
+        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+        onPress(action)
     }
 
     /** Then things stand below each other that otherwise share a line. */
@@ -61,10 +69,9 @@ class Look(val context: Context) {
 
     fun word(id: Int): String = context.getString(id)
 
-    fun box(color: Int, radius: Int, line: Int? = null) = GradientDrawable().apply {
+    fun box(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color)
         cornerRadius = dp(radius).toFloat()
-        line?.let { setStroke(dp(1), it) }
     }
 
     fun text(words: CharSequence, size: Float, color: Int = ink, bold: Boolean = false, lines: Int = Int.MAX_VALUE) =
@@ -85,19 +92,20 @@ class Look(val context: Context) {
     fun button(words: CharSequence, kind: Kind, action: () -> Unit) = Button(context, null, 0, 0).apply {
         val (fill, letters) = when (kind) {
             Kind.Main -> accent to onAccent
-            Kind.Stop -> stop to onStop
+            Kind.Stop -> stopField to stop
             Kind.Plain -> field to ink
         }
         text = plain(words)
         isAllCaps = false
-        textSize = 16f
+        textSize = 15f
         typeface = Typeface.create(Typeface.DEFAULT, 600, false)
         setTextColor(letters)
         gravity = Gravity.CENTER
         minWidth = dp(52)
         minHeight = dp(48)
-        setPadding(dp(16), dp(6), dp(16), dp(6))
-        background = RippleDrawable(ColorStateList.valueOf(letters and 0x00FFFFFF or 0x33000000), box(fill, 24), null)
+        // A little lower than what takes the finger.
+        background = InsetDrawable(RippleDrawable(ColorStateList.valueOf(letters and 0x00FFFFFF or 0x33000000), box(fill, 24), null), 0, dp(3), 0, dp(3))
+        setPadding(dp(17), dp(6), dp(17), dp(6))
         isClickable = true
         isFocusable = true
         onPress(action)

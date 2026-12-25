@@ -159,19 +159,19 @@ class Cards(private val look: Look) {
     )
 
     private fun card(vararg parts: View?): View = look.column(*parts.filterNotNull().toTypedArray(), gap = 14).apply {
-        background = look.box(look.surface, 24, look.outline)
-        setPadding(look.dp(18), look.dp(16), look.dp(18), look.dp(16))
+        background = look.glass(28)
+        setPadding(look.dp(20), look.dp(18), look.dp(20), look.dp(20))
         elevation = look.dp(6).toFloat()
     }
 
     private fun header(title: String, stop: () -> Unit) = look.row(
         look.scroller(look.text(title, 19f, bold = true), 0.2f).wide(),
-        look.button(look.word(R.string.shell_stop), Look.Kind.Stop, stop),
+        look.stopButton(stop),
         gap = 12,
     )
 
     /** Shown only after a touch that no finger made. A toast would be hidden behind the card. */
-    private fun refusal() = look.text(look.word(R.string.shell_finger_only), 15f, look.tone(Tone.Waiting)).apply {
+    private fun refusal() = look.text(look.word(R.string.shell_finger_only), 15f, look.accent).apply {
         tag = REFUSAL
         visibility = View.GONE
     }
