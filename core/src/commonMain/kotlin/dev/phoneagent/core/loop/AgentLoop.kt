@@ -150,9 +150,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val cutOff = task.log.lastOrNull()?.takeIf { !it.sure } ?: return
         val move = cutOff.move
         val fields = screen.elements.filter { it.canType }
-        if (move is Move.Type) {
-            val field = fields.firstOrNull { holds(it, listOf(move.text)) } ?: return
-            drafts[screen.app to fieldName(field)] = field.content
+        if (move is Move.Type || move is Move.OpenPage) {
+            for (field in fields) if (holds(field, texts(cutOff))) drafts[screen.app to fieldName(field)] = field.content
             task = task.copy(typed = draftsOn(screen))
         } else if (mayHaveSent(cutOff)) {
             // The field is empty again and the text stands on the page: it went out.
@@ -394,6 +393,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         if (!ownerAgrees(move, aim)) return false
 
         val handsIn = handsIn(move, aim)
+        val typed = if (handsIn) outgoing() else task.typed
         val before = screen
         val did = words.did(move, element)
         val line = LogLine(step, written(move, element), did, words.notSure, appOf(move, before), sure = false)
@@ -411,7 +411,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Passage.Moved -> {
                 if (passage.risk >= Risk.ReachOut) budget.ownerSpoke()
                 val serious = passage.risk >= Risk.ReachOut || handsIn
-                record(line, move, element, before, passage, eyes.settle(before, move, task.typed, serious), serious)
+                record(line, move, element, before, passage, eyes.settle(before, move, typed, serious), serious)
             }
         }
     }
@@ -429,7 +429,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     /** The button that saves or sends what was typed here. */
     private fun handsIn(move: Move, element: Element?) =
-        task.typed.isNotEmpty() && (move == Move.Enter || move is Move.Tap && element != null && !element.canType && submits(element.text))
+        outgoing().isNotEmpty() && (move == Move.Enter || move is Move.Tap && element != null && !element.canType && submits(element.text))
 
     private fun mayHaveSent(line: LogLine) = line.risk >= Risk.ReachOut || line.move == Move.Enter || line.move is Move.Tap && submits(line.move.target)
 
@@ -619,9 +619,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             // The page in front has nothing to do with the one that is about to open.
             move is Move.OpenPage -> Repeats.samePage(task, move) ?: Repeats.whileTyping(task, null, "", move.values.values)
             move == Move.Enter || (move is Move.Tap && element != null && !element.canType && submits(element.text)) -> {
-                val inputs = screen.elements.filter { it.canType && !isSearch(it) }.map { it.content }.filter { it.isNotBlank() }
-                if (inputs.isEmpty() && task.typed.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty())
-                else Repeats.beforeSubmit(task, screen.app, title, task.typed.values.ifEmpty { inputs })
+                val now = outgoing().values
+                if (now.isEmpty()) Repeats.sameButton(task, screen.app, element?.text.orEmpty()) else Repeats.beforeSubmit(task, screen.app, title, now)
             }
             else -> null
         }
@@ -666,11 +665,21 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
 
     /** What stands in the fields now was typed after [step], and never before it. */
     private fun isNews(step: Int): Boolean {
-        fun texts(lines: List<LogLine>) = lines.flatMap { l -> when (val m = l.move) { is Move.Type -> listOf(m.text); is Move.OpenPage -> m.values.values; else -> emptyList() } }
-        val before = texts(task.log.filter { it.step < step })
+        val before = task.log.filter { it.step < step }.flatMap(::texts)
         fun new(text: String) = before.none { same(it, text) }
-        return task.typed.isNotEmpty() && task.typed.values.all(::new) && texts(task.log.filter { it.step > step }).any(::new)
+        val now = outgoing().values
+        return now.isNotEmpty() && now.all(::new) && task.log.filter { it.step > step }.flatMap(::texts).any(::new)
     }
+
+    private fun texts(line: LogLine): Collection<String> = when (val m = line.move) {
+        is Move.Type -> listOf(m.text)
+        is Move.OpenPage -> m.values.values
+        else -> emptyList()
+    }
+
+    /** What is about to go out: our drafts, or else what the owner had written there before. */
+    private fun outgoing(): Map<String, String> =
+        task.typed.ifEmpty { screen.elements.filter { it.canType && !it.secret && !isSearch(it) && it.content.isNotBlank() }.associate { fieldName(it) to it.content } }
 
     /** Several people with this name: the owner chooses once, and the choice holds. */
     private suspend fun rightOne(move: Move.Tap, element: Element): Boolean {

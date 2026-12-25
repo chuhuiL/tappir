@@ -363,6 +363,25 @@ class HardCasesTest {
     }
 
     @Test
+    fun aTextThatTheOwnerHadWrittenCountsLikeOurs() = runTest {
+        val chat = Chat().apply { draft = "我晚点到家" }
+        val brain = ScriptedBrain(true, tap("发送"), type("短信内容", "我晚点到家"), tap("发送"), say(Move.Done("发好了")))
+        val end = Rig(this, chat.page).run(brain, "把写好的短信发给妈妈")!!
+        assertEquals(listOf("我晚点到家"), chat.sent)
+        assertEquals(mapOf("短信内容" to "我晚点到家"), end.task.submitted.single().fields)
+    }
+
+    @Test
+    fun aFormThatOpenedUnderAFingerIsStillADraft() = runTest {
+        val rig = Rig(this, page("新信息", row(1, "我晚点到家", NodeKind.Input, hint = "短信内容"), button(2, "发送")))
+        rig.pages = listOf(write)
+        val cutOff = LogLine(1, Move.OpenPage("信息/写短信", mapOf("number" to "13900001111", "text" to "我晚点到家")), "打开信息/写短信", "", "sms", sure = false)
+        val brain = ScriptedBrain(true, say(Move.Done("发好了")), say(Move.GiveUp("够了")))
+        rig.run(brain, task = TaskRecord("t", "给 13900001111 发短信说我晚点到家", Lang.Zh, 0, log = listOf(cutOff)))
+        assertTrue("还没保存或发送" in brain.inputs[1].notice!!, brain.inputs[1].notice)
+    }
+
+    @Test
     fun evenTheShortestMessageGoesOutOnce() = runTest {
         for (text in listOf("好", "👍", "ok")) {
             val chat = Chat()
