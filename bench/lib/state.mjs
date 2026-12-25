@@ -107,7 +107,10 @@ const PARSE = {
     for (const line of s.split('\n')) {
       const at = line.indexOf('='); if (at < 0) continue;
       const k = line.slice(0, at);
-      if (!NOISE.some((re) => re.test(k))) o[k] = line.slice(at + 1).trim();
+      const value = line.slice(at + 1).trim();
+      // 0 is what a phone has that never heard of this setting. Anything else means the owner's keyboard is gone.
+      if (k === 'secure.accessibility_soft_keyboard_mode' && value === '0') continue;
+      if (!NOISE.some((re) => re.test(k))) o[k] = value;
     }
     return o;
   },

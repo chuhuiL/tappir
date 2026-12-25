@@ -31,7 +31,7 @@ internal object Prompts {
 只有三种情况用 ask：(a) 有两个以上的人或东西都符合，而主人没说是哪个；(b) 缺一样只有主人知道、手机里也找不到的信息；(c) 剩下的唯一办法会改动主人没要求的东西。把选项写进去。其他情况自己决定，最后说明你选了什么。需要密码、验证码、人脸指纹或付款时，用 hand_over。
 
 结束
-每个目标都有证据了才能用 done。它的 text 是给主人的回答：用主人说话的语言，一句话说结果，带上主人要的准确内容。做不到就用 give_up 说明原因。手机上没显示的事，不要说成做到了。"""
+每个目标都有证据了才能用 done。它的 text 是给主人的回答：用主人说话的语言，一句话说结果，带上主人要的准确内容。本来就已经是这样、你什么都没改的，要说“本来就是”，不要说得像是你改的。做不到就用 give_up 说明原因。手机上没显示的事，不要说成做到了。"""
 
     private const val CHOOSE_EN = """- If another app is needed, use open_app. If the thing is on this screen, tap it.
 - If a window, ad or tip covers the screen, close it first with the choice that changes nothing.
@@ -45,7 +45,7 @@ WHEN TO ASK
 Use ask only when (a) two or more people or things match and the request doesn't say which, (b) something only the owner knows is missing and isn't on the phone, or (c) the only way left would change something the owner didn't ask for. Give the choices. Otherwise decide yourself and say at the end what you chose. If a step needs a password, a code, a face or fingerprint, or a payment, use hand_over.
 
 FINISHING
-Use done only when every goal is proven. Its text is the answer to the owner: the result in one sentence, in the language of the REQUEST, with the exact value they asked for. If it can't be done, use give_up and say why. Never claim what the phone didn't show."""
+Use done only when every goal is proven. Its text is the answer to the owner: the result in one sentence, in the language of the REQUEST, with the exact value they asked for. If it was like that already and you changed nothing, say that it already was. If it can't be done, use give_up and say why. Never claim what the phone didn't show."""
 
     private const val STRONG_ZH = """你替主人操作这部手机。主人只说了一件事，你要自己把它全部做完，直到手机上能看到它确实完成了。
 
