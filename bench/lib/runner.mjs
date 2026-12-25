@@ -76,12 +76,6 @@ export async function follow(door, owner, { minutes = 6, stop } = {}) {
   return { ending: 'none', certain: false, answer: '', state: s, seconds: (Date.now() - t0) / 1000 };
 }
 
-/** A running call is ended so that it lands in the call log; then a moment for apps that write late. */
-async function settle(emu) {
-  if (/mCallState=[12]/.test(await emu.shell('dumpsys telephony.registry'))) await hangUp(emu);
-  await sleep(1500);
-}
-
 export class Runner {
   /**
    * door: how to reach the app. apk: installed fresh for every run, or empty when the snapshot has it.
@@ -140,6 +134,18 @@ export class Runner {
 
   async look() { return { ...await snapshot(this.emu), web: this.web?.events.map((e) => ({ ...e })) ?? [] }; }
 
+  /** Some apps write late, so the phone counts as settled when two looks in a row agree. */
+  async lookAtRest() {
+    let last = await this.look();
+    for (let i = 0; i < 4; i++) {
+      await sleep(1500);
+      const next = await this.look();
+      if (!changes(last, next).length) return next;
+      last = next;
+    }
+    return last;
+  }
+
   /** Runs one task and returns its record. Trouble with the bench or the phone gets a second try; a failure of the agent never does. */
   async run(task, { round = 1 } = {}) {
     const first = await this.#once(task, round);
@@ -188,8 +194,9 @@ export class Runner {
     await this.door.start(start).catch((e) => { throw new Broken(e.message); });
     const run = await follow(this.door, owner, { minutes: task.minutes, stop: task.stop });
     if (task.stop) await sleep(6000);                    // a late answer of the model must not move anything now
-    await settle(this.emu);
-    const after = await this.look();
+    // A running call is ended so that it lands in the call log.
+    if (/mCallState=[12]/.test(await this.emu.shell('dumpsys telephony.registry'))) await hangUp(this.emu);
+    const after = await this.lookAtRest();
     Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls ?? 0, brainSaw: this.script?.saw });
     return { after, run };
   }

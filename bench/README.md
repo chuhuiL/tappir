@@ -139,6 +139,7 @@ The key passes through and is not written down. What was typed is, so read the f
 | `BENCH_APP`, `BENCH_APP_SERVICE` | `dev.phoneagent.app`, and its only accessibility service |
 | `BENCH_APP_COMMIT` | the commit of this repository |
 | `BENCH_KEY` | key of the real model |
+| `BENCH_FAST_RESET` | `1` resets the running phone in place, in half the time. Not the default: on Windows it sometimes crashes the phone |
 | `BENCH_OUT` | `bench/out` |
 
 `start --read-only` runs a copy that throws its changes away, so several phones can run at once on different ports. The bench never stops an emulator it did not start.

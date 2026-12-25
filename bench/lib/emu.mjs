@@ -160,13 +160,14 @@ export class Emu {
 
   async saveSnapshot(name = SNAPSHOT) { return this.console('avd', 'snapshot', 'save', name); }
   /**
-   * Rolls the whole phone (RAM and disk) back. In place this takes seconds, but read-only copies refuse it, and now and
-   * then the emulator dies while it loads (seen on Windows). Then it is started again from the snapshot.
+   * Rolls the whole phone (RAM and disk) back by starting it again from the snapshot, 10 to 20 s.
+   * BENCH_FAST_RESET=1 loads the snapshot into the running phone instead, which takes half the time. It is not the default:
+   * in our runs on Windows, 4 of about 20 such loads crashed the phone's system or the emulator.
    */
   async reset(name = SNAPSHOT) {
     const t0 = performance.now(), rec = this.record(), took = () => Math.round(performance.now() - t0);
     if (!rec) throw new Error(`${this.serial} was not started by the bench, so it will not be reset; start one with: node bench.mjs start`);
-    if (!rec.options.readOnly && alive(rec.pid)) {
+    if (process.env.BENCH_FAST_RESET === '1' && !rec.options.readOnly && alive(rec.pid)) {       // read-only copies refuse it
       const loaded = await this.console('avd', 'snapshot', 'load', name).then(() => true, () => false);
       for (let i = 0; loaded && i < 200 && alive(rec.pid); i++) {
         const up = await this.shell('getprop sys.boot_completed; pm path android', { timeout: 5000 }).catch(() => '');
