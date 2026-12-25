@@ -32,7 +32,7 @@ final class KotlinPhone: NSObject, PhoneDriver, @unchecked Sendable {
             let number = lock.withLock { looks += 1; return looks }
             return screen.raw(look: number, atMs: Int64(Date().timeIntervalSince1970 * 1000))
         } catch {
-            if let fault = error as? LinkFault, fault.kind == .lost { report(.lost(fault.words)) }
+            if let fault = error as? LinkFault, fault.kind == .lost { report(.lost(fault.localizedDescription)) }
             throw kotlinError(error)
         }
     }

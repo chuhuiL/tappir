@@ -66,19 +66,20 @@ struct BorderTests {
     @Test func aLostPhoneIsAKotlinExceptionAndIsReported() async throws {
         let listener = Listener()
         phone.listen(listener: listener)
-        link.fail(with: LinkFault(.lost, "连接断了"))
+        let fault = LinkFault(.lost, "ax-closed")
+        link.fail(with: fault)
         do {
             _ = try await phone.look(withPicture: false)
             Issue.record("the look should have failed")
         } catch {
             let exception = try #require((error as NSError).kotlinException as? KotlinIllegalStateException)
-            #expect(exception.message == "连接断了")
+            #expect(exception.message == fault.localizedDescription)
         }
-        #expect(listener.heard == ["lost: 连接断了"])
+        #expect(listener.heard == ["lost: " + fault.localizedDescription])
         phone.report(.phoneLocked)
         phone.listen(listener: nil)
         phone.report(.ownerTouched)
-        #expect(listener.heard == ["lost: 连接断了", "locked"])
+        #expect(listener.heard == ["lost: " + fault.localizedDescription, "locked"])
     }
 
     @Test func appsAndPagesAreListed() {

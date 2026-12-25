@@ -107,3 +107,12 @@ import Testing
         }
     }
 }
+
+@Test func theOwnerNeverReadsCodes() {
+    for kind in LinkFault.Kind.allCases where kind != .notSetUp {
+        let fault = LinkFault(kind, "ax-handshake")
+        for chinese in [true, false] { #expect(!fault.words(chinese: chinese).contains("ax-")) }
+        #expect(fault.words(chinese: true) != fault.words(chinese: false))
+    }
+    #expect(LinkFault(.notSetUp, "先配对").words(chinese: true) == "先配对")
+}

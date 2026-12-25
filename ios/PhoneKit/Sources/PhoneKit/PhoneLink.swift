@@ -106,13 +106,24 @@ public struct LinkApp: Hashable, Sendable {
     }
 }
 
-/// Why the phone can't be reached. The words are for the owner.
+/// Why the phone can't be reached.
 public struct LinkFault: Error, Hashable, Sendable, LocalizedError {
-    public enum Kind: String, Sendable { case notConnected, notSetUp, lost, timedOut, locked, stopped }
+    public enum Kind: String, Sendable, CaseIterable { case notConnected, notSetUp, lost, timedOut, stopped }
     public var kind: Kind
-    public var words: String
-    public init(_ kind: Kind, _ words: String) { self.kind = kind; self.words = words }
-    public var errorDescription: String? { words }
+    /// For the log. Only with `notSetUp` it is a sentence for the owner: it says which step is missing.
+    public var detail: String
+    public init(_ kind: Kind, _ detail: String) { self.kind = kind; self.detail = detail }
+
+    public func words(chinese: Bool) -> String {
+        switch kind {
+        case .notSetUp: detail
+        case .notConnected: chinese ? "还没有连上手机。" : "The phone is not connected."
+        case .lost: chinese ? "和手机的连接断了。" : "The connection to the phone was lost."
+        case .timedOut: chinese ? "手机没有及时回应。" : "The phone did not answer in time."
+        case .stopped: chinese ? "已经停止。" : "It was stopped."
+        }
+    }
+    public var errorDescription: String? { words(chinese: Locale.preferredLanguages.first?.hasPrefix("zh") == true) }
 }
 
 public enum LinkEvent: Hashable, Sendable {
