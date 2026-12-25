@@ -30,6 +30,12 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
     var sendIsDead = false
     /** This many looks show an empty page before the real one comes. */
     var slow = 0
+    /** The app comes back where it was left, as on a real phone. */
+    var resumes = false
+    /** What stands in the message field already. */
+    var draft: String
+        get() = text
+        set(value) { text = value }
     /** A keyboard that corrects what it is given. */
     var correct: (String) -> String = { it }
 
@@ -60,7 +66,7 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
         when {
             m is Move.Type -> text = correct(m.text)
             node?.text == sendLabel && !sendIsDead -> { sent += chat to text; text = "" }
-            m == Move.Back -> show(list)
+            m == Move.Back -> { chat = ""; show(list) }
             else -> open(m)
         }
     }
@@ -68,7 +74,7 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
     private fun chatNodes(): List<RawNode> = listOf(row(1, chat.substringBefore('，'), NodeKind.Title), row(2, text, NodeKind.Input, hint = "短信", viewId = "sms:id/text"), row(3, sendLabel, NodeKind.Button)) +
         sent.filter { it.first == chat }.mapIndexed { i, m -> row(4 + i, m.second, NodeKind.Text) }
 
-    private fun open(m: Move) { if (m == Move.OpenApp("信息")) show(list) else if (m == Move.Home) show(home) }
+    private fun open(m: Move) { if (m == Move.OpenApp("信息")) show(if (resumes && chat.isNotEmpty()) chatPage else list) else if (m == Move.Home) show(home) }
 
     val phone: FakePhone = FakePhone(home).apply { installed = listOf(AppInfo("sms", "信息")) }
     val gate: TestGate = TestGate(phone, owner)

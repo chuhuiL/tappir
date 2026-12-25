@@ -80,7 +80,17 @@ class FileShortcutStore(
         val built = builtIns()
         val ids = built.map { it.id }.toSet()
         val own = saved.filter { it.shortcut.id !in ids }.sortedByDescending { it.place }.map { it.shortcut }
-        return own + built.filter { it.id !in removed }.map { kept[it.id]?.shortcut?.copy(origin = Origin.BuiltIn) ?: it }
+        return own + built.filter { it.id !in removed }.map { fresh -> kept[fresh.id]?.shortcut?.let { inThisLanguage(it, fresh) } ?: fresh }
+    }
+
+    /**
+     * Every run writes a file, so a built-in that was only used, not changed, has to follow the language of the phone.
+     * Its schedule and the owner's values stay. The way through the menus is learned again: their words changed too.
+     */
+    private fun inThisLanguage(saved: Shortcut, fresh: Shortcut): Shortcut {
+        val before = BuiltInShortcuts.all(saved.lang).firstOrNull { it.id == saved.id }
+        if (saved.lang == fresh.lang || before == null || saved.name != before.name || saved.sentence != before.sentence || saved.blanks.size != fresh.blanks.size) return saved.copy(origin = Origin.BuiltIn)
+        return fresh.copy(triggers = saved.triggers, blanks = fresh.blanks.mapIndexed { i, b -> if (saved.blanks[i].usual == before.blanks[i].usual) b else b.copy(usual = saved.blanks[i].usual) })
     }
 
     /** [place] grows with every new shortcut and keeps the order. */

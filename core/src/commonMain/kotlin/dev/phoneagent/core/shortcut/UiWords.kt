@@ -8,7 +8,7 @@ package dev.phoneagent.core.shortcut
  *   a number is never in the list, so it can't slip through. What is missing here costs speed, not safety: the other
  *   phone then uses the model for that route.
  *
- * Don't add words that are also names (Mark, Will, May, Grace) or single characters that occur in names (周, 发, 为).
+ * Names of apps that everybody knows are in it too. Don't add words that are also names (Mark, Will, May, Grace) or single characters that occur in names (周, 发, 为).
  */
 internal object UiWords {
     private const val LONGEST = 40
@@ -74,6 +74,7 @@ internal object UiWords {
         朋友圈 扫码 付款码 收款码 收付款 乘车码 小程序 公众号 订单 我的订单 全部订单 购物车 优惠券 签到 打卡 动态 热搜 热榜 推荐 关注 粉丝 评论 点赞 会员 物流 快递 查快递 外卖 打车 我的
         已 给 到 在 是 把 从 了 已经 发给 写给 收到 已发送 已添加 已保存 已设置 成功 没有 变成 设为 调到 调成 调大 调小 定在 定好 存好 打开了 关掉 关掉了 打开着 开的 关的 开着 关着 最低 最高 一半 以上 以下 左右 一个 有一个 没有变 变化 最短 最长 正在走 正在给 打电话 已经发出 发出 就是
         5g 4g 3g wlan wi-fi wifi nfc sim gps usb app
+        微信 支付宝 淘宝 京东 拼多多 美团 饿了么 抖音 快手 小红书 微博 知乎 百度 百度地图 高德 高德地图 腾讯 腾讯视频 爱奇艺 哔哩哔哩 网易云音乐 滴滴出行 钉钉 飞书 携程 铁路12306 qq qq音乐
     """.trimIndent().split(Regex("\\s+")).toSet()
 
     private val english = """
@@ -92,6 +93,7 @@ internal object UiWords {
         message messages messaging sms mms chat chats conversation conversations recipient recipients inbox outbox sent send draft drafts subject body attachment attachments emoji voice video photo photos picture pictures gallery album albums screenshot screenshots camera front rear flash flashlight torch group groups
         phone dial dialer dialpad keypad recents recent missed answer hang speaker contact contacts first last number numbers company email mail compose address addresses
         browser web website url bookmark bookmarks history incognito map maps route directions drive walk transit bike destination music song songs artist artists playlist playlists shuffle weather calculator file files folder folders document documents health wallet compass recorder
+        google chrome gmail youtube whatsapp telegram instagram facebook messenger twitter tiktok spotify netflix amazon uber facetime outlook wechat alipay
         set make sure has have been was were its don't row there an running least most half lowest highest loudest around changed ready shown
     """.trimIndent().split(Regex("\\s+")).toSet()
 

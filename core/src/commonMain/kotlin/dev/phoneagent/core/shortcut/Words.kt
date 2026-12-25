@@ -35,7 +35,8 @@ internal class Words(task: TaskRecord, private val say: Say) {
         Blank(s.name, when {
             s.person -> BlankKind.Person
             s.sort == Sort.Time -> BlankKind.Time
-            s.sort != Sort.Text || isNumeric(s.value) -> BlankKind.Number
+            // "5分钟" needs its unit, and a keyboard with digits only couldn't type it.
+            s.sort == Sort.Count || isNumeric(s.value) -> BlankKind.Number
             else -> BlankKind.Text
         }, usual = s.value)
     }
@@ -86,11 +87,13 @@ internal class Words(task: TaskRecord, private val say: Say) {
         val core = core(text)
         // "1,2,3,4,5" for 工作日 is as true next week as it is today.
         if (core.isEmpty() || (Fields.isRepeat(field) && repeats.containsMatchIn(said))) return Blanks.escape(text)
-        slots.firstOrNull { it.value.equals(core, ignoreCase = true) }?.let { s ->
+        slots.firstOrNull { it.value.equals(core, ignoreCase = true) && !(it.sort != Sort.Text && isNumeric(core)) }?.let { s ->
             val at = text.indexOf(core)
             return Blanks.escape(text.take(at)) + "{${s.name}}" + Blanks.escape(text.drop(at + core.length))
         }
         if (isNumeric(core)) return numeric(core, field)
+        // "12月27日" was the day after tomorrow only once.
+        if (day.findAll(core).any { places(fromOwner, it.value).isEmpty() }) return null
         // The phone's own words, looked for in a search field, are part of the way.
         if (!message && (UiWords.only(core) || (Fields.isSearch(field) && !isFresh(core)))) return Blanks.escape(text)
         if (!message) return if (isFresh(core)) null else Blanks.escape(text)
@@ -121,6 +124,12 @@ internal class Words(task: TaskRecord, private val say: Say) {
         return "".takeIf { hasId && role in named }
     }
 
+    /** "回复最新的短信" opened 李娜's messages that day. Her row is no part of the way. */
+    fun isPicked(label: String, role: Role): Boolean {
+        val t = label.trim()
+        return role == Role.Item && picked.containsMatchIn(plainText(sentence())) && t.any { it.isLetter() } && !UiWords.only(t) && places(said, t).isEmpty() && slots.none { places(t, it.value).isNotEmpty() }
+    }
+
     /**
      * A goal for every run: "7:30 的闹钟是开的" would be wrong as soon as the time is another one. Null when it names a
      * number or a day that the sentence doesn't explain.
@@ -147,35 +156,54 @@ internal class Words(task: TaskRecord, private val say: Say) {
     fun hide(text: String): String =
         slots.sortedByDescending { it.value.length }.filter { !isNumeric(it.value) }.fold(Blanks.escape(text.trim())) { s, slot -> swap(s, slot.value, slot.name) }
 
-    /** 7, 07 and 30 come from "七点半"; 5 comes from "五分钟". [field] tells hours from minutes when both fit. */
+    /**
+     * Numbers that were typed together, with the names of their fields. "7" and "30" belong to "七点半" and not to
+     * "七点", although the 7 alone fits both.
+     */
+    var together: List<Pair<String, String>> = emptyList()
+
+    /** One way to read a part of the sentence as a time, a length or a count. */
+    private class Reading(val sort: Sort, val words: String, val spot: IntRange?, val slot: Slot?)
+
+    private fun readings(): List<Reading> = slots.map { Reading(it.sort, it.value, it.spots.firstOrNull(), it) } + if (fixed) emptyList() else {
+        fun <T> found(sort: Sort, all: List<Spoken.Found<T>>) = all.map { Reading(sort, it.words, it.at until it.at + it.words.length, null) }
+        val counts = counted.findAll(said).filter { m -> said.getOrNull(m.range.first - 1).let { it == null || it !in "0123456789:." } }
+        (found(Sort.Time, Spoken.times(said)) + found(Sort.Length, Spoken.lengths(said)) + counts.map { Reading(Sort.Count, it.value, it.range, null) } +
+            // "Set an alarm for 8": only the hour and the minutes together tell that it is a time.
+            counts.filter { together.size > 1 }.map { Reading(Sort.Time, it.value, it.range, null) }).filter { isFree(it.spot!!) }
+    }
+
+    /**
+     * 7, 07 and 30 come from "七点半"; 5 comes from "五分钟". [field] tells hours from minutes when both fit. Null when
+     * nothing fits, and when two places of the sentence fit equally well: a guess would set the wrong alarm next time.
+     */
     private fun numeric(text: String, field: String): String? {
-        for (s in slots) s.fits(text, field)?.let { return "{${s.name}$it}" }
+        val fits = readings().filter { it.part(text, field) != null }
+        val score = fits.associateWith { r -> together.count { (t, f) -> r.part(t, f) != null } }
+        val best = fits.filter { score[it] == score.values.max() }.ifEmpty { return literal(text) }
+        val one = best.first()
+        // "5分钟" holds the count 5 as well. That is one place, and the first reading is the fuller one.
+        fun samePlace(a: Reading, b: Reading) = if (a.slot != null || b.slot != null) a.slot === b.slot else a.spot!!.first <= b.spot!!.last && b.spot.first <= a.spot.last
+        if (best.any { !samePlace(one, it) }) return null
+        val slot = one.slot ?: add(when (one.sort) { Sort.Time -> say.time; Sort.Length -> say.howLong; else -> say.number }, one.sort, one.words, listOf(one.spot!!))
+        return "{${slot.name}${one.part(text, field)}}"
+    }
+
+    private fun literal(text: String): String? {
         if (fixed) return if (places(said, text).isNotEmpty()) Blanks.escape(text) else null
-        for (t in Spoken.times(said)) if (isFree(t.at until t.at + t.words.length)) part(t.value, text, field)?.let {
-            return "{${add(say.time, Sort.Time, t.words, listOf(t.at until t.at + t.words.length)).name}:$it}"
-        }
-        for (l in Spoken.lengths(said)) lengthPart(l.words, text)?.takeIf { isFree(l.at until l.at + l.words.length) }?.let {
-            return "{${add(say.howLong, Sort.Length, l.words, listOf(l.at until l.at + l.words.length)).name}:$it}"
-        }
+        // "138-0013-8000" was typed without the dashes.
         val digits = text.filter { it.isDigit() }
-        if (digits.length >= LONG) {
-            // "138-0013-8000" was typed without the dashes.
-            longNumber.findAll(said).firstOrNull { m -> m.value.filter { it.isDigit() } == digits && isFree(m.range) }
-                ?.let { return "{${add(say.digits, Sort.Text, text, listOf(it.range)).name}}" }
-            return null
-        }
-        val spot = counted.findAll(said).firstOrNull { m ->
-            "${Spoken.number(m.value)}" == text && isFree(m.range) && said.getOrNull(m.range.first - 1).let { it == null || it !in "0123456789:." }
-        } ?: return null
-        return "{${add(say.number, Sort.Count, spot.value, listOf(spot.range)).name}:n}"
+        if (digits.length < LONG) return null
+        val spot = longNumber.findAll(said).firstOrNull { m -> m.value.filter { it.isDigit() } == digits && isFree(m.range) }?.range ?: return null
+        return "{${add(say.digits, Sort.Text, text, listOf(spot)).name}}"
     }
 
     /** The part of a blank's value that is this text, or null: ":h" for 7 in "七点半". */
-    private fun Slot.fits(text: String, field: String): String? = when {
-        value.filter { it.isDigit() }.let { it.length >= LONG && it == text.filter { c -> c.isDigit() } } -> ""
-        sort == Sort.Time -> Spoken.time(value)?.let { part(it, text, field) }?.let { ":$it" }
-        sort == Sort.Length -> lengthPart(value, text)?.let { ":$it" }
-        sort == Sort.Count -> ":n".takeIf { "${Spoken.number(value)}" == text }
+    private fun Reading.part(text: String, field: String): String? = when {
+        words.filter { it.isDigit() }.let { it.length >= LONG && it == text.filter { c -> c.isDigit() } } -> ""
+        sort == Sort.Time -> Spoken.time(words)?.let { part(it, text, field) }?.let { ":$it" }
+        sort == Sort.Length -> lengthPart(words, text)?.let { ":$it" }
+        sort == Sort.Count -> ":n".takeIf { "${Spoken.number(words)}" == text }
         else -> null
     }
 
@@ -225,6 +253,12 @@ internal class Words(task: TaskRecord, private val say: Say) {
         private val numbers = Regex("[0-9]{3,}")
         private val counted = Regex("(?:[0-9]{1,4}(?![0-9:.])|[一二两三四五六七八九十]{1,3}(?=个|份|张|次|遍|块|元|度|层|号|条|位|人|杯|瓶|件|本|只|页|集|首|倍))")
         private val dated = Regex("[0-9０-９]|星期.|周[一二三四五六日天]|礼拜|(?:mon|tues|wednes|thurs|fri|satur|sun)day", RegexOption.IGNORE_CASE)
+        private const val MONTH = "(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\\.?"
+        private val day = Regex("(?:[0-9]{1,2}\\s?月)?[0-9]{1,2}\\s?[日号]|[0-9]{1,2}\\s?月|(?:星期|周|礼拜)[一二三四五六日天]|[0-9]{1,2}/[0-9]{1,2}|" +
+            "\\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\\b|\\b$MONTH [0-9]{1,2}\\b|\\b[0-9]{1,2} $MONTH\\b", RegexOption.IGNORE_CASE)
+        /** Which row it is, only the page can tell, and next time it is another one. */
+        private val picked = Regex("最新|最近|最后|最早|最大|最小|最便宜|最贵|最高|最低|最多|最少|最好|第[一二三四五六七八九十0-9]|随便|任意|上一|下一|未读|新(?:消息|短信|信息|邮件|来)|" +
+            "\\b(?:latest|newest|last|recent|oldest|first|second|third|biggest|largest|smallest|cheapest|best|top|any|random|unread|next)\\b", RegexOption.IGNORE_CASE)
         /** Elements whose id alone may stand for them. Rows of a list share one id. */
         private val named = setOf(Role.Button, Role.Icon, Role.Tab, Role.Input, Role.Toggle)
 

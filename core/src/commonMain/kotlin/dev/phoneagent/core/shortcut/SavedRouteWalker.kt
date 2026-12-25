@@ -33,6 +33,7 @@ import kotlin.math.abs
  * - Every move goes through [MoveGate], so a saved "send" asks the owner on every run.
  * - A step that may have landed is never done twice. If its effect can't be seen, the walk ends there.
  * - A switch is tapped only when it is not yet in the wanted state.
+ * - An app that comes back on the page where it was left is walked back to its first page.
  */
 class SavedRouteWalker(
     private val reader: ScreenReader,
@@ -64,8 +65,8 @@ class SavedRouteWalker(
         class Over(val walk: Walk) : Done
     }
 
-    /** A step that was sent without a visible effect: its place in the route and in the log. */
-    private class Doubt(val step: Int, val line: Int)
+    /** A step that was sent without a visible effect: its place in the route and in the log. [before]: the screen it left as it was. */
+    private class Doubt(val step: Int, val line: Int, val did: String, val before: Screen?)
 
     private inner class Run(val steps: List<RouteStep>, var task: TaskRecord, val gate: MoveGate, val onStep: (TaskRecord, String) -> Unit) {
         val say = Say(task.lang)
@@ -89,7 +90,9 @@ class SavedRouteWalker(
                     is Arrival.Over -> return a.walk
                 }
                 i = at.index
-                if (Detours.fromAnywhere(steps[i].move)) doubt = null else settleDoubt(at.screen)
+                if (Detours.fromAnywhere(steps[i].move)) doubt = null
+                else if (isDead(at.screen)) return lost(i, say.unsure(doubt!!.did))
+                else settleDoubt(at.screen)
                 when (val done = perform(at)) {
                     Done.Yes -> { missed = 0; steps[i++].then?.let { awaitEnd(it, i) }?.let { return it } }
                     is Done.Missed -> if (++missed > done.most) {
@@ -114,6 +117,9 @@ class SavedRouteWalker(
             return Detours.fromAnywhere(last) && (last as? Move.OpenPage)?.values.isNullOrEmpty() && task.log.lastOrNull()?.worked == true
         }
 
+        /** The next step is on the same page, and that page still looks as if the tap before had never happened. */
+        fun isDead(screen: Screen): Boolean = doubt?.before?.fingerprint == screen.fingerprint
+
         /** The next page came, so the step before did land. */
         fun settleDoubt(screen: Screen) {
             val d = doubt ?: return
@@ -136,7 +142,10 @@ class SavedRouteWalker(
             while (goal < steps.lastIndex && (steps[goal].move == Move.Back || steps[goal].move is Move.Scroll)) goal++
             var why = ""
             var scrolls = 0
-            for (turn in 0 until patience) {
+            var backs = 0
+            var last = ""
+            var turn = -1
+            while (++turn < patience) {
                 val screen = see()
                 if (screen.raw.locked) return Arrival.Nowhere(say.locked())
                 for (j in goal downTo first) {
@@ -159,10 +168,25 @@ class SavedRouteWalker(
                     }
                     continue
                 }
+                // Loading pages change. One that stays the same is where the app was left last time.
+                val app = (steps.getOrNull(first - 1)?.move as? Move.OpenApp)?.takeIf { turn > 2 && last == screen.fingerprint && backs < MOST_BACKS && !no.samePage }
+                last = screen.fingerprint
+                val out = screen.app != steps[goal].on.app
+                if (app != null && canLeave(screen) && (!out || backs > 0)) {
+                    pass(if (out) app else Move.Back, screen)?.let { return Arrival.Over(it) }
+                    if (backs == 0) log(line(Move.Back, say.leftPage(app.name, screen.title), "", screen).copy(worked = false))
+                    backs = if (out) MOST_BACKS else backs + 1
+                    turn = 0
+                    continue
+                }
                 delay(PAUSE_MS)
             }
             return Arrival.Nowhere(why)
         }
+
+        /** Going back must not cost the owner a half-written text, and a page that is still loading is worth waiting for. */
+        fun canLeave(screen: Screen) = !screen.blind && !screen.dialogOpen && screen.elements.isNotEmpty() && screen.elements.none { loading.containsMatchIn(it.text) } &&
+            screen.elements.none { it.role == Role.Input && it.content.isNotBlank() && !Fields.isSearch("${it.text} ${it.viewId}") }
 
         /** Something to scroll for: a row the owner named, or a step that had to scroll last time too. */
         fun isRow(index: Int): Boolean {
@@ -186,14 +210,18 @@ class SavedRouteWalker(
             // The reader may choose the first of several equal rows. For a person that would be a guess.
             if (Blanks.names(saved.text).isNotEmpty()) return one(rows(screen, saved))
             if (s.text.isEmpty() && s.viewId.isNotEmpty()) return one(screen.elements.filter { it.role == s.role && it.viewId == s.viewId })
-            reader.find(screen, s)?.let { return Fit.Yes(it) }
-            val same = screen.elements.count { it.number > 0 && it.role == s.role && it.text == s.text }
+            val same = screen.elements.count { it.number > 0 && it.role == s.role && (it.text == s.text || it.text.substringBefore(" · ") == s.text) }
+            // The second field of a form is the same one next week, the second 删除 of a list is not.
+            val inOrder = s.role == Role.Input || s.role == Role.Toggle || s.role == Role.Radio || s.role == Role.Slider || s.role == Role.Tab
+            if (same < 2 || s.near.isNotEmpty() || inOrder) reader.find(screen, s)?.let { return Fit.Yes(it) }
             return if (same > 1) Fit.No(say.several(name, same), samePage = true, several = true) else Fit.No(say.gone(name), samePage = true)
         }
 
         fun rows(screen: Screen, saved: Selector): List<Element> {
             val name = filled(saved.text)
-            return screen.elements.filter { it.number > 0 && it.role == saved.role && isCalled(it.text, name) }
+            val (kin, others) = screen.elements.filter { it.number > 0 && it.role != Role.Input && isCalled(it.text, name) }.partition { it.role == saved.role }
+            // The same name on another kind of element is another thing, unless it is a part of the row, like the photo in it.
+            return if (kin.isEmpty()) kin else kin + others.filter { o -> kin.none { o.box.center in it.box || it.box.center in o.box } }
         }
 
         fun isPage(screen: Screen, mark: PageMark): Boolean {
@@ -240,11 +268,14 @@ class SavedRouteWalker(
             }
         }
 
-        /** The same row seen again after scrolling: same words, and no neighbour that says otherwise. */
+        /**
+         * The same row seen again after scrolling: same words, no neighbour that says otherwise, and something that proves
+         * it, a neighbour or a phone number. A page that ends with 王伟 may be followed by one that begins with another.
+         */
         fun sameRow(a: Screen, x: Element, b: Screen, y: Element): Boolean {
             fun next(s: Screen, e: Element, step: Int) = s.elements.filter { it.number > 0 && it.role == e.role }.let { it.getOrNull(it.indexOf(e) + step)?.text }
-            fun agree(p: String?, q: String?) = p == null || q == null || p == q
-            return x.text == y.text && agree(next(a, x, -1), next(b, y, -1)) && agree(next(a, x, 1), next(b, y, 1))
+            val beside = listOf(-1, 1).map { next(a, x, it) to next(b, y, it) }.filter { (p, q) -> p != null && q != null }
+            return x.text == y.text && beside.all { (p, q) -> p == q } && (beside.isNotEmpty() || x.text.count { it.isDigit() } >= 4)
         }
 
         /** Waits for the page a step must lead to. Null when it came. */
@@ -252,7 +283,7 @@ class SavedRouteWalker(
             for (turn in 0 until patience) {
                 val screen = see()
                 // An error message over the right page is not the right page.
-                if (isPage(screen, mark) && (!screen.dialogOpen || DIALOG in mark.landmarks)) { settleDoubt(screen); return null }
+                if (isPage(screen, mark) && (!screen.dialogOpen || DIALOG in mark.landmarks) && !isDead(screen)) { settleDoubt(screen); return null }
                 if (!popUpClosed(screen) { return it }) delay(PAUSE_MS)
             }
             return lost(next, say.endLooksDifferent())
@@ -283,6 +314,7 @@ class SavedRouteWalker(
                 is Move.OpenPage -> m.copy(values = m.values.mapValues { filled(it.value) })
                 else -> m
             }
+            if (move is Move.Type && !fitsTheClock(at, move.text)) return Done.Over(lost(at.index, say.whichHalf()))
             val name = e?.let { it.text.ifBlank { it.hint }.ifBlank { Say.role(it.role, task.lang) } }.orEmpty()
             val did = say.did(move, name)
             val trace = Trace(reader.mark(at.screen), e?.let { reader.selector(at.screen, it) }, reader.mark(at.screen))
@@ -305,6 +337,20 @@ class SavedRouteWalker(
                 }
                 else -> stoppedBy(p, at, pending)
             }
+        }
+
+        /**
+         * On a clock with 上午 and 下午 the digits alone are two different times, and the one that is chosen when the page
+         * opens depends on the time of day. False when it isn't certain that the right half is chosen.
+         */
+        fun fitsTheClock(at: Arrival.At, text: String): Boolean {
+            val part = pieces((steps[at.index].move as Move.Type).text).filterIsInstance<Piece.Hole>().firstOrNull()?.part ?: return true
+            val halves = at.screen.elements.filter { isHalf(it.text) }
+            if (halves.isEmpty() || part !in setOf("h", "hh", "h:mm", "hh:mm", "n")) return true
+            val hour = text.substringBefore(':').toIntOrNull()?.takeIf { it in 1..12 } ?: return false
+            val chosen = steps.filter { it.move is Move.Tap && isHalf(it.selector?.text.orEmpty()) }.map { it.selector!!.text }
+                .ifEmpty { if (part == "n") return false else halves.filter { it.on == true || it.selected }.map { it.text } }
+            return part == "n" || chosen.singleOrNull()?.let(::isMorning) == (hour < 12)
         }
 
         /** The gate didn't let it through. */
@@ -401,7 +447,11 @@ class SavedRouteWalker(
                 sure = sure && touch == Touch.Sent, worked = seen,
                 trace = pending.trace?.copy(after = reader.mark(after)),
             ))
-            if (!sure || touch == Touch.Unsure) doubt = Doubt(at.index, task.log.lastIndex)
+            if (!sure || touch == Touch.Unsure) {
+                // A field may have had the cursor already, and a tab may have been open. Anything else should have shown.
+                val quietTap = move !is Move.Tap && move !is Move.Hold || at.element?.role == Role.Input || at.element?.selected == true
+                doubt = Doubt(at.index, task.log.lastIndex, pending.did, at.screen.takeIf { change.nothing && !quietTap })
+            }
             // The keyboard put something else there. Nobody should send that.
             if (held != null) return Done.Over(lost(at.index, say.holds(held)))
             if (serious || (!sure && pending.risk > Risk.Look)) return Done.Over(lost(at.index, say.unsure(pending.did)))
@@ -446,6 +496,7 @@ class SavedRouteWalker(
         private const val PAUSE_MS = 400L
         private const val MOST_POP_UPS = 3
         private const val MOST_SCROLLS = 8
+        private const val MOST_BACKS = 5
         private const val MOST_LOOKS = 3
         private const val MOST_DRAGS = 8
         /** Two percent beside the mark is as good as a finger gets. */
@@ -460,11 +511,19 @@ class SavedRouteWalker(
             return content.isNotBlank() && core(content) != core(typed)
         }
 
-        /** "李娜" is the row "李娜，138…" but not "李娜娜". A number has to be the whole text. */
+        private val loading = Regex("加载中|载入中|正在加载|正在载入|请稍[候等]|\\b(?:loading|please wait)\\b", RegexOption.IGNORE_CASE)
+        private val mornings = setOf("上午", "am", "a.m.")
+        private val afternoons = setOf("下午", "pm", "p.m.")
+        private fun isMorning(text: String) = text.trim().lowercase() in mornings
+        private fun isHalf(text: String) = isMorning(text) || text.trim().lowercase() in afternoons
+
+        /** "李娜" is the row "李娜，138…" but not "李娜娜", and Anna is not "Anna's mom" or "Anna-Lena". A number has to be the whole text. */
         internal fun isCalled(text: String, name: String): Boolean {
             val t = text.trim()
             if (name.isBlank() || !t.startsWith(name, ignoreCase = true)) return false
-            return t.length == name.length || (name.any { it.isLetter() } && !t[name.length].isLetterOrDigit())
+            if (t.length == name.length) return true
+            val goesOn = t[name.length] in "'’-" && t.getOrNull(name.length + 1)?.let { it.isLetter() && it.code < 0x2E80 } == true
+            return name.any { it.isLetter() } && !t[name.length].isLetterOrDigit() && !goesOn
         }
     }
 }
