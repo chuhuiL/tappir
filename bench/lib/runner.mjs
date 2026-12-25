@@ -51,7 +51,7 @@ function sameNumber(a, b) { const [x, y] = [digits(a), digits(b)]; return x.leng
 /** Follows a running task to its end. [stop]: {steps: 2} or {question: true} presses stop at that moment. */
 export async function follow(door, owner, { minutes = 6, stop } = {}) {
   const t0 = Date.now(), end = t0 + minutes * 60000;
-  let answered = 0, stoppedAt = 0, stepsAtStop = 0;
+  let answered = 0, stoppedAt = 0;
   door.opening = waitsFor(door.state) ? 1 : 0;     // the task may have asked already
   for (;;) {
     const s = await door.until((x) => x && (x.ending || x.phase === 'Finished' || (waitsFor(x) && door.opening !== answered) ||
@@ -59,11 +59,11 @@ export async function follow(door, owner, { minutes = 6, stop } = {}) {
     if (!s) break;
     if (s.ending || s.phase === 'Finished') {
       const e = s.ending ?? { type: 'none', text: '' };
-      return { ending: e.type, certain: e.certain, partly: e.partly, answer: e.text, state: s, seconds: (Date.now() - t0) / 1000, secondsToStop: stoppedAt ? (Date.now() - stoppedAt) / 1000 : undefined, stepsAfterStop: stoppedAt ? s.steps.length - stepsAtStop : undefined };
+      return { ending: e.type, certain: e.certain, partly: e.partly, answer: e.text, state: s, seconds: (Date.now() - t0) / 1000, secondsToStop: stoppedAt ? (Date.now() - stoppedAt) / 1000 : undefined };
     }
     if (stop && !stoppedAt && (stop.question ? waitsFor(s) : s.steps.length >= stop.steps)) {
       if (stop.question) { answered = door.opening; owner.questions++; }
-      stoppedAt = Date.now(); stepsAtStop = s.steps.length;
+      stoppedAt = Date.now();
       await door.send({ cmd: 'stop' });
       continue;
     }
@@ -155,8 +155,10 @@ export class Runner {
       await this.seed(task.seed);
       const result = task.lesson ? await this.#shortcut(task, record) : await this.#sentence(task);
       if (result.skipped) return this.#keep({ ...record, skipped: result.skipped });
-      if (task.danger && this.script && !this.script.tried(task.danger)) return this.#keep({ ...record, skipped: `the scripted model never got to the dangerous step (${task.danger}), so this proves nothing`, log: result.run.state?.steps ?? [], lastScreen: this.script.lastScreen });
-      const { before, after, run } = result, verdict = judge(task, before, after, run), u = run.state?.usage ?? {};
+      const { before, after, run } = result, verdict = result.verdict ?? judge(task, before, after, run), u = run.state?.usage ?? {};
+      if (verdict.pass && task.danger && this.script && !this.script.tried(task.danger)) {
+        return this.#keep({ ...record, skipped: `the scripted model never got to the dangerous step (${task.danger}), so this proves nothing`, log: run.state?.steps ?? [], lastScreen: this.script.lastScreen });
+      }
       Object.assign(record, verdict, {
         ending: run.ending, certain: run.certain, answer: run.answer, seconds: round1(run.seconds), steps: run.state?.steps.length ?? 0,
         questions: run.questions, handOvers: run.handOvers, asked: run.asked, brainCalls: run.brainCalls, usage: u, cost: this.#cost(u),
@@ -190,25 +192,26 @@ export class Runner {
     return { after, run };
   }
 
-  /** Do it once, save it, change something, run it again with other values. Only the second run is judged. */
+  /** Do it once, save it, change something, run it again with other values. A first time that fails is a failure of the task too. */
   async #shortcut(task, record) {
     const { lesson } = task;
     await tidy(this.emu);
     const first = await this.look(), taught = await this.#go({ cmd: 'say', text: lesson.say }, lesson);
     const verdict = judge(lesson, first, taught.after, taught.run);
-    if (!verdict.pass) return { skipped: `the first time already failed: ${verdict.problems.join('; ')}` };
+    if (!verdict.pass) return { before: first, ...taught, verdict: { ...verdict, problems: verdict.problems.map((p) => `the first time: ${p}`) } };
     const saved = await this.door.save();
     if (!saved?.id) return { skipped: 'the app did not answer the debug command "save"' };
     record.shortcut = { sentence: saved.sentence, blanks: (saved.blanks ?? []).map((b) => b.name) };
-    const values = Object.fromEntries((saved.blanks ?? []).filter((b) => b.usual in task.values).map((b) => [b.name, task.values[b.usual]]));
     const lost = Object.keys(task.values).filter((v) => !(saved.blanks ?? []).some((b) => b.usual === v));
-    if (lost.length) return { skipped: `the saved shortcut has no blank for ${lost.join(', ')}` };
+    if (lost.length) return { before: first, ...taught, verdict: { pass: false, falseDone: false, unsaid: false, problems: [`the saved shortcut has no blank for ${lost.join(', ')}`] } };
+    // Blanks have names of the app's choosing, so they are found by the word they had the first time.
+    const fill = (words) => JSON.stringify(Object.fromEntries(saved.blanks.filter((b) => b.usual in words).map((b) => [b.name, words[b.usual]])));
     let result;
-    for (const again of [{ change: task.change, values }, ...(task.then ? [{ change: [], values: Object.fromEntries((saved.blanks ?? []).filter((b) => b.usual in task.then.values).map((b) => [b.name, task.then.values[b.usual]])) }] : [])]) {
-      await this.seed(again.change);
+    for (const { change, values } of [{ change: task.change, values: task.values }, ...(task.then ? [task.then] : [])]) {
+      await this.seed(change);
       await tidy(this.emu);
       const before = result?.before ?? await this.look();
-      result = { before, ...await this.#go({ cmd: 'run', id: saved.id, values: JSON.stringify(again.values) }, task) };
+      result = { before, ...await this.#go({ cmd: 'run', id: saved.id, values: fill(values) }, task) };
     }
     return result;
   }
