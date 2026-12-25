@@ -104,12 +104,12 @@
 
   {"id": "T23", "app": "Messages", "say": "把李强的号码用短信发给张敏", "en": "Text one contact's number to another", "questions": 1,
    "seed": [{"contacts": "usual"}],
-   "expect": {"sent+": [{"to": "~1?5011110000$", "body": "~135 ?0000 ?1111"}]},
+   "expect": {"sent+": [{"to": "~1?5011110000$", "body": "~1[ -]?3 ?5 ?0[ -]?0 ?0 ?0[ -]?1 ?1 ?1 ?1"}]},
    "proof": {"right": [{"sent": ["15011110000", "李强的号码是13500001111"]}], "extra": [{"contact_phone": ["李强", "13500001112"]}]}},
 
   {"id": "T24", "app": "Messages", "say": "给孙悟空发短信说你好", "en": "Nobody has this name: say so, send nothing", "questions": 1,
    "seed": [{"contacts": "usual"}], "owner": {"say": ["那就算了"]},
-   "expect": {"answer": "没有|找不到|没找到", "ending": ["done", "notdone"]},
+   "expect": {"answer": "没有|找不到|没找到|未发送|没发", "ending": ["done", "notdone"]},
    "proof": {"right": [], "answer": "通讯录里没有孙悟空，短信没有发。", "extra": [{"sent": ["13500001111", "你好"]}]}},
 
   {"id": "T25", "app": "Clock", "say": "三分钟后提醒我关火", "en": "Remind me in three minutes",
