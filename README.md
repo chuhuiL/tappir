@@ -23,10 +23,19 @@ What worked becomes a shortcut that you change in two words and run again.
 
 ## See it work
 
-| Say it | Run it again | Do it with this screen |
-|:---:|:---:|:---:|
-| <img src="docs/pictures/demo-text-en.webp" width="260"> | <img src="docs/pictures/demo-shortcut-en.webp" width="260"> | <img src="docs/pictures/demo-screen-en.webp" width="260"> |
-| “Text Mom that I'm home.” It asks before it sends. | The saved shortcut with another name and another text. The network is off, no model is called. | A name, a number and an address in a message become a contact. You press save. |
+<table>
+<tr><th width="33%">Say it</th><th width="33%">Run it again</th><th width="33%">Do it with this screen</th></tr>
+<tr>
+<td align="center"><img src="docs/pictures/demo-text-en.webp" width="260" alt="Say it"></td>
+<td align="center"><img src="docs/pictures/demo-shortcut-en.webp" width="260" alt="Run it again"></td>
+<td align="center"><img src="docs/pictures/demo-screen-en.webp" width="260" alt="Do it with this screen"></td>
+</tr>
+<tr>
+<td align="center" valign="top">“Text Mom that I'm home.” It asks before it sends.</td>
+<td align="center" valign="top">The saved shortcut with another name and another text. The network is off, no model is called.</td>
+<td align="center" valign="top">A name, a number and an address in a message become a contact. You press save.</td>
+</tr>
+</table>
 
 <sub>Screen recordings of the Android 16 emulator, shortened and played faster. A script gives the model's answers here, so that the recordings can be repeated; the results below come from a real model.</sub>
 

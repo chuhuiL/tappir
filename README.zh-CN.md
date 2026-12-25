@@ -23,10 +23,19 @@
 
 ## 看它干活
 
-| 说一句 | 存下来再跑 | 看一眼就办 |
-|:---:|:---:|:---:|
-| <img src="docs/pictures/demo-text-zh.webp" width="260"> | <img src="docs/pictures/demo-shortcut-zh.webp" width="260"> | <img src="docs/pictures/demo-screen-zh.webp" width="260"> |
-| “给妈妈发短信，说我到家了。”发之前先问你。 | 换个人、换句话，照存好的路线走。这时网络是断开的，一次模型都没调。 | 短信里的名字、电话和邮箱，变成一张填好的联系人，由你点保存。 |
+<table>
+<tr><th width="33%">说一句</th><th width="33%">存下来再跑</th><th width="33%">看一眼就办</th></tr>
+<tr>
+<td align="center"><img src="docs/pictures/demo-text-zh.webp" width="260" alt="说一句"></td>
+<td align="center"><img src="docs/pictures/demo-shortcut-zh.webp" width="260" alt="存下来再跑"></td>
+<td align="center"><img src="docs/pictures/demo-screen-zh.webp" width="260" alt="看一眼就办"></td>
+</tr>
+<tr>
+<td align="center" valign="top">“给妈妈发短信，说我到家了。”发之前先问你。</td>
+<td align="center" valign="top">换个人、换句话，照存好的路线走。这时网络是断开的，一次模型都没调。</td>
+<td align="center" valign="top">短信里的名字、电话和邮箱，变成一张填好的联系人，由你点保存。</td>
+</tr>
+</table>
 
 <sub>安卓 16 模拟器的真实录屏，剪短并加快播放。为了能重复录，这里模型的回答由脚本给出；下面的成绩用的是真模型。</sub>
 
