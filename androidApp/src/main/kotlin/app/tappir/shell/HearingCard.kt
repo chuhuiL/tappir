@@ -10,9 +10,10 @@ import app.tappir.core.contract.Hearing
 /** The small card while the owner speaks: the words as they come, how loud it is, and one big way out. */
 class HearingCard(private val look: Look, card: (Array<out View?>) -> View, cancel: () -> Unit) {
     private val title = look.text(look.word(R.string.voice_listening), 15f, look.quiet, bold = true)
-    private val words = look.text("", 20f, lines = 5).apply { minHeight = look.dp(56) }
+    private val words = look.text("", 20f).apply { minHeight = look.dp(56) }
+    private val sheet = look.scroller(words, 0.3f)
     private val bar = Loudness()
-    val view: View = card(arrayOf(look.row(title.wide(), bar, gap = 12), words, look.button(look.word(R.string.voice_cancel), Look.Kind.Plain, cancel)))
+    val view: View = card(arrayOf(look.row(title.wide(), bar, gap = 12), sheet, look.button(look.word(R.string.voice_cancel), Look.Kind.Plain, cancel)))
 
     fun show(now: Hearing) {
         when (now) {
@@ -31,6 +32,8 @@ class HearingCard(private val look: Look, card: (Array<out View?>) -> View, canc
             }
             else -> Unit
         }
+        // The newest words stay in sight.
+        sheet.post { sheet.scrollTo(0, words.height) }
     }
 
     /** Five bars that follow the voice. */

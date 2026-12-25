@@ -43,6 +43,15 @@ android {
     }
     // Lets plain unit tests pass over android.util.Log.
     testOptions { unitTests.isReturnDefaultValues = true }
+    // Only for RealModelsTest, see there.
+    providers.gradleProperty("tappir.voice.library").orNull?.let { folder ->
+        testOptions.unitTests.all {
+            it.jvmArgs("-Djava.library.path=$folder", "-Xmx3g")
+            it.environment("PATH", "$folder${File.pathSeparator}${System.getenv("PATH")}")
+            it.testLogging.showStandardStreams = true
+            it.outputs.upToDateWhen { false }
+        }
+    }
     // The language can be changed in the app, so every install needs all of them.
     bundle { language { enableSplit = false } }
 
@@ -56,6 +65,7 @@ android {
         // The big models are read in one piece; stored as they are, that needs no second copy in memory.
         androidResources { noCompress += "onnx" }
         sourceSets["main"].assets.directories += "src/voice/assets"
+        sourceSets["test"].kotlin.directories += "src/voiceTest/kotlin"
     }
     sourceSets["main"].kotlin.directories += if (withVoice) "src/voice/kotlin" else "src/novoice/kotlin"
 }

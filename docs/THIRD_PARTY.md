@@ -18,6 +18,20 @@ This project stands on the work below. Thank you. Every file taken from another 
 
 All of them were changed.
 
+## The voice parts
+
+Not in this repository. A build with `-Ptappir.voice=true` fetches them, checks their SHA-256 and puts them into the APK; the addresses are in `androidApp/build.gradle.kts`.
+
+| What | Origin | Version | Licence |
+|---|---|---|---|
+| Speech engine, with ONNX Runtime inside | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), Android library with ONNX Runtime linked in | 2.0.3 | Apache-2.0; [ONNX Runtime](https://github.com/microsoft/onnxruntime) 1.28.2: MIT, © Microsoft Corporation |
+| Model that waits for the wake word, 5.4 MB | [icefall-kws-zipformer-zh-en-3M-2025-12-20](https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20) by pkufool, packed by sherpa-onnx | chunk 16, left 64, int8 | "Apache License 2.0" on its ModelScope page. The page does not say what it was trained on |
+| Model that writes the sentence, 169 MB | [X-ASR-zh-en](https://huggingface.co/GilgameshWind/X-ASR-zh-en) by GilgameshWind, packed by sherpa-onnx | streaming, 480 ms, int8, 2026-06-05 | Apache-2.0 |
+
+Stay at sherpa-onnx 2.0 or newer: older versions contain espeak-ng, which is GPL-3.0.
+
+The end of a sentence is found by loudness against the room and the loudest voice. That idea is from [Codync](https://github.com/leepokai/Codync)'s `PauseDetector` (Apache-2.0); the code is our own.
+
 ## In the iPhone app
 
 | Our file | Origin | Revision | Licence |

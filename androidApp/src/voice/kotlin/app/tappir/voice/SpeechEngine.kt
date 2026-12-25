@@ -25,7 +25,8 @@ class SherpaEngine(private val assets: AssetManager?, private val folder: String
         val config = KeywordSpotterConfig(
             featConfig = FeatureConfig(RATE, 80, 0f),
             modelConfig = model("wake", threads = 1),
-            maxActivePaths = 4,
+            // With 4 it missed a third of the words that were spoken from across the room.
+            maxActivePaths = 8,
             keywordsFile = "$folder/wake/keywords.txt",
             numTrailingBlanks = 1,
         )

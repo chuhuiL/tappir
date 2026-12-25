@@ -144,10 +144,16 @@ class Voice(
     }
 
     /** Debug builds only: a file takes the place of the microphone until it has ended. */
-    fun hearFrom(sound: Sound) {
+    fun hearFrom(sound: Sound, asButton: Boolean) {
+        forget()
         close()
+        if (asButton) {
+            writing = true
+            now.value = Hearing.Listening()
+            ears.order { it.write() }
+        }
         open(Source.Given(sound))
-        show()
+        plan()
     }
 
     // --- the listening thread
@@ -196,6 +202,8 @@ class Voice(
             Caught.Name -> when {
                 // Nothing starts on a locked phone, and nothing is shown there: whoever speaks may not be the owner.
                 overlays.locked -> { ears.order { it.cancel() }; notices.unlockFirst() }
+                // The sentence before it is about to start.
+                confirming != null -> ears.order { it.cancel() }
                 else -> { writing = true; now.value = Hearing.Listening() }
             }
             is Caught.Words -> if (writing) now.value = Hearing.Listening(what.text, what.level)
@@ -229,6 +237,6 @@ class Voice(
 
     private companion object {
         const val CONFIRM_MS = 1_500L
-        const val RETRY_MS = 5_000L
+        const val RETRY_MS = 10_000L
     }
 }

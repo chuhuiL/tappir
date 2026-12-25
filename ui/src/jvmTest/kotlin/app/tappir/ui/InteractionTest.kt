@@ -76,9 +76,9 @@ class InteractionTest {
         val hearing = ports.voice!!.hearing as MutableStateFlow
         tapIcon("用说的")
         onNodeWithText("说吧，要做什么？").assertExists()
-        hearing.value = Hearing.Heard("明早七点叫我")
+        hearing.value = Hearing.Heard("打开手电筒")
         waitForIdle()
-        onNodeWithText("明早七点叫我").assertExists()
+        onNodeWithText("打开手电筒").assertExists()
         tap("取消")
         assertEquals(listOf("listen", "cancel"), ports.asked)
         gone("我听到：")

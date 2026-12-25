@@ -38,6 +38,15 @@ For TappirDevice, build its native library first: `ios/Native/build.sh`. It fetc
 
 Without a Mac: `swift test --package-path ios/PhoneKit` on Linux, `ios/Native/build.sh --test` for the native library, and `./gradlew :ui:compileKotlinIosArm64` on any system.
 
+## Starting it with your voice
+
+iOS lets no app listen all the time, so this one doesn't try. The iPhone itself can listen for it:
+
+- **Siri.** "Hey Siri, ask Tappir", in Chinese "嘿 Siri，让小貘帮我". Siri then asks "What should I do?" and hands the sentence to `StartTaskIntent`. Nothing has to be set up; the phrases are in `App/Shell/AppShortcuts.swift`.
+- **Your own words, without "Hey Siri".** Settings › Accessibility › Vocal Shortcuts (设置 › 无障碍 › 人声快捷指令). Tap Set Up, choose *Siri Request* (Siri 请求) and enter "Ask Tappir" (让小貘帮我). As the phrase, enter "Hey Tappir" or "小貘小貘" and say it as often as the iPhone asks. The recognition runs on the device, and an icon in the status bar shows that the microphone is open. Apple describes it in the [iPhone User Guide](https://support.apple.com/guide/iphone/iph7f242ea2c/ios).
+
+The iPhone has to be unlocked: the intents ask for that. None of this has been tried on a phone yet.
+
 ## Good to know
 
 - The bundle id stands in one place, `Config/App.xcconfig`. The app's name comes from `app_name` in the strings of `ui`.

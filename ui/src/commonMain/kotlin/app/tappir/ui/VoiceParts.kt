@@ -21,9 +21,10 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -67,7 +68,7 @@ fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
     BackHandler(on, onCancel)
     AnimatedVisibility(on, enter = fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 6 }, exit = fadeOut(tween(150))) {
         CompositionLocalProvider(LocalTone provides palette.desk) {
-            Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
+            Box(Modifier.fillMaxSize().padding(top = 120.dp), Alignment.BottomCenter) {
                 Column(
                     // Takes the taps, or they would reach the page underneath.
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(tone.back).pointerInput(Unit) {}
@@ -79,9 +80,13 @@ fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
                         Note(stringResource(if (now is Hearing.Heard) Res.string.voice_heard else Res.string.voice_listening), Modifier.weight(1f))
                         if (now is Hearing.Listening) LoudBars(now.level)
                     }
+                    // A long sentence scrolls, so that the way out is always there. The newest words stay in sight.
+                    val scroll = rememberScrollState()
+                    LaunchedEffect(words, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
                     Text(
                         words.ifEmpty { stringResource(Res.string.voice_go_ahead) },
-                        Modifier.heightIn(min = 76.dp).padding(top = 10.dp, bottom = 18.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        Modifier.weight(1f, fill = false).padding(top = 10.dp, bottom = 18.dp).heightIn(min = 48.dp).verticalScroll(scroll)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                         if (words.isEmpty()) tone.soft else tone.text, style = type.line,
                     )
                     BigKey(stringResource(Res.string.voice_cancel), Modifier.fillMaxWidth(), Weight.Plain, onClick = onCancel)

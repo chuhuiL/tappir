@@ -61,7 +61,7 @@ import kotlinx.serialization.json.putJsonArray
  * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
  * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
- * | hear    | path: a WAV file (16 kHz, mono, 16 bit) that takes the place of the microphone; /data/local/tmp can be read. Its text is logged as {"hearing": …}, in debug builds only |
+ * | hear    | path: a WAV file (16 kHz, mono, 16 bit) that takes the place of the microphone; optional: button, true as if the microphone button had been pressed before; /data/local/tmp can be read. Its text is logged as {"hearing": …}, in debug builds only |
  * | wake    | value: Off, ScreenOn or Always |
  * | listen  | none: the microphone button |
  * | stop, dismiss, state, shortcuts | none |
@@ -186,7 +186,7 @@ class DebugReceiver : BroadcastReceiver() {
                     else if (path == null) "hear needs path"
                     else try {
                         val sound = withContext(Dispatchers.IO) { WavSound(File(path)) }
-                        null.also { watchVoice(context); voice.hearFrom(sound) }
+                        null.also { watchVoice(context); voice.hearFrom(sound, asButton = flag("button") == true) }
                     } catch (e: Exception) {
                         "can't play $path: ${e.message}"
                     }
