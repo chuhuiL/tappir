@@ -107,7 +107,7 @@ Values: `"~x"` is a regular expression, `">1.0"` and `"<5"` compare numbers, `"!
 
 **What is watched:** all settings except a short list of noisy ones (`lib/state.mjs`), dark mode, language, volumes, default apps, alarms, timers, contacts with all their details, text messages, drafts, calls, blocked numbers, calendar, every file in shared storage, installed apps and their permissions, accounts, home screen icons, and what the test web pages were sent.
 
-**What is not:** things inside apps the bench does not know, such as Chrome bookmarks or a sketch in some other app.
+**What is not:** things inside apps the bench does not know, such as Chrome bookmarks or a sketch in some other app. Files are compared by name and size, not by content. There is no calendar task either: on a phone without a Google account the stock calendar can't add an event.
 
 ## The scripted model
 
