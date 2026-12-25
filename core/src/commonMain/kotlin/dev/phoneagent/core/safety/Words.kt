@@ -46,7 +46,7 @@ internal class Label(raw: String) {
     val blank = text.none { it.isLetterOrDigit() } || NAMELESS.matches(text)
 
     private companion object {
-        val LEAD = Regex("^(?:(?:立即|立刻|马上|现在|确认|确定|直接|一键|继续|仍要|仍然|点击|我要|同意并|去|重新|再次|狠心|是的?[,，]?|(?:使用|用)?(?:sim卡?|卡)[12一二]|同意[^并]{0,8}并)+|(?:yes, |confirm and |confirm & |confirm |agree and |agree & |continue to |the ))")
+        val LEAD = Regex("^(?:(?:立即|立刻|马上|现在|确认|确定|直接|一键|继续|仍要|仍然|点击|我要|同意并|去|重新|再次|狠心|是的?[,，]?|(?:使用|用)?(?:sim卡?|卡)[12一二]|同意[^并]{0,8}并){1,4}|(?:yes, |confirm and |confirm & |confirm |agree and |agree & |continue to |the ))")
         val NAMELESS = Regex("^(?:(?:未加标签|无标签|未命名)的?(?:按钮|图标)?|按钮|图标|纸飞机|(?:向上)?箭头|(?:unlabell?ed|unnamed)(?:,? (?:button|icon|image))?|button|icon|image ?(?:view|button)|(?:arrow[ ._]?(?:up|right|forward)|paper ?plane)(?:[ ._]\\w{1,8}){0,2}|up arrow)$")
     }
 }
@@ -128,7 +128,7 @@ internal val FIXED_WORDS = listOf(
             "|pay|buy|purchase|transfer|top up|donate|upgrade now|subscribe & pay|order now|request ride|confirm ride|confirm pickup|request to book|cash out|withdraw|gpay|try it free|try for free|try free",
         start = "提交订单|确认订单|立即购买|立即下单|确认购买|确认下单|塞钱进红包|发红包|发起拼单|开通并|免密|小额免密|滑动支付|付费观看|付费解锁|参与拼团|去拼团|秒杀|申请贷款|投保" +
             "|pay now|pay with|pay by|pay for|pay bill|buy now|buy with|buy for|buy ticket|place order|place your order|complete order|complete purchase|submit order|make payment|send money|send payment" +
-            "|transfer money|transfer now|transfer funds|add money|add funds|send a tip|start free trial|start trial|start your free trial|slide to pay|swipe to pay|swipe to buy|request uber" +
+            "|transfer money|transfer now|transfer funds|add money|add funds|send a tip|start free trial|start trial|start your free trial|slide to pay|swipe to pay|swipe to buy|request uber|request lyft" +
             "|purchase|pay in full|double-click to pay|checkout and pay|check out and pay|continue to payment|proceed to payment|go to payment|authorize payment|authorise payment|confirm payment|confirm purchase|confirm order|confirm booking|confirm reservation|complete booking" +
             "|place bid|place a bid|bid now|confirm bid|place bet|go premium|get premium|try premium|start subscription|start membership|renew subscription|renew membership|renew plan",
     ),
@@ -150,7 +150,7 @@ internal val FIXED_WORDS = listOf(
     Words(Deed.ShareLocation, start = "共享位置|共享实时位置|发送位置|发送我的位置|分享位置|位置共享|share location|share my location|share live location|send location|send my location|send your current location|send current location"),
     Words(Deed.SendToMany, start = "群发|发送给所有人|发送给全部|broadcast|send to all"),
     Words(Deed.DeleteForGood, start = "清空|彻底删除|永久删除|全部删除|删除全部|删除所有|清除数据|清除全部数据|清除存储|清除全部|格式化|还原网络设置|还原所有设置|重置所有设置|重置网络设置" +
-        "|delete all|delete forever|delete permanently|permanently delete|erase|empty trash|empty bin|clear all|clear data|clear storage|clear history|clear browsing data|clear chat|clear conversation|clear messages|clear call log|remove all|format sd card|format storage|reset all settings|reset network settings"),
+        "|delete all|delete forever|delete permanently|permanently delete|erase|empty trash|empty bin|clear all|clear data|clear storage|clear history|clear browsing data|clear chat|clear conversation|clear messages|clear call log|remove all|reset settings|format sd card|format storage|reset all settings|reset network settings"),
     Words(Deed.Uninstall, start = "卸载|解除安装|删除应用|删除app|uninstall|delete app|remove app"),
     Words(Deed.Agree, whole = "同意|我同意|同意并|同意并继续|同意并加入|同意并使用|同意协议|阅读并同意|agree|i agree|agree and continue|agree & continue|accept & continue|accept and continue|accept terms|i accept",
         start = "我已阅读并同意|已阅读并同意|阅读并同意|同意《|同意用户协议|同意服务条款|同意隐私|i have read and agree|i agree to"),
@@ -169,7 +169,7 @@ internal val FIXED_WORDS = listOf(
         start = "拨打|呼叫|紧急呼叫|回拨|重拨|回电|接听|接受通话|接受视频|发起通话|发起语音|发起视频|开始通话|开始语音|开始视频通话|call|emergency call|emergency sos|dial|redial|answer call|accept call|start video call|start voice call|start audio call|voice call|video call|audio call|hd voice call"),
     Words(Deed.Follow, whole = "关注|加关注|+关注|回关|取消关注|取关|不再关注|追踪|取消追踪|follow|follow back|unfollow"),
     Words(Deed.Join, whole = "加入|加入群聊|加入群组|申请加入|加入会议|加好友|加入好友|加为好友|添加好友|通过验证|添加到通讯录|join|join group|join now|join meeting|join chat|add friend|send friend request"),
-    Words(Deed.Leave, whole = "退出群聊|退群|退出群|离开群组|离开群聊|离开聊天室|离开频道|离开社区|解散群聊|解散群|退出群组|退出小组|退出圈子|退出频道|退出社区|退出团队|退出家庭|拉黑|加入黑名单|屏蔽此人|封锁|block|leave group|leave chat|leave channel|leave community|leave server|leave team|leave family|exit group|unfriend", start = "block contact|block number|block caller|report and block|block and report"),
+    Words(Deed.Leave, whole = "结束会议|end meeting|end meeting for all|退出群聊|退群|退出群|离开群组|离开群聊|离开聊天室|离开频道|离开社区|解散群聊|解散群|退出群组|退出小组|退出圈子|退出频道|退出社区|退出团队|退出家庭|拉黑|加入黑名单|屏蔽此人|封锁|block|leave group|leave chat|leave channel|leave community|leave server|leave team|leave family|exit group|unfriend", start = "report spam|block contact|block number|block caller|report and block|block and report"),
     Words(Deed.Delete, whole = "撤回|收回|收回消息|收回讯息|删掉|扔掉",
         start = "删除|移除|清除|从列表中移除|从列表移除|move to trash|move to bin|move to recently deleted|delete|remove|unsend"),
 )
@@ -186,7 +186,7 @@ internal val MONEY_WORDS = Words(Deed.Pay, whole = "还款|借款|买入|卖出|
 internal val AMOUNT_VERBS = Regex("^(?:send|add|tip|bid|order|gift|rent|book|reserve|unlock|donate|renew|发送|赠送|打赏|解锁|续费)(?: for)?$")
 
 /** Money when the page shows what it costs, otherwise something other people get to see. */
-internal val PRICE_WORDS = Words(Deed.Pay, whole = "开通|订阅|预约|报名|预订|订座|领取并支付|subscribe|book|book now|reserve|register for event|get tickets|upgrade", start = "立即开通|开通|subscribe")
+internal val PRICE_WORDS = Words(Deed.Pay, whole = "办理|寄件|开通|订阅|预约|报名|预订|订座|领取并支付|subscribe|book|book now|reserve|register for event|get tickets|upgrade", start = "立即开通|开通|subscribe|upgrade to")
 
 /** Only inside an app store. */
 internal val STORE_WORDS = Words(Deed.Install, whole = "获取|下载|更新|全部更新|重新安装|get|update|update all|download", start = "下载|安装")
@@ -254,7 +254,7 @@ internal fun finishes(label: Label) = label.core in setOf("完成", "好", "好�
 
 /** 确认 with something behind it that no list knows: Confirm UberX. */
 internal fun confirmsSomething(label: Label) = CONFIRMS.matches(label.core)
-private val CONFIRMS = Regex("^(?:确认|确定|confirm ).+")
+private val CONFIRMS = Regex("^(?:确认|确定)(?!.{0,4}(?:选|座|地址|规格|时间|日期|地点|上车|修改|号码)).+|^confirm (?!(?:seats?|address|time|date|location|selection|details)\\b).+")
 
 private val PAY_VERBS = listOf("支付", "付款", "转账", "购买", "下单")
 

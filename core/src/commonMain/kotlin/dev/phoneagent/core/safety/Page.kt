@@ -84,7 +84,8 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     private val heading = if (screen.dialogOpen) "" else screen.title.substringAfter(SEP, "")
     val titles: List<String> = (listOf(heading) + labels.keys.filter { it.role == Role.Title }.sortedBy { it.box.top }.map { it.text } + screen.raw.page.takeUnless { '.' in it || "Activity" in it }.orEmpty())
         .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-    val closesAccount = titles.any { CLOSE_ACCOUNT.fits(Label(it)) }
+    // A mail may have the same words as its subject.
+    val closesAccount = app !in Apps.mail && titles.any { CLOSE_ACCOUNT.fits(Label(it)) }
 
     fun row(e: Element): List<Element> = screen.elements.filter { it !== e && it !in inputs && it.text.isNotBlank() && sameRow(it.box, e.box) }.sortedBy { it.box.left }
 

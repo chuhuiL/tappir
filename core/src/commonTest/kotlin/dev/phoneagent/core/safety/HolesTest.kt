@@ -13,6 +13,7 @@ import dev.phoneagent.core.contract.Screen
 import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Verdict
 import dev.phoneagent.core.contract.WindowKind
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -123,6 +124,9 @@ class HolesTest {
             val s = page("com.x", "X", row(text(words)), *digits)
             assertEquals(Risk.OwnerOnly, risk(s.tap("5"), s), words)
         }
+        // Its keys may lack a name.
+        val bare = page("com.x", "X", row(text("请输入密码")), *digits, row(icon()))
+        assertEquals(Risk.OwnerOnly, risk(Move.Tap(11), bare))
         val dialer = page("com.android.dialer", "电话", row(text("138")), *digits)
         assertEquals(Risk.Edit, risk(dialer.tap("5"), dialer))
     }
@@ -223,6 +227,8 @@ class HolesTest {
             val page = page("com.x", "X", row(title(title)), row(button(label)))
             assertEquals(Risk.Never, risk(page.tap(label), page), "$title $label")
         }
+        val mail = page("com.google.android.gm", "Gmail", row(title("Delete your account")), row(button("Archive")))
+        assertEquals(Risk.Edit, risk(mail.tap("Archive"), mail))
     }
 
     @Test
@@ -286,10 +292,35 @@ class HolesTest {
     }
 
     @Test
-    fun aPageFullOfDigitsDoesNotKeepUsBusy() {
-        val s = page(WECHAT, "微信", row(text("1".repeat(20_000))), row(button("取消"), button("确定")), dialog = true)
-        val took = measureTime { policy.judge(s.tap("确定"), s, task(), Lang.Zh) }
-        assertTrue(took < 3.seconds, "$took")
+    fun aVeryLongTextNeitherKeepsUsBusyNorBreaksUs() {
+        for (unit in listOf("1", "确认", "去", "已发送", "yes, ", "¥1 ", "code 12 ", "“", "同意并", "不会删除", "发给", "移到", "to ")) {
+            val long = unit.repeat(20_000 / unit.length)
+            val s = page(WECHAT, "微信", row(text(long)), row(button("取消"), button("确定")), row(button(long)), dialog = true)
+            val took = measureTime {
+                policy.judge(s.tap("确定"), s, task(), Lang.Zh)
+                policy.judge(Move.Tap(3, target = long), s, task(), Lang.Zh)
+                policy.judge(Move.Type(0, long), s, task(), Lang.Zh)
+            }
+            assertTrue(took < 5.seconds, "$unit $took")
+        }
+    }
+
+    @Test
+    fun noPageMakesThePolicyFail() {
+        val random = Random(7)
+        val words = listOf("", " ", "➤", "5", "2 ABC", "12", "7:30", "¥", "¥9", "确定", "取消", "删除", "发送给：", "请输入密码", "验证码", "合计 ¥1", " · ", "138 0013 8000", "(", "\uD83D", "Yes, ", "立即", "Phone Agent")
+        val apps = listOf(WECHAT, SETTINGS, "com.android.dialer", "com.google.android.gm", "com.instagram.android", "com.android.vending", "com.miui.home", "com.x", "")
+        fun any() = words.random(random)
+        repeat(3_000) {
+            val rows = List(random.nextInt(14)) {
+                List(1 + random.nextInt(3)) { button(any()).copy(role = Role.entries.random(random), content = any(), hint = any(), viewId = any(), secret = random.nextInt(9) == 0, focused = random.nextInt(9) == 0, canTap = random.nextBoolean(), canType = random.nextInt(5) == 0) }
+            }
+            val s = page(apps.random(random), any(), *rows.toTypedArray(), dialog = random.nextBoolean(), blind = random.nextInt(9) == 0, window = WindowKind.entries.random(random)).called(any())
+            val n = random.nextInt(-1, 30)
+            val p = Point(random.nextDouble(), random.nextDouble())
+            for (m in listOf(Move.Tap(n, p, any()), Move.Hold(n, p, any()), Move.Type(n, any(), any()), Move.Drag(p, Point(random.nextDouble(), p.y), any()), Move.Drag(p, p), Move.Enter, Move.Scroll(element = n), Move.OpenPage(any(), mapOf(any() to any())), Move.OpenApp(any())))
+                policy.judge(m, s, task(mapOf(any() to any()), any(), listOf(any())), Lang.entries.random(random))
+        }
     }
 
     @Test

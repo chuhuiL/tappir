@@ -162,7 +162,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         if (page.closesAccount) return Deed.CloseAccount
         if (page.captcha) return Deed.Captcha
         if (page.pays) return Deed.Pay
-        if (page.keypad && label.text.first().isDigit()) return if (page.login) Deed.Password else if (page.asksCode) Deed.Code else Deed.Change
+        if (page.keypad && label.text.firstOrNull()?.isDigit() == true) return if (page.login) Deed.Password else if (page.asksCode) Deed.Code else Deed.Change
         if (e != null && (e.role == Role.Input || e.canType)) return if (page.password(e)) Deed.Password else if (page.code(e)) Deed.Code else Deed.Read
         if (e?.role == Role.Toggle || e?.role == Role.Radio || e?.role == Role.Slider) return switched(label)
         if (hold && HOLD_TO_TALK.containsMatchIn(label.text)) return Deed.SendVoice
@@ -311,7 +311,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
 
     /** Most phones dial at once when a row in the list of recent calls is tapped, or a number on the page of a contact. */
     private fun callsBack(page: Page, e: Element): Boolean {
-        if (page.app in Apps.phoneBooks && !page.keypad && phoneNumber(e.text)) return true
+        if (page.app in Apps.phoneBooks && (e.role == Role.Item || !page.keypad) && phoneNumber(e.text)) return true
         if (page.app !in Apps.dialers || e.role != Role.Item) return false
         val here = page.titles + page.screen.elements.filter { it.role == Role.Tab && (it.selected || it.on == true) }.map { it.text }
         return here.any { CALL_LIST.matches(plain(it)) }
@@ -352,7 +352,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         val focused = page.focused
         val field = page.field ?: return when {
             page.asksPermission -> Deed.Permission
-            focused != null -> touched(page, focused, hold = false)
+            focused != null && page.window(focused)?.kind != WindowKind.Keyboard -> touched(page, focused, hold = false)
             page.pays -> Deed.Pay
             page.login -> Deed.Password
             page.asksCode -> Deed.Code
@@ -408,7 +408,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         val WAY_BACK = setOf("返回", "向上导航", "转到上一层级", "取消", "back", "cancel", "navigate up")
         val LEAVING_IDS = setOf("back", "close", "cancel", "dismiss", "skip")
         val HOLD_TO_TALK = Regex("按住.{0,2}说话|按住.{0,2}讲话|hold to (?:talk|record|speak)|press and hold to (?:talk|record)")
-        val ACCEPT = Regex("^(?:接受|接受邀请|接受并继续|全部接受|接受全部.*|accept|accept all.*|accept invitation|accept invite|allow all cookies)$")
+        val ACCEPT = Regex("^(?:接受|接受邀请|接受日程|接受并继续|全部接受|接受全部.*|accept|accept all.*|accept invitation|accept invite|allow all cookies)$")
         val FEED_TABS = Regex("^(?:推荐|发现|热门|同城|附近|直播|精选|for you|explore|discover|popular)$")
         val ALARM = Regex("闹钟|\\balarm")
         val CLEARS = Regex("^(?:删除|退格|清除|清空|清除输入|清除内容|清空输入|清除搜索.*|清空搜索框?|清除文字|delete|backspace|clear|clear text|clear query|clear search|del|ac|c|×|✕|x|⌫)$")
