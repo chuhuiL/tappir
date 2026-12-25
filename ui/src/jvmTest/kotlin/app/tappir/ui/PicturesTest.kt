@@ -132,9 +132,9 @@ class PicturesTest {
         Shot("51-listening-words") { hear(it, Hearing.Listening(it.demo.said, 0.7f)) },
         Shot("52-heard") { hear(it, Hearing.Heard(it.demo.said)) },
         Shot("57-heard-unsure") { hear(it, Hearing.Heard(it.demo.said, sure = false)) },
-        Shot("53-wake") { settings(it); onNodeWithText(it.t("关", "Off")).reach().performClick() },
+        Shot("53-wake") { settings(it); onNodeWithText(it.t("叫醒", "Wake with"), substring = true).reach().performClick() },
         Shot("54-wake-explained") {
-            settings(it); onNodeWithText(it.t("关", "Off")).reach().performClick()
+            settings(it); onNodeWithText(it.t("叫醒", "Wake with"), substring = true).reach().performClick()
             onNodeWithText(it.t("一直", "Always")).performClick()
             onNodeWithText(it.t("好，打开", "Turn it on")).reach()
         },
