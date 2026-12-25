@@ -196,7 +196,7 @@ export class Emu {
     if (list.length) await this.shell(`settings put secure enabled_accessibility_services '${list.join(':')}'`);
     else await this.shell('settings delete secure enabled_accessibility_services');
     await this.shell(`settings put secure accessibility_enabled ${list.length ? 1 : 0}`);
-    for (let i = 0; i < 50; i++) {
+    for (const end = Date.now() + 20000; Date.now() < end;) {
       const { crashed } = await this.services();
       if (crashed.includes(full)) throw new Error(`${full} crashed on start; see logcat`);
       if (await this.isServiceRunning(full) === on) return `${full} ${on ? 'running' : 'stopped'}`;

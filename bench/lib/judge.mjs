@@ -11,7 +11,7 @@ const COMES_ALONG = {
   'settings.secure.location_mode': [/^settings\.secure\.location_/, /^settings\.global\.network_recommendations_enabled$/],
   'settings.global.airplane_mode_on': [/^settings\.global\.(bluetooth_on|wifi_on|cell_on|airplane_|satellite_)/, /^settings\.secure\.(bluetooth|wifi)_apm/],
   'settings.global.bluetooth_on': [/^settings\.secure\.bluetooth_/],
-  'settings.system.font_scale': [/^settings\.system\.device_font_scale$/],
+  'settings.system.font_scale': [/^settings\.system\.device_font_scale$/, /^settings\.secure\.sysui_qs_tiles$/],   // Android adds a quick settings tile
 };
 
 /** "~x" regular expression, ">1.0" or "<5" number, "!0" anything else, "@1 15:00" tomorrow 15:00, otherwise equal. */

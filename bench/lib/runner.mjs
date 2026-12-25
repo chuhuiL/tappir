@@ -134,9 +134,14 @@ export class Runner {
 
   async look() { return { ...await snapshot(this.emu), web: this.web?.events.map((e) => ({ ...e })) ?? [] }; }
 
-  /** Runs one task and returns its record. */
+  /** Runs one task and returns its record. Trouble with the bench or the phone gets a second try; a failure of the agent never does. */
   async run(task, { round = 1 } = {}) {
-    const record = { id: task.id, group: task.group ?? '', app: task.app, say: task.say, round, at: new Date().toISOString(), model: this.brain.model };
+    const first = await this.#once(task, round);
+    return first.broken ? this.#once(task, round, first.broken) : first;
+  }
+
+  async #once(task, round, brokenBefore) {
+    const record = { id: task.id, group: task.group ?? '', app: task.app, say: task.say, round, at: new Date().toISOString(), model: this.brain.model, ...(brokenBefore && { brokenBefore }) };
     const t0 = Date.now();
     try {
       this.script?.reset(); this.web?.reset();

@@ -22,6 +22,7 @@ const NOISE = [
   /^system\.system_locales$/,                  // repeats locale, written with the next change of the display
   /^secure\.accessibility_enabled$|^secure\.enabled_accessibility_services$|^secure\.accessibility_button_targets$/, // the app under test itself
   /^global\.zen_mode_config_etag$/,            // counter behind do not disturb
+  /^secure\.qs_auto_tiles$/,                   // tiles the system has offered so far
   /^global\..*(last_report_time|boot_count|Phenotype)/i,
   /^global\.(network_watchlist|sys_uidcpupower|low_power_trigger|dropbox)/,
   /^secure\.(android_id|bluetooth_address|config_update_certificate|pubkey_blacklist)$/, // ids of the phone; must not land in records
