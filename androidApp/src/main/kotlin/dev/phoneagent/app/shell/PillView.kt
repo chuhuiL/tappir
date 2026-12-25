@@ -26,6 +26,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
 
     private var shown: Face? = null
     private var line: TextView? = null
+    private var more: TextView? = null
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
@@ -36,11 +37,13 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         val old = shown
         if (childCount > 0 && old == face) return
         shown = face
-        // Only the words changed: keep the window as it is, so that nothing blinks.
-        if (old != null && face != null && face.copy(title = old.title) == old) {
+        // Only the words changed: keep the views, so that nothing blinks and a finger that lies on Stop still stops.
+        if (old != null && face != null && (old.detail == null) == (face.detail == null) && face.copy(title = old.title, detail = old.detail) == old) {
             line?.text = plain(face.title)
+            more?.text = plain(face.detail.orEmpty())
             return
         }
+        more = null
         removeAllViews()
         addView(if (face == null) dot() else if (face.detail == null && face.buttons.size == 1) bar(face) else sheet(face))
     }
@@ -82,7 +85,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
         val words = look.column(
             *listOfNotNull(
                 look.row(light(face.tone), title.wide(), gap = 10),
-                face.detail?.let { look.scroller(look.text(it, 15f, look.ink), 0.22f) },
+                face.detail?.let { detail -> look.scroller(look.text(detail, 15f, look.ink).also { more = it }, 0.22f) },
             ).toTypedArray(),
             gap = 6,
         )
