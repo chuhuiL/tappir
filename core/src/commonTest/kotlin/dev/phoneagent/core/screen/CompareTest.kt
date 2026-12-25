@@ -1,0 +1,299 @@
+package dev.phoneagent.core.screen
+
+import dev.phoneagent.core.contract.Direction
+import dev.phoneagent.core.contract.Lang
+import dev.phoneagent.core.contract.Move
+import dev.phoneagent.core.contract.NodeKind
+import dev.phoneagent.core.contract.Picture
+import dev.phoneagent.core.contract.RawScreen
+import dev.phoneagent.core.contract.RawWindow
+import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.WindowKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class CompareTest {
+    private fun did(before: Screen, after: Screen, move: Move = Move.Tap(1), typed: Map<String, String> = emptyMap(), lang: Lang = Lang.Zh) =
+        reader.compare(before, after, move, typed, lang)
+
+    private fun tap(s: Screen, text: String) = Move.Tap(s.named(text).number, target = text)
+
+    private fun chat(field: String, vararg messages: String, name: String = "赵敏", send: String = "发送") = screen("sms", "信息", name) {
+        list(700) { messages.forEach { text(it) } }
+        at(0.9)
+        field(field, hint = "短信内容", right = 0.8)
+        button(send, 0.85, 0.95, 0.9)
+    }
+
+    private fun dialog(text: String, vararg buttons: String, app: String = "app") = reader.read(
+        raw(app, "应用", windows = listOf(RawWindow(1, WindowKind.Dialog, app)), sketches = arrayOf(Sketch(1).apply { at(0.4); text(text); buttons.forEach { button(it) } })), Lang.Zh,
+    )
+
+    // Submitted text
+
+    @Test
+    fun aSentMessageComesFirst() {
+        val before = chat("我晚十分钟到", "你到哪了")
+        val c = did(before, chat("", "你到哪了", "我晚十分钟到"), tap(before, "发送"), mapOf("短信内容" to "我晚十分钟到"))
+        assertEquals("输入框里的字已经提交，页面上出现了「我晚十分钟到」", c.line)
+        assertEquals(mapOf("短信内容" to "我晚十分钟到"), c.submitted)
+        assertFalse(c.nothing || c.pageChanged)
+        assertTrue(did(before, chat("", "你到哪了", "我晚十分钟到"), Move.Enter, mapOf("短信内容" to "我晚十分钟到"), Lang.En).line.startsWith("The typed text was submitted and now shows on the page: “我晚十分钟到”"))
+    }
+
+    @Test
+    fun aMessageThatIsNotShownYetIsStillReportedAsSubmitted() {
+        val before = chat("我晚十分钟到", "你到哪了", send = "")
+        val button = before.elements.last()
+        val c = did(before, chat("", "你到哪了", send = ""), Move.Tap(button.number), mapOf("短信内容" to "我晚十分钟到"))
+        assertEquals("输入框里的字已经提交：短信内容=我晚十分钟到", c.line)
+    }
+
+    private fun contact(name: String, phone: String, extra: String? = null) = screen("contacts", "通讯录", "新建联系人") {
+        title("新建联系人")
+        button("取消", 0.05, 0.2, 0.05); button("保存", 0.8, 0.95, 0.05)
+        at(0.2)
+        field(name, description = "姓名"); field(phone, description = "电话")
+        extra?.let { text(it) }
+        row("所在地区")
+    }
+
+    private val filled = contact("赵敏", "13800138000")
+    private val typed = mapOf("姓名" to "赵敏", "电话" to "13800138000")
+    private val list = screen("contacts", "通讯录", "通讯录") { title("通讯录"); at(0.2); list { row("李强"); row("妈妈") } }
+
+    @Test
+    fun aSavedFormNamesEveryField() {
+        val c = did(filled, list, tap(filled, "保存"), typed)
+        assertEquals("输入框里的字已经提交：姓名=赵敏，电话=13800138000；现在是 通讯录", c.line)
+        assertEquals(typed, c.submitted)
+        assertTrue(c.pageChanged)
+        assertEquals("The typed text was submitted: 姓名=赵敏, 电话=13800138000. Now on 通讯录", did(filled, list, tap(filled, "保存"), typed, Lang.En).line)
+    }
+
+    @Test
+    fun aCancelledFormIsNotSubmitted() {
+        for (move in listOf(tap(filled, "取消"), Move.Back)) {
+            val c = did(filled, list, move, typed)
+            assertEquals("现在是 通讯录；没有看到刚才输入的字被提交", c.line)
+            assertNull(c.submitted)
+        }
+        // The list showed a "妈妈" all along.
+        assertNull(did(contact("妈妈", ""), list, Move.Back, mapOf("姓名" to "妈妈")).submitted)
+    }
+
+    @Test
+    fun aFormThatIsLeftToPickSomethingIsNotSubmitted() {
+        val regions = screen("contacts", "通讯录", "选择地区") { title("选择地区"); at(0.2); list { row("北京"); row("上海") } }
+        assertNull(did(filled, regions, tap(filled, "所在地区"), typed).submitted)
+    }
+
+    @Test
+    fun aRefusedFormReportsTheReason() {
+        val c = did(filled, contact("赵敏", "13800138000", "号码格式不对"), tap(filled, "保存"), typed)
+        assertEquals("新出现：号码格式不对", c.line)
+        assertNull(c.submitted)
+    }
+
+    @Test
+    fun aQuestionBeforeSendingIsNotYetSent() {
+        val before = chat("我晚十分钟到")
+        val question = dialog("确定发送「我晚十分钟到」？", "取消", "确定", app = "sms")
+        assertEquals("弹出窗口「确定发送「我晚十分钟到」？」", did(before, question, tap(before, "发送"), mapOf("短信内容" to "我晚十分钟到")).line)
+        val c = did(question, chat("", "我晚十分钟到"), tap(question, "确定"), mapOf("短信内容" to "我晚十分钟到"))
+        assertTrue(c.line.startsWith("输入框里的字已经提交"), c.line)
+        assertNull(did(question, before, tap(question, "取消"), mapOf("短信内容" to "我晚十分钟到")).submitted)
+    }
+
+    @Test
+    fun aNoteThatSavesItselfIsSubmittedWhenTheListShowsIt() {
+        val note = screen("notes", "备忘录", "新备忘录") { field("周五下午三点交房租", description = "内容") }
+        fun notes(row: String) = screen("notes", "备忘录", "备忘录") { title("备忘录"); at(0.2); list { row(row, "刚刚") } }
+        assertEquals("输入框里的字已经提交，页面上出现了「周五下午三点交房租」；现在是 备忘录", did(note, notes("周五下午三点交房租"), Move.Back, mapOf("内容" to "周五下午三点交房租")).line)
+        assertNull(did(note, notes("[草稿] 周五下午三点交房租"), Move.Back, mapOf("内容" to "周五下午三点交房租")).submitted)
+    }
+
+    @Test
+    fun clearingOrSearchingIsNotSubmitting() {
+        fun search(content: String) = screen { node(NodeKind.Other) { field(content, hint = "收件人", right = 0.95); at(0.05); node(NodeKind.Image, height = 40, left = 0.85, right = 0.94, edit = { copy(tappable = true) }) }; row("李强") }
+        val c = did(search("李"), search(""), Move.Tap(2), mapOf("收件人" to "李"))
+        assertEquals("收件人: 李 → 空", c.line)
+        assertNull(c.submitted)
+
+        val before = screen { field("王伟", hint = "搜索"); row("王伟") }
+        assertNull(did(before, screen(page = "王伟") { title("王伟") }, Move.Tap(2), mapOf("搜索" to "王伟")).submitted)
+    }
+
+    @Test
+    fun choosingWhoGetsItIsNotSending() {
+        val before = screen("sms", "信息", "新对话") { field("李强", hint = "收件人"); row("使用这个号码") }
+        val after = screen("sms", "信息", "新对话") { button("李强", 0.05, 0.3); field(hint = "收件人") }
+        assertNull(did(before, after, Move.Enter, mapOf("收件人" to "李强")).submitted)
+    }
+
+    @Test
+    fun regroupedNumbersAreTheSameText() {
+        val before = contact("", "13800138000")
+        val after = screen("contacts", "通讯录", "赵敏") { title("赵敏"); at(0.2); row("138 0013 8000", "手机") }
+        assertTrue(did(before, after, tap(before, "保存"), mapOf("电话" to "13800138000")).line.startsWith("输入框里的字已经提交，页面上出现了「138 0013 8000」"))
+        // Still there, only regrouped by the field itself.
+        assertNull(did(before, contact("", "138 0013 8000"), tap(before, "保存"), mapOf("电话" to "13800138000")).submitted)
+    }
+
+    // Pages, dialogs and apps
+
+    @Test
+    fun newPagesDialogsAndAppsAreNamed() {
+        val display = screen("set", "设置", "显示") { title("显示"); at(0.2); row("深色主题") }
+        val main = screen("set", "设置", "设置") { title("设置"); at(0.2); row("显示"); row("声音") }
+        assertEquals("现在是 设置 · 显示", did(main, display).line)
+        assertEquals("换到了 设置 · 显示", did(list, display, Move.OpenPage("设置/显示")).line)
+        val pop = dialog("新功能", "知道了", app = "set")
+        assertEquals("弹出窗口「新功能」", did(main, pop).line)
+        assertEquals("弹窗关了，现在是 设置", did(pop, main).line)
+        assertEquals("The pop-up closed. Now on 设置", did(pop, main, lang = Lang.En).line)
+        assertTrue(listOf(did(main, display), did(main, pop), did(pop, main)).all { it.pageChanged && !it.nothing })
+    }
+
+    @Test
+    fun anotherPageUnderTheSameTitleIsNotSilent() {
+        val c = did(screen(name = "设置", page = "设置") { row("显示"); row("声音") }, screen(name = "设置", page = "设置") { row("亮度"); row("深色主题") })
+        assertEquals("现在是 设置，新出现：亮度、深色主题", c.line)
+        assertTrue(c.pageChanged)
+    }
+
+    // States and texts
+
+    private fun settings(on: Boolean, summary: String = "日落后开启", wlan: String = "已连接 Home-5G") = screen(name = "设置", page = "显示") {
+        title("显示"); at(0.2)
+        row("深色主题", summary) { switch(on, tappable = false) }
+        row("WLAN", wlan)
+        node(NodeKind.Radio, "大号", edit = { copy(tappable = true, checked = on) })
+        node(NodeKind.Slider, "", edit = { copy(description = "亮度", state = if (on) "70%" else "50%") })
+    }
+
+    @Test
+    fun stateChangesAreReportedWithTheirName() {
+        assertEquals("深色主题: 关 → 开；大号: 未选 → 选中；亮度: 50% → 70%", did(settings(false, "已关闭"), settings(true, "已开启")).line)
+        assertEquals("深色主题: on → off. 大号: selected → not selected. 亮度: 70% → 50%", did(settings(true), settings(false), lang = Lang.En).line)
+        assertEquals("WLAN: 已连接 Home-5G → 未连接", did(settings(true), settings(true, wlan = "未连接")).line)
+    }
+
+    @Test
+    fun theSecondOfTwoEqualSwitchesIsNotTakenForTheFirst() {
+        fun alarms(second: Boolean) = screen { row("07:00", "起床") { switch(true) }; row("07:00", "吃药") { switch(second) } }
+        assertEquals("07:00: 开 → 关", did(alarms(true), alarms(false)).line)
+    }
+
+    @Test
+    fun aRowThatIsGoneAndARowThatIsNewAreNamed() {
+        fun alarms(vararg times: String) = screen(name = "时钟", page = "闹钟") { title("闹钟"); at(0.2); list { times.forEach { row(it) } } }
+        assertEquals("消失了：07:15", did(alarms("06:30", "07:15", "08:30"), alarms("06:30", "08:30")).line)
+        assertEquals("新出现：07:30", did(alarms("06:30", "08:30"), alarms("06:30", "07:30", "08:30")).line)
+        val swapped = did(alarms("06:30", "08:30"), alarms("08:30", "06:30"))
+        assertFalse(swapped.nothing, swapped.line)
+    }
+
+    @Test
+    fun typingShowsTheNewContent() {
+        assertEquals("姓名: 空 → 赵敏", did(contact("", ""), contact("赵敏", ""), Move.Type(3, "赵敏")).line)
+        val again = did(filled, filled, Move.Type(filled.named("姓名").number, "赵敏"))
+        assertEquals("「姓名」里本来就是「赵敏」", again.line)
+        assertTrue(again.nothing)
+    }
+
+    @Test
+    fun aFilledPasswordFieldIsNotCalledUnchanged() {
+        val s = screen { field(description = "密码", secret = true) }
+        val c = did(s, s, Move.Type(1, "geheim"))
+        assertFalse(c.nothing)
+        assertFalse("geheim" in c.line)
+    }
+
+    @Test
+    fun aCursorInAFieldIsAChange() {
+        val c = did(screen { field(hint = "搜索") }, screen { field(hint = "搜索", focused = true) })
+        assertEquals("光标在「搜索」里", c.line)
+        assertFalse(c.nothing)
+    }
+
+    @Test
+    fun theKeyboardOverAFormIsNotANewPage() {
+        fun form(focused: Boolean, rows: Int) = screen(name = "通讯录", page = "新建联系人") {
+            field(description = "姓名", focused = focused)
+            repeat(rows) { field(description = "栏目" + "甲乙丙丁戊己庚辛"[it]) }
+        }
+        val c = did(form(false, 8), form(true, 0))
+        assertFalse(c.pageChanged)
+        assertTrue(c.line.startsWith("光标在「姓名」里"), c.line)
+    }
+
+    @Test
+    fun aButtonThatWakesUpIsAChange() {
+        fun page(ready: Boolean) = screen { button("发送").let { b -> nodes[0] = b.copy(enabled = ready) } }
+        assertEquals("「发送」现在可以用了", did(page(false), page(true)).line)
+    }
+
+    // Nothing, or not quite nothing
+
+    @Test
+    fun onlyAClockThatGoesOnIsNothing() {
+        fun page(clock: String, at: Long) = screen(at = at) { text(clock, 40, top = 0.3); button("开始") }
+        val same = did(page("20:15", 0), page("20:16", 5000))
+        assertEquals("屏幕没有变化", same.line)
+        assertTrue(same.nothing)
+        // The same kind of text, but a finger on the wheel did this.
+        val set = did(page("07:15", 0), page("08:15", 2000), Move.Drag(dev.phoneagent.core.contract.Point(0.5, 0.5), dev.phoneagent.core.contract.Point(0.5, 0.4)))
+        assertEquals("07:15 → 08:15", set.line)
+        assertFalse(set.nothing)
+    }
+
+    @Test
+    fun aTimeThatSomeoneSetIsNeverTakenForAClock() {
+        val now = 1_798_200_000_000 // 12:00 in UTC
+        fun alarm(time: String, countdown: String, at: Long) = screen(at = now + at) { text(time, 40, top = 0.3); text(countdown); row(time, "起床") }
+        val minute = did(alarm("07:15", "19 小时 15 分钟后响铃", 0), alarm("07:16", "19 小时 16 分钟后响铃", 2000))
+        assertFalse(minute.nothing)
+        assertTrue("07:15" in minute.line && "07:16" in minute.line, minute.line)
+        val wheel = did(screen(at = now) { text("19 小时 15 分钟后响铃") }, screen(at = now + 2000) { text("20 小时 5 分钟后响铃") })
+        assertEquals("19 小时 15 分钟后响铃 → 20 小时 5 分钟后响铃", wheel.line)
+        assertTrue(did(alarm("12:00", "8 小时 5 分钟后响铃", 0), alarm("12:01", "8 小时 4 分钟后响铃", 60_000)).nothing)
+        assertTrue(did(screen(at = now) { button("跳过 5") }, screen(at = now + 2000) { button("跳过 3") }).nothing)
+    }
+
+    @Test
+    fun scrollingNamesTheNewRowsAndTheEnd() {
+        fun rows(from: Int) = screen { list { repeat(6) { row("第${from + it}行") } } }
+        assertEquals("新出现：第7行、第8行、第9行、第10行 等 5 项", did(rows(1), rows(6), Move.Scroll()).line)
+        assertFalse(did(rows(1), rows(7), Move.Scroll()).pageChanged)
+        val end = did(rows(1), rows(1), Move.Scroll(Direction.Down))
+        assertEquals("没有滚动，可能已经到头了", end.line)
+        assertTrue(end.nothing)
+    }
+
+    @Test
+    fun somethingThatOnlyMovedIsNotNothing() {
+        fun page(top: Double) = screen { at(top); row("音乐") }
+        assertFalse(did(page(0.2), page(0.4), Move.Drag(dev.phoneagent.core.contract.Point(0.5, 0.2), dev.phoneagent.core.contract.Point(0.5, 0.4))).nothing)
+    }
+
+    @Test
+    fun withoutAListOnlyEqualPicturesAreNothing() {
+        fun game(vararg jpeg: Byte) = reader.read(RawScreen(1, 0, "game", "游戏", picture = Picture(jpeg, 10, 10)), Lang.Zh)
+        assertTrue(did(game(1, 2, 3), game(1, 2, 3)).nothing)
+        val c = did(game(1, 2, 3), game(1, 2, 4))
+        assertEquals("这一屏没有元素列表，变化要看截图", c.line)
+        assertFalse(c.nothing)
+        assertFalse(did(game(), reader.read(RawScreen(2, 0, "game", "游戏"), Lang.Zh)).nothing, "no picture to compare")
+    }
+
+    @Test
+    fun aLockedPhoneIsReported() {
+        val s = screen { row("一") }
+        val locked = reader.read(RawScreen(2, 0, "app", "应用", nodes = s.raw.nodes, locked = true), Lang.Zh)
+        assertEquals("手机锁屏了", did(s, locked).line)
+    }
+}
