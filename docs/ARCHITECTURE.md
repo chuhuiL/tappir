@@ -39,6 +39,13 @@ LOOK ─► CHOOSE ─► GUARD ─► MOVE ─► SETTLE ─► LOOK …
 6. Loops are broken in three stages: say so, take the dead element away for four steps, stop.
 7. 40 steps, then on only with progress, 80 at most.
 
+## What the owner sees
+
+- **The light** (`Glow.kt`): four narrow windows at the edges. They take no touches and are cut out of every picture the model gets. Blue is work, amber waits for the owner, green is done. Animations off or battery saver: it stands still.
+- **The pill and the cards** (`PillView.kt`, `Cards.kt`): plain Android views on the accessibility service, so they need no further permission and are there at once. Only presses of a real finger count. The key that sends or deletes sleeps until the end of the facts was on the screen.
+- **The app** (`ui`): every page is a `Page` in `Parts.kt`. It runs on behind the controls and the system bars, and knows how much of it they cover. Glass is for controls only, never for what has to be read. The app opens without it, tries it for a few frames and stays plain where those come too slowly (`GlassCare`).
+- `PicturesTest` draws every screen in light and dark, two languages, large text, a small phone, a lying one, a tablet and a very low window, and fails when a text is cut off or a key is smaller than 48 dp.
+
 ## Shortcuts
 
 **One idea: the sentence is the truth, the route is a cache.**
