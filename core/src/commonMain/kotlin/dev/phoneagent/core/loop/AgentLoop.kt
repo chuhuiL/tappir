@@ -132,6 +132,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         if (!strong && task.goals.isEmpty()) task = task.copy(goals = listOf(Goal(1, task.said)))
         return try {
             eyes.look()
+            pickUp()
             arrive()
             work()
         } catch (e: Over) {
@@ -141,6 +142,26 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             LoopEnd(Ending.NotDone(words.brainFailed(e), partly), task, keep = e.kind != BrainFailure.Kind.Refused)
         } catch (_: HandsOff) {
             null
+        }
+    }
+
+    /** A finger or a crash can come between a touch and our look at what it did. The page still tells. */
+    private fun pickUp() {
+        val cutOff = task.log.lastOrNull()?.takeIf { !it.sure } ?: return
+        val move = cutOff.move
+        val fields = screen.elements.filter { it.canType }
+        if (move is Move.Type) {
+            val field = fields.firstOrNull { holds(it, listOf(move.text)) } ?: return
+            drafts[screen.app to fieldName(field)] = field.content
+            task = task.copy(typed = draftsOn(screen))
+        } else if (mayHaveSent(cutOff)) {
+            // The field is empty again and the text stands on the page: it went out.
+            val sent = task.typed.filter { (name, text) ->
+                fields.any { fieldName(it) == name && it.content.isEmpty() } && screen.elements.any { !it.canType && text.trim().length >= 2 && text.trim() in it.text }
+            }
+            val button = screen.elements.firstOrNull { it.number > 0 && !it.canType && move is Move.Tap && it.text == move.target }
+            doubt = Doubt(cutOff.step, reader.mark(screen), button?.let { reader.selector(screen, it) })
+            if (sent.isNotEmpty()) sentLate(sent, screen)
         }
     }
 
@@ -410,6 +431,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     private fun handsIn(move: Move, element: Element?) =
         task.typed.isNotEmpty() && (move == Move.Enter || move is Move.Tap && element != null && !element.canType && submits(element.text))
 
+    private fun mayHaveSent(line: LogLine) = line.risk >= Risk.ReachOut || line.move == Move.Enter || line.move is Move.Tap && submits(line.move.target)
+
     private suspend fun pause(move: Move.Wait) {
         if (guard.banned(move, null, screen, step)) { refuse(move, null, words.notAllowed()); return }
         val before = screen
@@ -446,8 +469,10 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val app = if (move is Move.OpenApp || move is Move.OpenPage) after.app else pending.app
         val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = if (direct) maxOf(passage.risk, pageRisk(move)) else passage.risk, trace = trace)
 
-        val sent = wentOut(change)
-        val late = sent.isNotEmpty() && move is Move.Wait
+        // Scrolling sends nothing, but the message from two steps ago may leave its field right now.
+        val meanwhile = if (change.submitted == null && !change.nothing && doubt != null) wentOut(reader.compare(before, after, Move.Wait(), task.typed, task.lang)) else emptyMap()
+        val sent = wentOut(change).ifEmpty { meanwhile }
+        val late = sent.isNotEmpty() && (move is Move.Wait || meanwhile.isNotEmpty())
         drafts.keys.removeAll { it.second in sent }
         if (key != null && typedText != null) { if (typedText.isBlank()) drafts.remove(key) else drafts[key] = field.ifEmpty { typedText } }
         if (opened.isNotEmpty() && worked && !direct) {
@@ -614,27 +639,37 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             }
             strange.forEach(sources::heard)
         }
-        val last = task.log.lastOrNull { !it.sure && it.did == words.did(move, element) }
-        // Something else was typed since, so pressing 保存 once more is no repeat.
-        fun typed(from: Int, until: Int) = task.log.filter { it.step in from..until && it.worked }.mapNotNull { (it.move as? Move.Type)?.text }
-        val other = last != null && typed(last.step + 1, step).any { new -> typed(0, last.step).none { same(it, new) } }
-        val sends = last != null && (last.risk >= Risk.ReachOut || move == Move.Enter || handsIn(move, element) && !other || acts(move))
-        if (last != null && sends && "again ${last.step}" !in questioned) {
-            // It may have gone through while the model was thinking. Then there is nothing to ask.
-            if (questioned.add("looked ${last.step}")) {
-                val seen = screen.fingerprint
-                outdated = true
-                lookAgain()
-                if (screen.fingerprint != seen) return refuse(move, element, words.unsureStep(last.step))
-            }
-            questioned += "again ${last.step}"
-            val answer = askOwner(Move.Ask(words.sureAgain(last.did), listOf(words.again, words.better)))
-            if (!words.agrees(answer, words.again)) {
-                notice = words.ownerSaysDont()
-                return false
-            }
-        }
+        if (!mayRepeat(move, element)) return false
         return move !is Move.Tap || element == null || rightOne(move, element)
+    }
+
+    /** When nobody knows whether this was done before, only the owner may let it happen again. The answer holds. */
+    private suspend fun mayRepeat(move: Move, element: Element?): Boolean {
+        val handsIn = handsIn(move, element) && !screen.dialogOpen
+        val last = task.log.lastOrNull { !it.sure && (it.did == words.did(move, element) || handsIn && mayHaveSent(it)) } ?: return true
+        if (!acts(move) && (last.risk < Risk.ReachOut && move != Move.Enter && !handsIn || isNews(last.step))) return true
+
+        val question = words.sureAgain(last.did)
+        val told = task.log.lastOrNull { it.step > last.step && (it.move as? Move.Ask)?.question == question }
+        if (told != null) return words.agrees(told.result.removePrefix(words.ownerSays("")), words.again) || refuse(move, element, words.ownerSaysDont(), deadEnd = true)
+        // It may have gone through while the model was thinking. Then there is nothing to ask.
+        if (questioned.add("looked ${last.step}")) {
+            val seen = screen.fingerprint
+            outdated = true
+            lookAgain()
+            if (screen.fingerprint != seen) return refuse(move, element, words.unsureStep(last.step))
+        }
+        if (words.agrees(askOwner(Move.Ask(question, listOf(words.again, words.better))), words.again)) return true
+        notice = words.ownerSaysDont()
+        return false
+    }
+
+    /** What stands in the fields now was typed after [step], and never before it. */
+    private fun isNews(step: Int): Boolean {
+        fun texts(lines: List<LogLine>) = lines.flatMap { l -> when (val m = l.move) { is Move.Type -> listOf(m.text); is Move.OpenPage -> m.values.values; else -> emptyList() } }
+        val before = texts(task.log.filter { it.step < step })
+        fun new(text: String) = before.none { same(it, text) }
+        return task.typed.isNotEmpty() && task.typed.values.all(::new) && texts(task.log.filter { it.step > step }).any(::new)
     }
 
     /** Several people with this name: the owner chooses once, and the choice holds. */

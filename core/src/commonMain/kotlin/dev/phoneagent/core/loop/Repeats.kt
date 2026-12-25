@@ -22,7 +22,7 @@ internal object Repeats {
     fun beforeSubmit(task: TaskRecord, app: String, title: String, values: Collection<String>): Submitted? =
         find(task, app, title, values) { old, now ->
             // A lone "1" in a quantity field is not content.
-            now.any { it.length >= 4 || it.length >= 2 && !it.all(Char::isDigit) } && (old.containsAll(now) || now.containsAll(old))
+            now.any { it.length >= 4 || !it.all(Char::isDigit) && (it.length >= 2 || it[0] > '\u2E7F') } && (old.containsAll(now) || now.containsAll(old))
         }
 
     /** The same button again on the emptied page, straight after it sent something. */
@@ -35,11 +35,11 @@ internal object Repeats {
         task: TaskRecord, app: String?, title: String, values: Collection<String>,
         same: (old: Set<String>, now: Set<String>) -> Boolean,
     ): Submitted? {
-        val now = values.map(::plain).filter { it.isNotEmpty() }.toSet()
+        val now = values.map(::content).filter { it.isNotEmpty() }.toSet()
         if (now.isEmpty()) return null
         return task.submitted.firstOrNull { s ->
             (app == null || s.app == app) &&
-                s.fields.values.map(::plain).filter { it.isNotEmpty() }.toSet().let { it.isNotEmpty() && same(it, now) } &&
+                s.fields.values.map(::content).filter { it.isNotEmpty() }.toSet().let { it.isNotEmpty() && same(it, now) } &&
                 !forSomeoneElse(task, s, title, now)
         }
     }
@@ -77,6 +77,9 @@ internal object Repeats {
     private val SEVERAL = Regex("和|与|及|、|都|各|分别|每|\\b(and|both|each|all)\\b", RegexOption.IGNORE_CASE)
 
     private val BREAK = Regex("""[\s·,，;；|(（)）]+""")
+
+    /** Without spaces and signs, unless there is nothing else, as in "👍". */
+    private fun content(s: String) = plain(s).ifEmpty { s.trim() }
 
     private fun plain(s: String) = s.filter { it.isLetterOrDigit() }.lowercase()
 }

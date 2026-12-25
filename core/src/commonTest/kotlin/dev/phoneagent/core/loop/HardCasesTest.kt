@@ -83,6 +83,117 @@ class HardCasesTest {
         assertEquals(Ending.Done("发好了"), end.ending)
     }
 
+    @Test
+    fun aMessageThatGoesOutWhileTheModelScrollsIsCounted() = runTest {
+        val chat = Chat()
+        val rig = Rig(this, chat.page)
+        val brain = ScriptedBrain(
+            true, type("短信内容", "我晚点到家"), { rig.phone.nextTouches += Touch.Unsure; tap("发送")(it) },
+            { chat.sent += chat.draft; chat.draft = ""; StepAnswer(moves = listOf(Move.Scroll())) }, type("短信内容", "我晚点到家"), say(Move.GiveUp("够了")),
+        )
+        val end = rig.run(brain, "给妈妈发短信说我晚点到家")!!
+        assertEquals(2, end.task.submitted.single().step)
+        assertEquals("", chat.draft)
+    }
+
+    @Test
+    fun theOwnersNoToARepeatHolds() = runTest {
+        var sent = 0
+        var draft = ""
+        val rig = Rig(this, FakePage("sms", "信息", "妈妈", { listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送")) }) { m, n ->
+            if (m is Move.Type) draft = m.text
+            if (n?.text == "发送") sent++ // and nothing shows it
+        })
+        rig.owner.answers += "先别"
+        val brain = ScriptedBrain(true, type("短信内容", "我到了"), tap("发送"), tap("发送"), tap("发送"), type("短信内容", ""), type("短信内容", "我到了"), tap("发送"), say(Move.GiveUp("够了")))
+        rig.run(brain, "给妈妈发短信说我到了")
+        assertEquals(1, sent)
+        assertEquals(1, rig.owner.questions.size)
+    }
+
+    @Test
+    fun aFingerRightAfterTypingDoesNotHideTheDraft() = runTest {
+        val chat = Chat()
+        var last: StepInput? = null
+        val rig = RunnerRig(this, chat.page) {
+            ScriptedBrain(true, { last = it; if (it.task.submitted.isNotEmpty()) StepAnswer(moves = listOf(Move.GiveUp("够了"))) else if (chat.draft == "") type("短信内容", "我晚点到家")(it) else tap("发送")(it) })
+        }
+        rig.runner.start("给妈妈发短信说我晚点到家")
+        while (chat.draft == "") { advanceTimeBy(10); runCurrent() }
+        rig.runner.ownerTouched() // the text is in the field, but nobody has looked yet
+        advanceTimeBy(3_000)
+        rig.runner.reply(Reply.Say("接着做"))
+        advanceTimeBy(3_000)
+        rig.runner.reply(Reply.Approve(rig.state.question!!.id, true))
+        advanceUntilIdle()
+        assertEquals(listOf("我晚点到家"), chat.sent)
+        assertEquals("我晚点到家", last?.task?.submitted?.single()?.fields?.get("短信内容"))
+    }
+
+    @Test
+    fun theReturnKeyIsNotAWayAroundTheQuestion() = runTest {
+        var sent = 0
+        var draft = ""
+        val rig = Rig(this, FakePage("sms", "信息", "妈妈", { listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送")) }) { m, n ->
+            if (m is Move.Type) draft = m.text
+            if (n?.text == "发送" || m == Move.Enter) sent++ // and nothing shows it
+        })
+        rig.owner.answers += "先别"
+        rig.run(ScriptedBrain(true, type("短信内容", "我到了"), tap("发送"), say(Move.Enter), say(Move.GiveUp("够了"))), "给妈妈发短信说我到了")
+        assertEquals(1, sent)
+        assertEquals("上次点「发送」，没看出有没有成功。再来一次吗？", rig.owner.questions.single())
+    }
+
+    @Test
+    fun aFingerRightAfterSendingDoesNotHideThatItWasSent() = runTest {
+        // The page shows sent messages, as every chat does.
+        val sent = mutableListOf<String>()
+        var draft = ""
+        val rig = RunnerRig(this, FakePage("sms", "信息", "妈妈", { sent.mapIndexed { i, t -> row(3 + i, t, NodeKind.Text) } + listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送")) }) { m, n ->
+            if (m is Move.Type) draft = m.text
+            if (n?.text == "发送" && draft != "") { sent += draft; draft = "" }
+        }) { ScriptedBrain(true, { if (it.task.submitted.isNotEmpty()) StepAnswer(moves = listOf(Move.Done("发好了"))) else if (draft == "") type("短信内容", "我晚点到家")(it) else tap("发送")(it) }) }
+        rig.runner.start("给妈妈发短信说我晚点到家")
+        advanceTimeBy(3_000)
+        rig.runner.reply(Reply.Approve(rig.state.question!!.id, true))
+        while (sent.isEmpty()) { advanceTimeBy(10); runCurrent() }
+        rig.runner.ownerTouched()
+        advanceTimeBy(3_000)
+        rig.runner.reply(Reply.Say("接着做"))
+        advanceUntilIdle()
+        assertEquals(listOf("我晚点到家"), sent)
+        assertEquals(Ending.Done("发好了"), rig.state.ending)
+    }
+
+    @Test
+    fun theOwnersNoToARepeatOutlivesAPauseAndOtherTexts() = runTest {
+        var sent = 0
+        var draft = ""
+        val rig = Rig(this, FakePage("sms", "信息", "妈妈", { listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送"), button(3, "清空")) }) { m, n ->
+            if (m is Move.Type) draft = m.text
+            if (n?.text == "清空") draft = ""
+            if (n?.text == "发送") { if (draft == "我到了") sent++ else draft = "" } // only for the first text nothing shows it
+        })
+        rig.owner.answers += "先别"
+        val half = rig.run(ScriptedBrain(true, type("短信内容", "我到了"), tap("发送"), tap("发送"), say(Move.GiveUp("够了"))), "给妈妈发短信说我到了")!!
+        val end = rig.run(ScriptedBrain(true, type("短信内容", "在楼下"), tap("发送"), type("短信内容", "我到了"), tap("发送"), say(Move.GiveUp("够了"))), task = half.task)!!
+        assertEquals(1, sent)
+        assertEquals(1, rig.owner.questions.size, "asked again: ${rig.owner.questions}")
+        assertEquals(listOf("在楼下"), end.task.submitted.map { it.fields.values.single() }, "another text is no repeat")
+    }
+
+    @Test
+    fun aFilledInPageIsNotSentTwiceEither() = runTest {
+        var sent = 0
+        val rig = Rig(this, plain)
+        rig.pages = listOf(write)
+        val form = page("新信息", row(1, "我晚点到家", NodeKind.Input, hint = "短信内容"), button(2, "发送")) { _, n -> if (n?.text == "发送") sent++ }
+        rig.phone.show(page("首页", button(2, "进入")) { m, _ -> if (m is Move.OpenPage) rig.phone.show(form) })
+        rig.owner.answers += "先别"
+        rig.run(ScriptedBrain(true, say(Move.OpenPage("信息/写短信", mapOf("number" to "13900001111", "text" to "我晚点到家"))), tap("发送"), tap("发送"), say(Move.GiveUp("够了"))), "给 13900001111 发短信说我晚点到家")
+        assertEquals(1, sent)
+    }
+
     // ---- Pages the phone opens by itself
 
     private val write = PageInfo("信息/写短信", listOf("number", "text"), Risk.Edit)
@@ -249,6 +360,16 @@ class HardCasesTest {
         val place = say(Move.Tap(at = send.box.center, target = "发送"))
         rig.run(ScriptedBrain(true, type("短信内容", "好的"), tap("发送"), type("短信内容", "好的"), place, say(Move.GiveUp("够了"))), "回复妈妈好的")
         assertEquals(listOf("好的"), sent)
+    }
+
+    @Test
+    fun evenTheShortestMessageGoesOutOnce() = runTest {
+        for (text in listOf("好", "👍", "ok")) {
+            val chat = Chat()
+            val brain = ScriptedBrain(true, type("短信内容", text), tap("发送"), type("短信内容", text), tap("发送"), say(Move.GiveUp("够了")))
+            Rig(this, chat.page).run(brain, "回妈妈一个$text")
+            assertEquals(listOf(text), chat.sent)
+        }
     }
 
     @Test
