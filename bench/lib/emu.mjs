@@ -12,9 +12,9 @@ import { ADB, AVD, AVD_HOME, EMULATOR, OUT, PORT, SDK, SNAPSHOT } from './config
 
 const RUN = path.join(OUT, 'run');
 
-export function sh(file, args, { timeout = 60000, encoding = 'utf8', okCodes = [0], input } = {}) {
+export function sh(file, args, { timeout = 60000, encoding = 'utf8', okCodes = [0], input, env } = {}) {
   return new Promise((resolve, reject) => {
-    const child = execFile(file, args, { timeout, encoding, maxBuffer: 256 << 20, windowsHide: true },
+    const child = execFile(file, args, { timeout, encoding, env, maxBuffer: 256 << 20, windowsHide: true },
       (err, stdout, stderr) => {
         const code = err ? (typeof err.code === 'number' ? err.code : -1) : 0;
         if (err && !okCodes.includes(code)) {
@@ -251,7 +251,10 @@ export class Emu {
     return xml;
   }
 
-  /** PIDs that belong to this emulator: the launcher `start` recorded plus the qemu child, which registers itself by console port. */
+  /**
+   * PIDs that belong to this emulator: the launcher `start` recorded plus the qemu child, which registers itself by console port.
+   * Numbers of ended processes are given out again, so only those count that were born when the phone was started.
+   */
   async pids() {
     const out = new Set(), rec = this.record();
     if (rec) out.add(rec.pid);
@@ -262,13 +265,20 @@ export class Emu {
         if (line === `port.serial=${this.port}`) out.add(Number(m[1]));
       }
     }
-    return [...out].filter(alive);
+    const live = [...out].filter(alive), born = rec && live.length ? await births(live) : new Map();
+    return live.filter((pid) => born.get(pid) > rec.startedAt - 60000 && born.get(pid) < rec.startedAt + 180000);
   }
-  async stop({ timeout = 40000 } = {}) {
-    if (!this.record()) throw new Error(`${this.serial} was not started by this script; leaving it alone`);
+  async stop({ timeout = 40000, patience = 10000 } = {}) {
+    const foreign = `${this.serial} was not started by this script; leaving it alone`;
+    if (!this.record()) throw new Error(foreign);
     let left = await this.pids();
-    if (await this.state() !== 'absent') { try { await this.console('kill'); } catch { /* the socket closes while it exits */ } }
     const t0 = Date.now();
+    if (left.length) {
+      if (await this.state() !== 'absent') { try { await this.console('kill'); } catch { /* the socket closes while it exits */ } }
+    } else while (await this.state() !== 'absent') {        // adb shows a phone that crashed for a few seconds more
+      if (Date.now() - t0 > patience) throw new Error(foreign);
+      await sleep(200);
+    }
     const drain = async (ms) => { const t = Date.now(); while ((left = left.filter(alive)).length && Date.now() - t < ms) await sleep(200); };
     await drain(timeout);
     const forced = left.length > 0;
@@ -283,6 +293,15 @@ export class Emu {
 }
 
 export function alive(pid) { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } }
+/** When these processes were started, in milliseconds. One that may not be looked at is left out. */
+async function births(pids) {
+  const out = process.platform === 'win32'
+    ? await sh('powershell', ['-NoProfile', '-NonInteractive', '-Command', `Get-Process -Id ${pids.join(',')} -ErrorAction SilentlyContinue | ` +
+      'ForEach-Object { if ($_.StartTime) { "$($_.Id) $(([DateTimeOffset]$_.StartTime).ToUnixTimeMilliseconds())" } }'], { okCodes: [0, 1] })
+    : await sh('ps', ['-o', 'pid=,lstart=', '-p', pids.join(',')], { okCodes: [0, 1], env: { ...process.env, LC_ALL: 'C' } });
+  return new Map(out.stdout.split('\n').map((l) => l.trim().match(/^(\d+) +(.+)$/)).filter(Boolean)
+    .map(([, pid, at]) => [Number(pid), /^\d+$/.test(at) ? Number(at) : Date.parse(at)]));
+}
 /** Where the emulator registers its running processes. */
 function runningDirs() {
   if (process.platform === 'win32') return [path.join(os.tmpdir(), 'avd', 'running')];
