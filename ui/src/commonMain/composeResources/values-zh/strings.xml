@@ -30,7 +30,7 @@
     <string name="home_not_ready">还差一步：%1$s</string>
     <string name="home_turn_on">去打开</string>
     <string name="home_more">看看「%1$s」</string>
-    <string name="home_import">打开别人分享的快捷</string>
+    <string name="home_import">打开别人分享的快捷指令</string>
     <string name="home_settings">设置</string>
     <string name="recent_note">只存在这台手机上</string>
     <string name="recent_clear">全部清掉</string>
@@ -81,7 +81,7 @@
     <string name="finished_steps">看看它做了什么</string>
 
     <string name="save_title">存成快捷指令</string>
-    <string name="edit_title">改快捷</string>
+    <string name="edit_title">改快捷指令</string>
     <string name="save_name">名字</string>
     <string name="save_icon">换图标，现在是 %1$s</string>
     <string name="save_icon_own">或者自己打一个表情</string>
@@ -133,7 +133,7 @@
     <string name="origin_imported">%1$s 分享的</string>
     <string name="origin_imported_unknown">别人分享的</string>
     <string name="share_note">分享出去的文件里没有联系人、没有截图，也没有你填过的内容。</string>
-    <string name="delete_shortcut">删掉这个快捷</string>
+    <string name="delete_shortcut">删掉这个快捷指令</string>
     <string name="deleted">删掉了「%1$s」</string>
     <string name="edit_sentence">改这句话</string>
     <string name="edit_sentence_empty">这句话还空着，写上要它做什么。</string>
@@ -146,7 +146,7 @@
     <string name="risk_owner_only">会走到付款、登录或验证码。到那里它停下来，换你来。</string>
     <string name="risk_never">里面有一步，这个 App 从来不做。</string>
 
-    <string name="import_title">别人分享的快捷</string>
+    <string name="import_title">别人分享的快捷指令</string>
     <string name="import_lead">先看一遍，再决定要不要。</string>
     <string name="import_steps">它会做这些</string>
     <string name="import_risk">最多会到哪一步</string>

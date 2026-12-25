@@ -16,7 +16,7 @@
 
     <string name="shell_stop">停</string>
     <string name="shell_did_it">好了</string>
-    <string name="shell_save">存成快捷方式</string>
+    <string name="shell_save">存成快捷指令</string>
     <string name="shell_close">关闭</string>
     <string name="shell_not_now">先不做</string>
     <string name="shell_no">先不要</string>
@@ -38,7 +38,7 @@
     <string name="shell_blank_hint">填一下</string>
     <string name="shell_starting_soon">马上开始：%1$s</string>
     <string name="shell_control_off">控制权限关着，先打开它</string>
-    <string name="shell_gone">这个快捷方式已经删掉了</string>
+    <string name="shell_gone">这个快捷指令已经删掉了</string>
 
     <string name="shell_look_here">看一眼就办</string>
     <string name="shell_reading">在看这一页…</string>
@@ -68,7 +68,7 @@
     <string name="shell_save_file">存到手机</string>
     <string name="shell_file_saved">存好了</string>
     <string name="shell_file_not_saved">文件没存上</string>
-    <string name="shell_bad_file">这不是快捷方式文件</string>
+    <string name="shell_bad_file">这不是快捷指令文件</string>
     <string name="shell_needs_https">地址要以 https 开头。普通 http 只能在自己家的网络里用，在外面密钥会在路上被人看到</string>
 
     <string name="shell_tile_stop">点一下停止</string>

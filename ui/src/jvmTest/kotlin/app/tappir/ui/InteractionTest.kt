@@ -298,7 +298,7 @@ class InteractionTest {
     fun deletedAndBroughtBack() = onStage(ports) {
         val before = ports.shortcuts.all.value
         onNodeWithContentDescription("看看「报平安」").performClick()
-        onNodeWithText("删掉这个快捷").reach().performClick()
+        onNodeWithText("删掉这个快捷指令").reach().performClick()
         assertEquals(3, ports.shortcuts.all.value.size)
         onNodeWithText("删掉了「报平安」").assertExists()
         tap("撤销")
@@ -325,7 +325,7 @@ class InteractionTest {
 
     @Test
     fun aSharedFileIsKeptOnlyAfterAYes() = onStage(ports) {
-        tapIcon("打开别人分享的快捷")
+        tapIcon("打开别人分享的快捷指令")
         onNodeWithText("会发送或提交东西，每次都先问你。").assertExists()
         assertEquals(4, ports.shortcuts.all.value.size)
         tap("收下")
@@ -340,7 +340,7 @@ class InteractionTest {
         val mine = ports.shortcuts.all.value.first()
         ports.import = demo.import.copy(shortcut = demo.import.shortcut.copy(id = mine.id, origin = Origin.Mine, triggers = listOf(Trigger.AtTime(3, 0))))
         onStage(ports) {
-            tapIcon("打开别人分享的快捷")
+            tapIcon("打开别人分享的快捷指令")
             tap("收下")
             val kept = ports.shortcuts.all.value.last()
             assertEquals(mine, ports.shortcuts.get(mine.id))
@@ -400,7 +400,7 @@ class InteractionTest {
         onNodeWithText("存好").performTouchInput { click(); click() }
         waitForIdle()
         assertEquals(1, ports.asked.count { it == "pin new" })
-        tapIcon("打开别人分享的快捷")
+        tapIcon("打开别人分享的快捷指令")
         onNodeWithText("收下").performTouchInput { click(); click() }
         waitForIdle()
         assertEquals(6, ports.shortcuts.all.value.size)
@@ -427,7 +427,7 @@ class InteractionTest {
     fun aBadFileSaysWhy() {
         ports.import = ImportCheck.Bad("里面有这个版本不认识的步骤。")
         onStage(ports) {
-            tapIcon("打开别人分享的快捷")
+            tapIcon("打开别人分享的快捷指令")
             onNodeWithText("这个文件用不了。里面有这个版本不认识的步骤。").assertExists()
         }
     }

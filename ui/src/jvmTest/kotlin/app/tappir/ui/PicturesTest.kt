@@ -101,10 +101,10 @@ class PicturesTest {
         Shot("16-shortcut-below") {
             open(it, "报平安", "I’m home")
             onNodeWithText(it.t("5 步", "5 steps")).reach().performClick()
-            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).reach()
+            onNodeWithText(it.t("删掉这个快捷指令", "Delete shortcut")).reach()
         },
         Shot("17-edit") { open(it, "报平安", "I’m home"); onNodeWithContentDescription(it.t("改一下", "Edit")).performClick() },
-        Shot("18-import") { onNodeWithContentDescription(it.t("打开别人分享的快捷", "Open a shared shortcut")).performClick() },
+        Shot("18-import") { onNodeWithContentDescription(it.t("打开别人分享的快捷指令", "Open a shared shortcut")).performClick() },
         Shot("19-details") { settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick() },
         Shot("20-details-new") {
             settings(it); onNodeWithText(it.t("我的资料", "My details")).reach().performClick()
@@ -126,7 +126,7 @@ class PicturesTest {
         Shot("27-first-run-iphone-control", ports = { FakePorts(it, Platform.IPhone, settings = Settings(lang = it), setup = Demo(it).setup(Platform.IPhone, false).drop(1)) }),
         Shot("28-deleted") {
             open(it, "睡觉", "Bedtime")
-            onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).reach().performClick()
+            onNodeWithText(it.t("删掉这个快捷指令", "Delete shortcut")).reach().performClick()
         },
         Shot("50-listening") { onNodeWithContentDescription(it.t("用说的", "Say it")).performClick() },
         Shot("51-listening-words") { hear(it, Hearing.Listening(it.demo.said, 0.7f)) },
@@ -172,7 +172,7 @@ class PicturesTest {
             FakePorts(lang).apply {
                 this.import = import.copy(import.shortcut.copy(name = LONG, icon = WORD, author = LONG, about = LONG, sentence = "$LONG{${"x".repeat(20)}}$WORD"), List(60) { "$it $LONG" }, List(9) { LONG })
             }
-        }) { onNodeWithContentDescription(it.t("打开别人分享的快捷", "Open a shared shortcut")).performClick() },
+        }) { onNodeWithContentDescription(it.t("打开别人分享的快捷指令", "Open a shared shortcut")).performClick() },
         Shot("38-long-failure") {
             it.testResult = BrainFailure(BrainFailure.Kind.Other, LONG + LONG + LONG)
             settings(it); onNodeWithText("Example Cloud").performClick()
