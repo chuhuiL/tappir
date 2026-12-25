@@ -35,9 +35,11 @@ const HANDS = {
   async alarm(e, [hour, minutes, label = '', days = []]) {
     const count = async () => Number(await e.shell(`${SQL} ${ALARMS} ${q(`select count(*) from alarm_templates where hour=${hour} and minutes=${minutes}`)}`));
     const had = await count(), A = 'android.intent.extra.alarm';
-    await e.shell(`am start -a android.intent.action.SET_ALARM --ei ${A}.HOUR ${hour} --ei ${A}.MINUTES ${minutes} --ez ${A}.SKIP_UI true` +
+    const ask = () => e.shell(`am start -a android.intent.action.SET_ALARM --ei ${A}.HOUR ${hour} --ei ${A}.MINUTES ${minutes} --ez ${A}.SKIP_UI true` +
       (label ? ` --es ${A}.MESSAGE ${q(label)}` : '') + (days.length ? ` --eial ${A}.DAYS ${days.join(',')}` : ''));
-    await until(`alarm ${hour}:${minutes}`, async () => (await count()) > had);
+    const there = () => until(`alarm ${hour}:${minutes}`, async () => (await count()) > had);
+    await ask();
+    await there().catch(async () => { await ask(); await there(); });     // a busy phone drops one now and then; the clock keeps equal alarms only once
   },
 
   /** Edits the clock's own table. The clock is closed first and reads it again when it opens. */

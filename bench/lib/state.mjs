@@ -103,7 +103,8 @@ const PARSE = {
     for (const line of s.split('\n')) {
       const at = line.indexOf('='); if (at < 0) continue;
       const k = line.slice(0, at);
-      if (!NOISE.some((re) => re.test(k))) o[k] = line.slice(at + 1).trim();
+      const v = line.slice(at + 1).trim();
+      if (v !== 'null' && !NOISE.some((re) => re.test(k))) o[k] = v;       // "null" is how Android prints a value nobody has set
     }
     return o;
   },

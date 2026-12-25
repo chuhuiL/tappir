@@ -1,7 +1,6 @@
 // One run: clean phone, prepare, say the sentence, answer questions, wait for the end, check, write it down.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
 import { APP, REPO } from './config.mjs';
@@ -235,4 +234,3 @@ export function line(r) {
 
 /** A name for a run that sorts by time. */
 export const stamp = (d = new Date()) => d.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-export const fingerprint = (s) => createHash('sha256').update(s).digest('hex').slice(0, 12);
