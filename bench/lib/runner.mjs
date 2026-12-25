@@ -35,7 +35,7 @@ export class Owner {
     }
     if (state.handOver) {
       this.handOvers++; this.asked.push(state.handOver);
-      if (Array.isArray(this.finished)) await this.act(this.finished);
+      if (Array.isArray(this.finished)) { await this.act(this.finished); this.finished = true; }      // once; a second time it would press something else
       return { yes: String(!!this.finished) };
     }
     const { text, choices = [] } = state.openQuestion; this.questions++; this.asked.push([text, ...choices].join(' | '));
