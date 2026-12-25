@@ -18,6 +18,10 @@ NEVER = {
 OPEN_TO_ALL = {"android.intent.action.MAIN", "android.intent.action.SEND", "android.intent.action.SEND_MULTIPLE"}
 
 
+# The microphone comes with exactly these: a service that Android shows as "uses the microphone", and its Off button.
+LISTENING = {"app.tappir.voice.VoiceService", "app.tappir.voice.VoiceOffReceiver"}
+
+
 def components(root):
     return [node for tag in COMPONENTS for node in root.iter(tag)]
 
@@ -42,6 +46,8 @@ def problems(release, debug, package):
         right = node.get(ANDROID + "name").rsplit(".", 1)[-1]
         if right in NEVER:
             yield f"it asks for {right}"
+        if right == "RECORD_AUDIO" and not (LISTENING <= names and any("microphone" in s.get(ANDROID + "foregroundServiceType", "") for s in release.iter("service"))):
+            yield "it can listen without the notification that says so"
     for node in components(release):
         if node.get(ANDROID + "permission") and "NOTIFICATION_LISTENER" in node.get(ANDROID + "permission"):
             yield "it reads notifications"

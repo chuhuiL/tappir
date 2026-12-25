@@ -25,8 +25,8 @@ class SherpaEngine(private val assets: AssetManager?, private val folder: String
         val config = KeywordSpotterConfig(
             featConfig = FeatureConfig(RATE, 80, 0f),
             modelConfig = model("wake", threads = 1),
-            // With 4 it missed a third of the words that were spoken from across the room.
-            maxActivePaths = 8,
+            // With 4 it missed half of the words that were spoken from across the room.
+            maxActivePaths = 16,
             keywordsFile = "$folder/wake/keywords.txt",
             numTrailingBlanks = 1,
         )
@@ -77,25 +77,25 @@ class SherpaEngine(private val assets: AssetManager?, private val folder: String
 }
 
 private class SherpaScribe(private val model: OnlineRecognizer, private val stream: OnlineStream) : Scribe {
-    private var text = ""
+    private var written = Written("")
 
-    override fun hear(sound: FloatArray): String {
+    override fun hear(sound: FloatArray): Written {
         stream.acceptWaveform(sound, RATE)
         return read()
     }
 
-    override fun end(): String {
+    override fun end(): Written {
         // The model writes a word only when it has heard what comes after it.
         stream.acceptWaveform(FloatArray(RATE / 2), RATE)
         stream.inputFinished()
         return read()
     }
 
-    private fun read(): String {
-        if (!model.isReady(stream)) return text
+    private fun read(): Written {
+        if (!model.isReady(stream)) return written
         while (model.isReady(stream)) model.decode(stream)
-        text = model.getResult(stream).text
-        return text
+        written = model.getResult(stream).run { Written(text, tokens.asList(), timestamps.asList()) }
+        return written
     }
 
     override fun close() = stream.release()

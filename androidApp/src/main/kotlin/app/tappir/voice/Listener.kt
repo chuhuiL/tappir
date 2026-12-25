@@ -8,7 +8,8 @@ sealed interface Caught {
     /** The wake word. What follows it is already being written down. */
     data object Name : Caught
     data class Words(val text: String, val level: Float) : Caught
-    data class Said(val text: String) : Caught
+    /** [sure] is false when the big model did not find the wake word: maybe nobody called us. */
+    data class Said(val text: String, val sure: Boolean = true) : Caught
     /** Nobody spoke, or it was not meant for us. */
     data object Nobody : Caught
     data object Stop : Caught
@@ -67,13 +68,18 @@ class Listener(private val spotter: Spotter, /** Null while the big model is sti
         val news = if (awake) listOf(sound) else ring.last(LEAD)
         awake = true
         for (part in news) when (spotter.hear(part)) {
-            Word.Name -> if (duty == Duty.Name) {
+            Word.Name -> {
+                if (duty == Duty.Stop) {
+                    // "Hey Tappir, stop": the small model has lost the thread after the name. Wait for what follows.
+                    stop = StopCheck(room, scribe, ring.last(BEFORE), named = true)
+                    return null
+                }
                 sentence = Sentence(room, scribe, ring.last(BEFORE), named = true)
                 sleep()
                 return Caught.Name
             }
             Word.Stop -> if (duty == Duty.Stop) {
-                stop = StopCheck(room, scribe, ring.last(StopCheck.LONGEST))
+                stop = StopCheck(room, scribe, ring.last(StopCheck.LONGEST), named = false)
                 return null
             }
             null -> Unit
@@ -105,7 +111,9 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
     /** Sound that nobody has written down yet. */
     private val waiting = ArrayDeque(before)
     private var writer: Scribe? = null
-    private var text: String? = null
+    private var text: Written? = null
+    /** Where the wake word ended, in seconds from the first sound of [before]. */
+    private val called = before.size * BLOCK / RATE.toFloat()
     private var over = false
     private var blocks = 0
 
@@ -120,8 +128,8 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
         val now = writer
         if (!over || now == null) return Caught.Words(text?.let(::meant).orEmpty(), ((db - LOW) / (HIGH - LOW)).coerceIn(0f, 1f))
         val all = now.end()
-        val said = if (named) afterName(all) else tidy(all)
-        return if (said.isNullOrEmpty()) Caught.Nobody else Caught.Said(said)
+        val said = meant(all)
+        return if (said.isEmpty()) Caught.Nobody else Caught.Said(said, sure = !named || afterName(all.text) != null)
     }
 
     private fun write() {
@@ -129,8 +137,8 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
         while (true) text = writer.hear(waiting.removeFirstOrNull() ?: return)
     }
 
-    /** While the wake word is not written yet, there is nothing to show. */
-    private fun meant(text: String) = if (named) afterName(text).orEmpty() else tidy(text)
+    /** The wake word is cut off by what is written, or else by the time. */
+    private fun meant(all: Written) = if (!named) tidy(all.text) else afterName(all.text) ?: tidy(all.after(called))
 
     fun close() { writer?.close() }
 
@@ -148,18 +156,18 @@ private class Sentence(room: Room, private val scribe: () -> Scribe?, before: Li
  * "he stopped the car" go on. A stop that is missed costs little, because the red button is always there; one that was
  * never said would cut off a task.
  */
-private class StopCheck(private val room: Room, private val scribe: () -> Scribe?, before: List<FloatArray>) {
+private class StopCheck(private val room: Room, private val scribe: () -> Scribe?, before: List<FloatArray>, private val named: Boolean) {
     private val sound = ArrayDeque(before)
     private var blocks = 0
 
     /** Null while more sound is needed. */
     fun hear(new: FloatArray, db: Float): Boolean? {
         sound.addLast(new)
-        if (++blocks < AFTER) return null
-        val writer = scribe() ?: return aloneByLoudness()
+        if (++blocks < if (named) AFTER_NAME else AFTER) return null
+        val writer = scribe() ?: return !named && aloneByLoudness()
         return writer.use { w ->
             sound.forEach(w::hear)
-            isStop(w.end())
+            isStop(w.end().text)
         }
     }
 
@@ -179,5 +187,6 @@ private class StopCheck(private val room: Room, private val scribe: () -> Scribe
         /** Blocks. */
         const val LONGEST = 16
         private const val AFTER = 5
+        private const val AFTER_NAME = 14
     }
 }

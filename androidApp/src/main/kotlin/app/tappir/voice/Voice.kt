@@ -125,6 +125,13 @@ class Voice(
         plan()
     }
 
+    override fun go() {
+        val said = (now.value as? Hearing.Heard)?.said ?: return
+        forget()
+        starter.say(said)
+        plan()
+    }
+
     override fun cancel() {
         forget()
         plan()
@@ -209,13 +216,10 @@ class Voice(
             is Caught.Words -> if (writing) now.value = Hearing.Listening(what.text, what.level)
             is Caught.Said -> if (writing) {
                 writing = false
-                now.value = Hearing.Heard(what.text)
+                now.value = Hearing.Heard(what.text, what.sure)
                 confirming = scope.launch {
-                    delay(CONFIRM_MS)
-                    confirming = null
-                    now.value = Hearing.Off
-                    starter.say(what.text)
-                    plan()
+                    delay(if (what.sure) CONFIRM_MS else ASK_MS)
+                    if (what.sure) go() else cancel()
                 }
             }
             Caught.Nobody -> if (writing) { writing = false; now.value = Hearing.Off; plan() }
@@ -237,6 +241,7 @@ class Voice(
 
     private companion object {
         const val CONFIRM_MS = 1_500L
+        const val ASK_MS = 8_000L
         const val RETRY_MS = 10_000L
     }
 }

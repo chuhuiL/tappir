@@ -479,7 +479,7 @@ class Overlays(
             openApp = { closeCard(); starter.openApp() },
             close = ::closeCard,
         )
-        Card.Hearing -> cards.hearing { voice?.cancel() }.also { hearing = it; voice?.hearing?.value?.let(it::show) }.view
+        Card.Hearing -> cards.hearing({ voice?.go() }, { voice?.cancel() }).also { hearing = it; voice?.hearing?.value?.let(it::show) }.view
         Card.Reading -> cards.wait(R.string.shell_reading)
         is Card.Pages -> cards.suggestions(card.found.pages, { page ->
             closeCard()

@@ -14,8 +14,11 @@ sealed interface Hearing {
     data object Waiting : Hearing
     /** Writes one sentence down. [level] is the loudness, 0 to 1. */
     data class Listening(val text: String = "", val level: Float = 0f) : Hearing
-    /** The whole sentence, shown for a moment before the task starts. */
-    data class Heard(val said: String) : Hearing
+    /**
+     * The whole sentence, shown for a moment before the task starts. When it is not [sure] that somebody called us, for
+     * example because a television was on, nothing starts before the owner has pressed [VoicePort.go].
+     */
+    data class Heard(val said: String, val sure: Boolean = true) : Hearing
     data class NoMicrophone(val why: Deaf) : Hearing
 }
 
@@ -35,6 +38,9 @@ interface VoicePort {
 
     /** Listens for one sentence. Asks for the microphone first when that is still missing. */
     fun listen()
+
+    /** Starts what was heard at once. */
+    fun go()
 
     /** Forgets what was heard. */
     fun cancel()

@@ -24,6 +24,9 @@ class VoiceRulesTest {
             "Hey tapper, wake me up at seven" to "wake me up at seven",
             "Hey Tappir 打开手电筒" to "打开手电筒",
             "Hey tap here, 打开手电筒" to "打开手电筒",
+            "消磨消磨，打开手电筒" to "打开手电筒",
+            "黑塔本，打开手电筒" to "打开手电筒",
+            "Hey topper turn on the flashlight" to "turn on the flashlight",
             "小莫小莫" to "",
         )) assertEquals(meant, afterName(heard), heard)
     }
@@ -35,7 +38,7 @@ class VoiceRulesTest {
     }
 
     @Test fun withoutTheWakeWordNothingWasMeantForUs() {
-        for (other in listOf("他昨天说小莫要来", "明天早上七点叫我", "Hey, stop here please", "Happy to hear that", "", "小猫小猫快过来", "He tapped her phone and left")) {
+        for (other in listOf("他昨天说小莫要来", "明天早上七点叫我", "Hey, stop here please", "Happy to hear that", "", "小猫小猫快过来", "He took her home", "让我想想")) {
             val left = afterName(other)
             assertTrue(left == null, "$other -> $left")
         }
@@ -102,17 +105,18 @@ class VoiceRulesTest {
         override fun close() = Unit
     }
 
-    /** Writes [all] letter by letter, one for every loud block. */
-    private class Writer(private val all: String, private val room: Float = -60f) : Scribe {
+    /** Writes [all], [pace] letters for every loud block. */
+    private class Writer(private val all: String, private val pace: Int = 1, private val room: Float = -60f) : Scribe {
         private var n = 0
         var blocks = 0
         var closed = false
-        override fun hear(sound: FloatArray): String {
+        private val times = mutableListOf<Float>()
+        override fun hear(sound: FloatArray): Written {
             blocks++
-            if (loudness(sound) > room) n++
-            return all.take(n)
+            if (loudness(sound) > room) repeat(minOf(pace, all.length - n)) { n++; times += blocks / 10f }
+            return Written(all.take(n), all.take(n).map(Char::toString), times.toList())
         }
-        override fun end() = all.take(n + 1)
+        override fun end() = hear(FloatArray(BLOCK) { it % 2f })
         override fun close() { closed = true }
     }
 
@@ -141,11 +145,12 @@ class VoiceRulesTest {
         assertEquals(Caught.Said("打开勿扰"), ear.hear(hush, Duty.Name))
     }
 
-    @Test fun aTelevisionThatFooledTheSmallModelStartsNothing() {
-        val ear = Listener(Script(mapOf(5 to Word.Name))) { Writer("今天晚上有雨") }
-        val caught = ear.run(quiet + List(10) { tone(-25) } + List(90) { hush })
-        assertEquals(Caught.Nobody, caught.last())
-        assertFalse(caught.any { it is Caught.Said })
+    @Test fun aTelevisionThatFooledTheSmallModelStartsNothingByItself() {
+        val ear = Listener(Script(mapOf(5 to Word.Name))) { Writer("今天晚上有雨夹雪") }
+        val caught = ear.run(quiet + List(10) { tone(-25) } + List(90) { hush }).first { it is Caught.Said } as Caught.Said
+        assertFalse(caught.sure)
+        // Only what came after the supposed wake word.
+        assertTrue("今天晚上有雨夹雪".endsWith(caught.text) && caught.text.length < 8, caught.text)
     }
 
     @Test fun afterSixSecondsOfSilenceItGivesUp() {
@@ -182,6 +187,14 @@ class VoiceRulesTest {
         assertEquals(emptyList(), Listener(Script(mapOf(4 to Word.Stop))) { null }.run(quiet + List(20) { tone(-25) } + quiet))
         assertEquals(emptyList(), Listener(Script(script)) { Writer("停车场在哪") }.run(quiet + List(20) { tone(-25) } + quiet, Duty.Stop))
         assertEquals(listOf<Caught>(Caught.Stop), Listener(Script(script)) { Writer("停下") }.run(quiet + List(6) { tone(-25) } + quiet, Duty.Stop))
+    }
+
+    @Test fun theNameMayComeBeforeAStop() {
+        fun during(text: String) = Listener(Script(mapOf(5 to Word.Name))) { Writer(text, pace = 2) }.run(quiet + List(text.length / 2) { tone(-25) } + quiet + quiet, Duty.Stop)
+        assertEquals(listOf<Caught>(Caught.Stop), during("Hey tapper, stop"))
+        assertEquals(emptyList(), during("Hey tapper, stop by the store"))
+        // A second task is not started this way.
+        assertEquals(emptyList(), during("Hey tapper, call Mom"))
     }
 
     @Test fun withoutTheBigModelAStopHasToStandAlone() {

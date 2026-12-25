@@ -12,7 +12,9 @@ import kotlin.test.Test
  * The same code and models as on the phone, on a PC, over any number of WAV files. Does nothing unless it is asked to:
  *
  *     TAPPIR_WAVS=list.txt TAPPIR_OUT=heard.tsv ./gradlew :androidApp:testDebugUnitTest -Ptappir.voice=true \
- *         -Ptappir.voice.library=<folder with sherpa-onnx-jni for this PC> --tests '*RealModelsTest'
+ *         -Ptappir.voice.library=<folder with sherpa-onnx-jni for this PC> --tests '*RealModelsTest' --no-configuration-cache
+ *
+ * Without the last switch Gradle may hand over the list of an earlier run, and nothing says so.
  *
  * The library is in sherpa-onnx-native-lib-<system>-2.0.3.jar of the same release as the AAR. Every line of the list is a
  * duty (Name or Stop), a tab and a path. A line that starts with "+" goes on in the same running sound as the line before.
@@ -22,6 +24,8 @@ class RealModelsTest {
     @Test fun hearTheList() {
         val list = System.getenv("TAPPIR_WAVS")?.let(::File) ?: return
         val out = File(System.getenv("TAPPIR_OUT") ?: "${list.path}.tsv")
+        // Windows has an older onnxruntime.dll of its own and would take that one.
+        System.getenv("PATH").split(File.pathSeparator).map { File(it, "onnxruntime.dll") }.firstOrNull { it.exists() }?.let { System.load(it.absolutePath) }
         val engine = SherpaEngine(null, File("build/voice-test").apply { gather(this) }.path)
         val scribes = engine.scribes()
         val runs = mutableListOf<MutableList<Pair<Duty, File>>>()

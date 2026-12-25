@@ -60,6 +60,20 @@ adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 
 Open the app, turn on the accessibility switch it shows you, choose a model and enter your key.
 
+### With voice
+
+"Hey Tappir, turn on the flashlight", or "小貘小貘，打开手电筒". Everything is recognised on the phone. No sound and no text is kept or sent; the finished sentence starts a task as if you had typed it.
+
+The speech models are too big for git, so voice is a switch of the build:
+
+```
+./gradlew :androidApp:assembleDebug -Ptappir.voice=true
+```
+
+The first such build fetches 207 MB from the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) releases, checks every file and keeps it in Gradle's cache. The app grows by about 180 MB. Without the switch it has no microphone permission and shows nothing about voice.
+
+Listening for the wake word is off until you turn it on in the settings: while the screen is on, or always. The microphone then stays open, Android shows its green dot, and "always" costs a lot of battery because the phone can't rest.
+
 ## What it can't do
 
 - **Some buttons Android keeps for you**, such as the last yes when you delete a contact in Google Contacts. It stops and asks you to press.

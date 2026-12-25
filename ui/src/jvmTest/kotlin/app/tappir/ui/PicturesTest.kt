@@ -132,6 +132,7 @@ class PicturesTest {
         Shot("50-listening") { onNodeWithContentDescription(it.t("用说的", "Say it")).performClick() },
         Shot("51-listening-words") { hear(it, Hearing.Listening(it.demo.said, 0.7f)) },
         Shot("52-heard") { hear(it, Hearing.Heard(it.demo.said)) },
+        Shot("57-heard-unsure") { hear(it, Hearing.Heard(it.demo.said, sure = false)) },
         Shot("53-wake") { settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick() },
         Shot("54-wake-explained") {
             settings(it); onNodeWithText(it.t("关", "off")).performScrollTo().performClick()

@@ -57,7 +57,7 @@ import org.jetbrains.compose.resources.stringResource
 /** What is being heard, over whatever page is open. Other apps get the same from the shell of the phone, as a small card. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
+fun HearingDesk(hearing: Hearing, onGo: () -> Unit, onCancel: () -> Unit) {
     val on = hearing is Hearing.Listening || hearing is Hearing.Heard
     // On its way out it still shows the last words.
     var shown by remember { mutableStateOf<Hearing?>(null) }
@@ -77,7 +77,7 @@ fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
                     val now = shown
                     val words = if (now is Hearing.Heard) now.said else (now as? Hearing.Listening)?.text.orEmpty()
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Note(stringResource(if (now is Hearing.Heard) Res.string.voice_heard else Res.string.voice_listening), Modifier.weight(1f))
+                        Note(stringResource(if (now !is Hearing.Heard) Res.string.voice_listening else if (now.sure) Res.string.voice_heard else Res.string.voice_unsure), Modifier.weight(1f))
                         if (now is Hearing.Listening) LoudBars(now.level)
                     }
                     // A long sentence scrolls, so that the way out is always there. The newest words stay in sight.
@@ -89,7 +89,10 @@ fun HearingDesk(hearing: Hearing, onCancel: () -> Unit) {
                             .semantics { liveRegion = LiveRegionMode.Polite },
                         if (words.isEmpty()) tone.soft else tone.text, style = type.line,
                     )
-                    BigKey(stringResource(Res.string.voice_cancel), Modifier.fillMaxWidth(), Weight.Plain, onClick = onCancel)
+                    if (now is Hearing.Heard && !now.sure) TwoKeys(
+                        left = { BigKey(stringResource(Res.string.voice_not_you), it, Weight.Plain, onClick = onCancel) },
+                        right = { BigKey(stringResource(Res.string.voice_go), it, onClick = onGo) },
+                    ) else BigKey(stringResource(Res.string.voice_cancel), Modifier.fillMaxWidth(), Weight.Plain, onClick = onCancel)
                 }
             }
         }
@@ -138,9 +141,10 @@ fun WakeSetting(wake: Wake, hearing: Hearing, onWake: (Wake) -> Unit) {
         Spacer(Modifier.height(12.dp))
     }
     val trouble = (hearing as? Hearing.NoMicrophone)?.why
-    if (wake != Wake.Off && trouble != null) Note(
+    if (wake != Wake.Off) Note(
         stringResource(
             when (trouble) {
+                null -> Res.string.wake_stop
                 Deaf.NotAllowed -> Res.string.wake_not_allowed
                 Deaf.Taken -> Res.string.wake_taken
                 Deaf.NeedsTap, Deaf.Failed -> Res.string.wake_failed

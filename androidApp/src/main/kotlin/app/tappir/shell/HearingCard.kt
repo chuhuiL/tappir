@@ -8,12 +8,15 @@ import app.tappir.R
 import app.tappir.core.contract.Hearing
 
 /** The small card while the owner speaks: the words as they come, how loud it is, and one big way out. */
-class HearingCard(private val look: Look, card: (Array<out View?>) -> View, cancel: () -> Unit) {
+class HearingCard(private val look: Look, card: (Array<out View?>) -> View, go: () -> Unit, cancel: () -> Unit) {
     private val title = look.text(look.word(R.string.voice_listening), 15f, look.quiet, bold = true)
     private val words = look.text("", 20f).apply { minHeight = look.dp(56) }
-    private val sheet = look.scroller(words, 0.3f)
+    private val sheet = look.scroller(words, 0.3f).apply { isFocusable = false } // Or Android draws a grey box around it.
     private val bar = Loudness()
-    val view: View = card(arrayOf(look.row(title.wide(), bar, gap = 12), sheet, look.button(look.word(R.string.voice_cancel), Look.Kind.Plain, cancel)))
+    private val out = look.button(look.word(R.string.voice_cancel), Look.Kind.Plain, cancel)
+    private val ask = look.buttons(look.button(look.word(R.string.voice_not_you), Look.Kind.Plain, cancel), look.button(look.word(R.string.shell_go), Look.Kind.Main, go))
+        .apply { visibility = View.GONE }
+    val view: View = card(arrayOf(look.row(title.wide(), bar, gap = 12), sheet, out, ask))
 
     fun show(now: Hearing) {
         when (now) {
@@ -25,7 +28,9 @@ class HearingCard(private val look: Look, card: (Array<out View?>) -> View, canc
                 bar.level = now.level
             }
             is Hearing.Heard -> {
-                title.text = look.word(R.string.voice_heard)
+                title.text = look.word(if (now.sure) R.string.voice_heard else R.string.voice_unsure)
+                out.visibility = if (now.sure) View.VISIBLE else View.GONE
+                ask.visibility = if (now.sure) View.GONE else View.VISIBLE
                 words.text = plain(now.said)
                 words.setTextColor(look.ink)
                 bar.visibility = View.INVISIBLE

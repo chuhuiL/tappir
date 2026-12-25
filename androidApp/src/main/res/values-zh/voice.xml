@@ -5,6 +5,9 @@
     <string name="voice_say">说吧，要做什么？</string>
     <string name="voice_heard">我听到：</string>
     <string name="voice_taken">电话或别的应用正在用麦克风</string>
+    <!-- It may have been the television -->
+    <string name="voice_unsure">是在叫我吗？</string>
+    <string name="voice_not_you">不是</string>
     <string name="voice_cancel">取消</string>
 
     <string name="voice_allow_title">用说的更快</string>
