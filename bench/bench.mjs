@@ -65,9 +65,12 @@ async function run(emu, names, opt, app = { door: new Door(emu, APP), apk: opt.a
   const brain = real ? { url: opt.brain, model: opt.model, wire: opt.wire ?? 'ChatCompletions', key: process.env.BENCH_KEY ?? '' } : { url: script.url, model: 'script', key: 'none' };
   const [input, cached, output] = (opt.price ?? '').split(',').map(Number);
   const runner = new Runner({ emu, ...app, brain, ports: [localPort(brain.url), web.port], script, web, out, extra, prices: opt.price ? { input, cached, output } : null });
-  const records = [];
+  const records = [], queue = Array.from({ length: rounds }, (_, i) => tasks.map((t) => [t, i + 1])).flat();
   try {
-    for (let round = 1; round <= rounds; round++) for (const t of tasks) records.push(await runner.run(t, { round }));
+    for (const [task, round] of queue) {
+      records.push(await runner.run(task, { round }));
+      if (records.length >= 3 && records.slice(-3).every((r) => r.broken)) { console.log(`\nstopped: the phone failed three times in a row, ${queue.length - records.length} runs left out`); break; }
+    }
   } finally { app.door.close(); await script?.close(); await web.close(); }
   const { groups, file } = await writeReport([out]);
   console.log(`\n${groups.map((g) => `${g.model}: ${g.all.right} of ${g.all.runs} right, ${g.all.falseDone} said done and were wrong, ${g.all.notRun} not run, ${g.all.broken} broken`).join('\n')}\n${file}`);

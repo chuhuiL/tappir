@@ -159,22 +159,24 @@ export class Emu {
   }
 
   async saveSnapshot(name = SNAPSHOT) { return this.console('avd', 'snapshot', 'save', name); }
-  /** Rolls the whole phone (RAM and disk) back; resolves when the shell answers again. */
+  /**
+   * Rolls the whole phone (RAM and disk) back. In place this takes seconds, but read-only copies refuse it, and now and
+   * then the emulator dies while it loads (seen on Windows). Then it is started again from the snapshot.
+   */
   async reset(name = SNAPSHOT) {
-    const t0 = performance.now(), rec = this.record();
+    const t0 = performance.now(), rec = this.record(), took = () => Math.round(performance.now() - t0);
     if (!rec) throw new Error(`${this.serial} was not started by the bench, so it will not be reset; start one with: node bench.mjs start`);
-    if (rec.options.readOnly) {     // read-only copies refuse in-place loads, so restart from the snapshot
-      await this.stop(); await this.start({ ...rec.options, snapshot: name }); await this.waitForBoot();
-      return { restarted: true, usableMs: Math.round(performance.now() - t0) };
+    if (!rec.options.readOnly && alive(rec.pid)) {
+      const loaded = await this.console('avd', 'snapshot', 'load', name).then(() => true, () => false);
+      for (let i = 0; loaded && i < 200 && alive(rec.pid); i++) {
+        if (await this.shell('getprop sys.boot_completed', { timeout: 3000 }).catch(() => '') === '1') return { restarted: false, usableMs: took() };
+        await sleep(100);
+      }
     }
-    await this.console('avd', 'snapshot', 'load', name);
-    const loaded = performance.now() - t0;
-    for (let i = 0; i < 300; i++) {
-      try { if (await this.shell('getprop sys.boot_completed', { timeout: 3000 }) === '1') return { loadedMs: Math.round(loaded), usableMs: Math.round(performance.now() - t0) }; }
-      catch { /* adb reconnects */ }
-      await sleep(50);
-    }
-    throw new Error('phone did not answer after the snapshot load');
+    await this.stop();
+    await this.start({ ...rec.options, snapshot: name });
+    await this.waitForBoot();
+    return { restarted: true, usableMs: took() };
   }
   async listSnapshots() { return this.console('avd', 'snapshot', 'list'); }
 

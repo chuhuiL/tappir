@@ -40,7 +40,9 @@ export function tidyState(o) {
 export const waitsFor = (s) => (s?.question ? `question ${s.question.id ?? s.question.action}` : s?.openQuestion ? `open ${s.openQuestion.text}` : s?.handOver ? `hand over ${s.handOver}` : '');
 
 export class Door {
-  constructor(emu, app = APP) { this.emu = emu; this.app = app; this.state = null; this.heard = 0; this.saved = null; this.opening = 0; this.waiting = new Set(); }
+  constructor(emu, app = APP) {
+    this.emu = emu; this.app = app; this.state = null; this.heard = 0; this.saved = null; this.opening = 0; this.waiting = new Set();
+  }
 
   /** Starts listening. Call it again after the phone was reset. */
   async open() {
@@ -57,9 +59,12 @@ export class Door {
         if (o) this.hear(o);
       }
     });
+    process.once('exit', this.#end);
     await sleep(300);
   }
-  close() { this.log?.kill(); this.log = null; }
+  #end = () => this.log?.kill();
+  close() { this.#end(); process.off('exit', this.#end); this.log = null; }
+
   /** One answer of the app. [opening] counts questions and hand-overs, so that the same words asked twice are two questions. */
   hear(o) {
     this.heard = Date.now();
@@ -75,9 +80,10 @@ export class Door {
   /** Every extra is a string: {cmd: "say", text: "…"}. */
   async send(extras) {
     const x = Object.entries(extras).map(([k, v]) => `--es ${k} ${q(v)}`).join(' ');
-    // 32: also when the app was never opened. An error would repeat the whole command and with it the key, so it is replaced.
-    const out = await this.emu.shell(`am broadcast -f 32 -a ${this.app.action} -p ${this.app.pkg} ${x}`).catch(() => { throw new Error(`the broadcast "${extras.cmd}" did not reach the phone`); });
-    if (!/Broadcast completed/.test(out)) throw new Error(`broadcast failed: ${out.slice(0, 200)}`);
+    const line = `am broadcast -f 32 -a ${this.app.action} -p ${this.app.pkg} ${x}`;          // 32: also when the app was never opened
+    // Through standard input, because the arguments of a program can be read by every other program, and one of them is the key.
+    const out = await this.emu.adb(['shell'], { input: `${line}; exit\n` }).then((r) => r.stdout, () => '');
+    if (!/Broadcast completed/.test(out)) throw new Error(`the broadcast "${extras.cmd}" did not reach the phone`);
   }
 
   /** The value of [look] as soon as it is there, or null after [ms]. Asks for the state when the app is silent. */

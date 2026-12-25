@@ -77,7 +77,7 @@ adb shell am broadcast -a dev.phoneagent.DEBUG -p dev.phoneagent.app --es cmd sa
 | `save` | | saves the finished task and answers `{"saved": {the shortcut, with id and blanks}}` |
 | `detail` | `id` `label` `value` | stores one of the owner's details and answers `{"saved": {"id": …}}` |
 
-The app writes its `AgentState` as one JSON object under the tag `PADEBUG`, after every change and for `state`. The names are those of the contract; `ending` is `{"type": "Done" | "NotDone" | "Stopped", "text": …, "certain": …}`. Android cuts log entries at about 4,000 bytes: a longer state goes out in several entries, best cut at 1,000 characters, and the bench joins them.
+The app writes its `AgentState` as one JSON object under the tag `PADEBUG`, after every change and for `state`. The names are those of the contract; `ending` is `{"type": "Done" | "NotDone" | "Stopped", "text": …, "certain": …}`. Android cuts log entries at about 4,000 bytes: a longer state goes out in several entries, best cut at 1,000 characters, and the bench joins them. Leave out the `trace` of the steps, it only makes the log long.
 
 Tasks that need `save` or `detail` are reported as "not run" while the app does not know them.
 
