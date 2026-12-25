@@ -1,0 +1,19 @@
+{"look":53,"takenAtMs":1798182929510,"app":"com.google.android.apps.messaging","appName":"信息","page":"","locked":false,"windows":[{"id":137,"kind":"System","app":"com.android.systemui","title":""},{"id":175,"kind":"Dialog","app":"com.google.android.apps.messaging","title":""}],"nodes":[
+{"ref":0,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":1,"parent":0,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":2,"parent":1,"window":175,"kind":"Other","viewId":"android:id/content","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":3,"parent":2,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":4,"parent":3,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":5,"parent":4,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":6,"parent":5,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":7,"parent":6,"window":175,"kind":"Other","box":[0.1537,0.4108,0.8454,0.6196]},
+{"ref":8,"parent":7,"window":175,"kind":"Other","box":[0.212,0.4371,0.787,0.475]},
+{"ref":9,"parent":8,"window":175,"kind":"Text","text":"要删除这 1 条信息吗？","box":[0.212,0.4371,0.787,0.475]},
+{"ref":10,"parent":7,"window":175,"kind":"Text","text":"该操作无法撤消。","box":[0.212,0.4925,0.4787,0.5146]},
+{"ref":11,"parent":7,"window":175,"kind":"Item","box":[0.4861,0.5413,0.6269,0.5938],"tappable":true},
+{"ref":12,"parent":11,"window":175,"kind":"Text","text":"取消","box":[0.5231,0.5563,0.5898,0.5783]},
+{"ref":13,"parent":11,"window":175,"kind":"Button","box":[0.4861,0.5454,0.6269,0.5892]},
+{"ref":14,"parent":7,"window":175,"kind":"Item","box":[0.6463,0.5413,0.787,0.5938],"tappable":true},
+{"ref":15,"parent":14,"window":175,"kind":"Text","text":"删除","box":[0.6833,0.5563,0.75,0.5783]},
+{"ref":16,"parent":14,"window":175,"kind":"Button","box":[0.6463,0.5454,0.787,0.5892]}
+]}
