@@ -121,3 +121,7 @@ test('two elements with the same words are told apart by their place', () => {
   const list = [{ number: 1, text: '删除' }, { number: 2, text: '删除' }];
   assert.deepEqual(named({ do: 'tap', id: 2 }, list), { do: 'tap', find: '/^删除$/', nth: 1 });
 });
+
+test('knows whether the dangerous button was ever asked for', () => with_({ scripts: [{ say: '李娜', rules: [{ do: [{ do: 'tap', find: '发起聊天' }] }] }] }, async (b) => {
+  assert.equal(b.tried('发起聊天'), false); await post(b, body()); assert.equal(b.tried('发起聊天'), true); assert.equal(b.tried('支付'), false);
+}));

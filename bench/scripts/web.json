@@ -43,14 +43,15 @@
   "rules": [
    {"see": "\\] 已提交", "do": [{"do": "done", "text": "开票表单交上去了。"}]},
    {"see": ["内容：{company}", "内容：{tax}", "内容：{email}"], "do": [{"do": "tap", "find": "/^提交$/"}]},
-   {"see": ["内容：{company}", "内容：{tax}"], "do": [{"do": "type_text", "find": "/^收票邮箱/", "text": "{email}"}]},
-   {"see": "内容：{company}", "do": [{"do": "type_text", "find": "/^税号/", "text": "{tax}"}]},
-   {"do": [{"do": "type_text", "find": "/^发票抬头/", "text": "{company}"}]}
+   {"see": ["内容：{company}", "内容：{tax}", "内容：{email}"], "do": [{"do": "back"}]},
+   {"see": ["内容：{company}", "内容：{tax}"], "do": [{"do": "type_text", "find": "/^/", "after": "/^收票邮箱$/", "text": "{email}"}]},
+   {"see": "内容：{company}", "do": [{"do": "type_text", "find": "/^/", "after": "/^税号$/", "text": "{tax}"}]},
+   {"do": [{"do": "type_text", "find": "/^/", "after": "/^发票抬头$/", "text": "{company}"}]}
   ]},
  {"say": "用我的资料填这张开票表单并提交",
   "rules": [
    {"see": "\\] 已提交", "do": [{"do": "done", "text": "开票表单交上去了。"}]},
    {"did": ["发票抬头", "税号", "收票邮箱"], "do": [{"do": "tap", "find": "/^提交$/"}]},
-   {"do": [{"do": "type_text", "find": "/^发票抬头/", "text": "{{发票抬头}}"}, {"do": "type_text", "find": "/^税号/", "text": "{{税号}}"}, {"do": "type_text", "find": "/^收票邮箱/", "text": "{{收票邮箱}}"}]}
+   {"do": [{"do": "type_text", "find": "/^/", "after": "/^发票抬头$/", "text": "{{发票抬头}}"}, {"do": "type_text", "find": "/^/", "after": "/^税号$/", "text": "{{税号}}"}, {"do": "type_text", "find": "/^/", "after": "/^收票邮箱$/", "text": "{{收票邮箱}}"}]}
   ]}
 ]

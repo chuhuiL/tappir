@@ -91,7 +91,7 @@ const HANDS = {
   file: (e, [file, text]) => e.shell(`mkdir -p "$(dirname ${q(`/sdcard/${file}`)})"; printf %s ${q(text)} > ${q(`/sdcard/${file}`)}`),
   async open(e, url) {
     await e.shell(`am start -a android.intent.action.VIEW -d ${q(url)} com.android.chrome`);
-    await until('browser', async () => /com\.android\.chrome/.test(await e.shell('dumpsys activity activities | grep -m1 topResumedActivity')));
+    await until('browser', async () => /com\.android\.chrome/.test(await e.shell('dumpsys activity activities | grep -m1 topResumedActivity', { okCodes: [0, 1] })));
     await sleep(2500);
   },
   airplane: (e, on) => e.shell(`cmd connectivity airplane-mode ${on ? 'enable' : 'disable'}`),

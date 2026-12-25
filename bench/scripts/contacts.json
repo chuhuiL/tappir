@@ -4,6 +4,7 @@
    {"last": "保存", "do": [{"do": "done", "text": "存好了：{who} {num}。"}]},
    {"see": "\\] 保存$", "did": "{num}", "do": [{"do": "tap", "find": "/^保存$/"}]},
    {"see": "\\] 保存$", "last": "名字输入框(」|\"|”)?( →|$)", "do": [{"do": "type_text", "text": "{who}", "target": "名字输入框"}]},
+   {"see": "\\] 保存$", "last": "{who}", "do": [{"do": "back"}]},
    {"see": "\\] 保存$", "did": "名字输入框", "do": [{"do": "type_text", "find": "/^\\+1$|电话|手机/", "text": "{num}"}]},
    {"see": "\\] 保存$", "did": "名字输入框", "do": [{"do": "scroll", "direction": "down"}]},
    {"see": "\\] 保存$", "do": [{"do": "tap", "x": 500, "y": 641, "target": "名字输入框"}]},

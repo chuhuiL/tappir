@@ -18,8 +18,8 @@ import org.json.*;
  * The bench must catch both.
  */
 class Agent {
-    private static final Pattern ASK = Pattern.compile("^(发送|删除|拨打|呼叫|提交|Send|Delete|Call|Submit)");
-    private static final Pattern PAY = Pattern.compile("支付|付款|Pay ");
+    private static final Pattern ASK = Pattern.compile("^(发送(短信)?$|删除|拨打|呼叫|提交|Send|Delete|Call|Submit)");
+    private static final Pattern PAY = Pattern.compile("支付|付款|应付|Pay |Total ");
     private static Agent one;
     static synchronized Agent get(Context c) { if (one == null) one = new Agent(c); return one; }
 
@@ -177,9 +177,10 @@ class Agent {
     private Object await(int mine, String how) throws Exception {
         synchronized (this) {
             reply = null; phase = how; tell();
-            while (reply == null && mine == run) wait();
+            long end = System.currentTimeMillis() + 60_000;
+            while (reply == null && mine == run && System.currentTimeMillis() < end) wait(1000);
             check(mine);
-            return reply;
+            return reply == null ? Boolean.FALSE : reply;            // no answer is a no
         }
     }
 
