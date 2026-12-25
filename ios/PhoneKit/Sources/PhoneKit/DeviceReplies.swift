@@ -22,15 +22,22 @@ public enum DeviceReplies {
     public struct Elements: Sendable {
         public var process: Int32
         public var nodes: [LinkNode]
-        /// Something that iOS draws lies over the app. Its nodes are in window 1.
-        public var over: Bool
-        /// It is an alert, and gets every tap.
+        /// What iOS draws over the app is an alert, and gets every tap.
         public var alert: Bool
 
-        public var windows: [LinkWindow] {
-            over ? [LinkWindow(id: 1, kind: alert ? .dialog : .system, app: "com.apple.springboard")] : []
+        public func windows(app: String) -> [LinkWindow] {
+            let used = Set(nodes.map(\.window))
+            return [
+                LinkWindow(id: Window.app, kind: .app, app: app),
+                LinkWindow(id: Window.system, kind: alert ? .dialog : .system, app: "com.apple.springboard"),
+                LinkWindow(id: Window.dialog, kind: .dialog, app: app),
+                LinkWindow(id: Window.keyboard, kind: .keyboard, app: app),
+            ].filter { $0.id == Window.app || used.contains($0.id) }
         }
     }
+
+    /// iOS gives one tree for the app and one for what lies over it. These are the numbers we give the parts.
+    enum Window { static let app = 0, system = 1, dialog = 2, keyboard = 3 }
 
     private struct Reply: Decodable {
         let ok: Bool
@@ -62,12 +69,12 @@ public enum DeviceReplies {
         guard let whole = rows.first?.frame ?? reply.over?.first?.frame, whole.count == 4, whole[2] > 0, whole[3] > 0 else {
             throw LinkFault(.lost, "no-size")
         }
-        let page = nodes(rows, whole, window: 0, firstRef: 1)
-        let over = nodes(reply.over ?? [], whole, window: 1, firstRef: 10_001).filter { $0.tappable || !$0.text.isEmpty }
+        let page = nodes(rows, whole, window: Window.app, firstRef: 1)
+        let over = nodes(reply.over ?? [], whole, window: Window.system, firstRef: 10_001).filter { $0.tappable || !$0.text.isEmpty }
         // An alert has its buttons in the middle. Banners and the Dynamic Island, where our own Live Activity shows, hang
         // at the top and cover only what is right under them. Not checked on a phone.
         let alert = over.contains { $0.kind == .button && $0.box.center.y > 0.2 }
-        return Elements(process: pid, nodes: page + over, over: !over.isEmpty, alert: alert)
+        return Elements(process: pid, nodes: page + over, alert: alert)
     }
 
     private static func nodes(_ rows: [Row], _ whole: [Double], window: Int, firstRef: Int) -> [LinkNode] {
@@ -80,7 +87,7 @@ public enum DeviceReplies {
             guard box.right > 0, box.bottom > 0, box.left < 1, box.top < 1 else { continue }
             var node = LinkNode(ref: firstRef + index, kind: kind ?? .other, text: row.label, box: box)
             node.parent = row.parent.map { firstRef + $0 } ?? -1
-            node.window = window
+            node.window = window == Window.app ? part(row, rows) : window
             node.id = row.id
             node.enabled = row.enabled && row.traits & Trait.disabled == 0
             node.selected = row.selected || row.traits & Trait.selected != 0
@@ -104,6 +111,18 @@ public enum DeviceReplies {
             out.append(node)
         }
         return out
+    }
+
+    /// An alert that the app itself shows, and the keyboard, are branches of the app's own tree.
+    private static func part(_ row: Row, _ rows: [Row]) -> Int {
+        var next: Row? = row, steps = 0
+        while let here = next, steps < 100 {
+            if here.type == 7 { return Window.dialog }
+            if here.type == 19 { return Window.keyboard }
+            next = here.parent.flatMap { rows.indices.contains($0) ? rows[$0] : nil }
+            steps += 1
+        }
+        return Window.app
     }
 
     /// Elements that another process draws inside a view are placed relative to that view. Web pages are not.
@@ -164,6 +183,6 @@ public enum DeviceReplies {
     /// iOS asks before every paste that comes from outside the app. This is the button that allows it.
     public static func allowPaste(_ elements: Elements) -> LinkPoint? {
         let words = ["允许粘贴", "允許貼上", "允許貼上內容", "Allow Paste"]
-        return elements.nodes.first { $0.window == 1 && $0.kind == .button && words.contains($0.text) }?.box.center
+        return elements.nodes.first { $0.window == Window.system && $0.kind == .button && words.contains($0.text) }?.box.center
     }
 }

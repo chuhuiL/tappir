@@ -181,7 +181,7 @@ public final class DeviceLink: PhoneLink, @unchecked Sendable {
         let app = await name(of: elements.process, springboard: session.springboard)
         guard state.withLock({ $0.session != nil }) else { throw LinkFault(.stopped, "closed") }
         var screen = LinkScreen(app: app.id, appName: app.name, page: elements.nodes.first { $0.kind == .title && $0.window == 0 }?.text ?? "",
-                                windows: [LinkWindow(id: 0, kind: .app, app: app.id)] + elements.windows, nodes: elements.nodes)
+                                windows: elements.windows(app: app.id), nodes: elements.nodes)
         screen.picture = await picture
         return screen
     }
