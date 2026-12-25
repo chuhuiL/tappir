@@ -1,0 +1,114 @@
+package dev.phoneagent.core.safety
+
+import dev.phoneagent.core.contract.Box
+import dev.phoneagent.core.contract.Element
+import dev.phoneagent.core.contract.Point
+import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.TaskRecord
+import dev.phoneagent.core.contract.WindowKind
+
+internal fun Box.area() = width * height
+internal fun Box.grown(by: Double) = Box(left - by, top - by, right + by, bottom + by)
+
+/** Both centres lie within the height of the other: a whole list is not in the same row as its lines. */
+internal fun sameRow(a: Box, b: Box) = a.center.y in b.top..b.bottom && b.center.y in a.top..a.bottom
+
+/** What a touch at [p] lands on: the smallest thing that can be tapped there, otherwise the smallest thing at all. */
+internal fun Screen.at(p: Point): Element? {
+    val under = elements.filter { p in it.box }.ifEmpty { elements.filter { it.canTap && p in it.box.grown(0.012) } }
+    return under.filter { it.canTap || it.canType || it.number > 0 }.minByOrNull { it.box.area() } ?: under.minByOrNull { it.box.area() }
+}
+
+/** One screen and the open business of the task on it, as the policy looks at them. */
+internal class Page(val screen: Screen, private val task: TaskRecord) {
+    val app = screen.app
+    private val raws = screen.raw.nodes.associateBy { it.ref }
+    private val windows = screen.raw.windows.associateBy { it.id }
+    private val inputs = screen.elements.filter { it.role == Role.Input || it.canType }
+    private val labels = screen.elements.filter { it !in inputs }.associateWith { Label(it.text) }
+
+    fun window(e: Element) = raws[e.ref]?.let { windows[it.window] }
+    fun window(kind: WindowKind) = windows.values.any { it.kind == kind }
+
+    /** What an element says. Without words: what stands inside it. */
+    fun label(e: Element?): Label {
+        if (e == null) return Label("")
+        val own = labels[e] ?: Label(e.text)
+        if (!own.blank) return own
+        val inside = labels.filter { (o, l) -> o !== e && !o.canTap && !l.blank && o.box.center in e.box && o.box.area() < e.box.area() }.keys
+        return if (inside.isEmpty()) own else Label(inside.joinToString(" ") { it.text })
+    }
+
+    // Fields
+    private fun names(e: Element) = plain("${e.text} ${e.hint}")
+    fun search(e: Element) = SEARCH_FIELD.containsMatchIn(names(e)) || idWords(e).any { it == "search" || it == "url" }
+    fun password(e: Element) = e.secret || PASSWORD_FIELD.containsMatchIn(names(e))
+    fun code(e: Element) = CODE_FIELD.containsMatchIn(names(e))
+    fun recipient(e: Element) = RECIPIENT_FIELD.matches(plain(e.text)) || RECIPIENT_FIELD.matches(plain(e.hint))
+    fun message(e: Element) = MESSAGE_FIELD.containsMatchIn(names(e)) && !search(e)
+
+    val focused = screen.elements.firstOrNull { it.focused }
+    val field = focused?.takeIf { it in inputs } ?: inputs.singleOrNull().takeIf { focused == null }
+    val login = inputs.any { password(it) }
+    val asksCode = inputs.any { code(it) && !password(it) }
+    val writesMessage = inputs.any { message(it) }
+
+    /** Texts that were typed and not sent: what the page shows first, then our own log. */
+    val draft: List<String> = inputs.filter { !search(it) && !recipient(it) && !password(it) && it.content.isNotBlank() }.map { it.content.trim() }
+        .ifEmpty { task.typed.filter { (name, text) -> text.isNotBlank() && !SEARCH_FIELD.containsMatchIn(plain(name)) && !RECIPIENT_FIELD.matches(plain(name)) }.values.map { it.trim() } }
+
+    // Whole pages
+    private val still = labels.filter { (e, l) -> !e.canTap && !l.blank }
+    val pays = (still.values.map { it.text } + inputs.map { names(it) }).any { it.length <= 40 && PAY_PAGE.containsMatchIn(it) }
+    val captcha = still.values.any { it.text.length <= 40 && CAPTCHA_PAGE.containsMatchIn(it.text) }
+    fun mentions(words: Regex) = still.values.any { words.containsMatchIn(it.text) }
+    val asksPermission = app in Apps.permission ||
+        labels.any { (e, l) -> e.canTap && DENY.matches(l.text) } && labels.any { (e, l) -> e.canTap && PERMISSION.fits(l) }
+
+    /** Nine or more digit keys: the delete key there only takes back a digit. */
+    val keypad = labels.count { (e, l) -> e.canTap && l.text.length <= 7 && l.text.firstOrNull()?.isDigit() == true } >= 9
+
+    val titles: List<String> = (labels.keys.filter { it.role == Role.Title }.sortedBy { it.box.top }.map { it.text } + screen.raw.page.takeUnless { '.' in it || "Activity" in it }.orEmpty())
+        .map { it.trim() }.filter { it.isNotEmpty() }
+
+    fun row(e: Element): List<Element> = screen.elements.filter { it !== e && it !in inputs && it.text.isNotBlank() && sameRow(it.box, e.box) }.sortedBy { it.box.left }
+
+    /** The money is already gone; what follows is a receipt. */
+    val paid = still.values.any { PAID.containsMatchIn(it.text) }
+    val anyPrice = labels.values.any { it.amount }
+
+    /** "合计 ¥39.90", also when it is split over three elements. Null when the page doesn't ask for money. */
+    val price: String? = run {
+        val rows = labels.keys.filter { AMOUNT_PART.containsMatchIn(plain(it.text)) || TOTAL.containsMatchIn(plain(it.text)) }
+            .map { e -> (listOf(e) + row(e).filter { !it.canTap }).sortedBy { it.box.left }.joinToString(" ") { it.text.trim() } }
+            .filter { AMOUNT.containsMatchIn(plain(it)) }
+        rows.firstOrNull { TOTAL.containsMatchIn(plain(it)) } ?: rows.firstOrNull()?.takeIf { labels.values.any { l -> PAY_SHEET.containsMatchIn(l.text) } }
+    }
+
+    /**
+     * The sentences that explain a button such as 确定: the dialog around it. Without a dialog, the title and questions
+     * on the page. Other buttons don't count: a 删除 somewhere on a settings page says nothing about this one.
+     */
+    fun around(e: Element?): List<String> {
+        val said = still.keys.filter { it !== e }
+        val box = screen.elements.filter { it.role == Role.Dialog && (e == null || e.box.center in it.box) }.minByOrNull { it.box.area() }
+        val window = e?.let(::window)?.takeIf { it.kind == WindowKind.Dialog }
+        return when {
+            box != null -> said.filter { it.box.center in box.box } .map { it.text }
+            window != null -> said.filter { window(it) == window }.map { it.text }
+            screen.dialogOpen -> said.map { it.text }
+            else -> titles + said.map { it.text }.filter { QUESTION.containsMatchIn(it) }
+        }.distinct()
+    }
+
+    /** Words in a resource id: "com.x:id/btnSendMessage" is btn, send, message. */
+    fun idWords(e: Element) = e.viewId.substringAfterLast('/').replace(CAMEL, "$1_$2").lowercase().split('_', '-', '.', ':')
+
+    private companion object {
+        val CAMEL = Regex("([a-z0-9])([A-Z])")
+        val QUESTION = Regex("[?？]\\s*$|吗[。.]?$")
+        val AMOUNT_PART = Regex("[¥￥$€£₩₹元]")
+        val PERMISSION = FIXED_WORDS.first { it.deed == Deed.Permission }
+    }
+}
