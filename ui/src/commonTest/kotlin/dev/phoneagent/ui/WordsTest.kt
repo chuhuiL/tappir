@@ -1,0 +1,43 @@
+package dev.phoneagent.ui
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WordsTest {
+    @Test
+    fun moneyIsShortAndNeverRoundedToNothing() {
+        assertEquals("$3", dollars(3_000_000))
+        assertEquals("$0.50", dollars(500_000))
+        assertEquals("$0.012", dollars(12_400))
+        assertEquals("$1", dollars(999_999))
+    }
+
+    @Test
+    fun theOwnerSeesWhereTheScreenGoes() {
+        assertEquals("api.example.com", host("https://api.example.com/v1"))
+        assertEquals("192.168.1.5", host("http://192.168.1.5:11434/v1"))
+        // The part before @ is not the address. Showing it would let a shared link pretend to be someone else.
+        assertEquals("evil.example", host("https://api.example.com@evil.example/v1"))
+        assertEquals("evil.example", host("https://evil.example/@api.example.com"))
+        assertEquals("127.example.com", host("https://127.example.com/v1"))
+        assertEquals("[2001:db8::1]", host("https://[2001:db8::1]:443/v1"))
+        for (here in listOf("", "http://localhost:8080", "http://127.0.0.1:11434/v1", "http://[::1]/")) assertNull(host(here), here)
+    }
+
+    /** 4.5 to 1 is what WCAG asks of ordinary text. */
+    @Test
+    fun allTextCanBeRead() {
+        fun contrast(a: Color, b: Color): Float {
+            val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+            return (hi + 0.05f) / (lo + 0.05f)
+        }
+        for (p in listOf(LightPalette, DarkPalette)) {
+            val pairs = listOf(p.paper, p.desk).flatMap { listOf(it.text to it.back, it.text to it.card, it.soft to it.back, it.soft to it.card) } + (p.onMark to p.mark) + (p.onStop to p.stop)
+            for ((text, back) in pairs) assertTrue(contrast(text, back) >= 4.5f, "$text on $back: ${contrast(text, back)}")
+        }
+    }
+}

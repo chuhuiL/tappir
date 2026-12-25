@@ -37,6 +37,8 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.resources)
+            // The back key and the back swipe, on both phones.
+            implementation("org.jetbrains.compose.ui:ui-backhandler:${libs.versions.compose.multiplatform.get()}")
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
