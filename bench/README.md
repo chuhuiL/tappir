@@ -70,7 +70,7 @@ adb shell am broadcast -a dev.phoneagent.DEBUG -p dev.phoneagent.app --es cmd sa
 
 | cmd | Extras, all strings | |
 |---|---|---|
-| `brain` | `url` `model` `wire` `key` | `url` is the base address, such as `http://127.0.0.1:8787/v1`. `wire` is a name from the contract, `ChatCompletions` |
+| `brain` | `url` `model` `wire` `key`, or `known` `key` | `url` is the base address, such as `http://127.0.0.1:8787/v1`. `wire` is a name from the contract, `ChatCompletions`. `known` is a model that the app ships settings for |
 | `say` | `text` | starts a task |
 | `run` | `id`, `values` as JSON | runs a shortcut |
 | `reply` | `yes` = `true` or `false`, or `text` | `yes` answers a question or a hand-over, `text` an open question |

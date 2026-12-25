@@ -119,8 +119,8 @@ export class Door {
   }
 
   /** The app answers every command with its state or an error; a model it does not accept must not look like a bad agent later. */
-  async brain({ url, model, wire = 'ChatCompletions', key = '', ...more }) {
-    await this.send({ cmd: 'brain', url, model, wire, key, ...more });
+  async brain({ known, url, model, wire = 'ChatCompletions', key = '', ...more }) {
+    await this.send(known ? { cmd: 'brain', known, key, ...more } : { cmd: 'brain', url, model, wire, key, ...more });
     await this.until((state) => state || this.error, 8000);
     if (this.error) throw new Error(`the app refused "brain": ${this.error}`);
   }
