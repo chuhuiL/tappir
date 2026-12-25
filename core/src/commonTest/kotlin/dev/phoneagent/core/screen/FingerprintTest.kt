@@ -58,4 +58,10 @@ class FingerprintTest {
         fun page(last: String) = screen { repeat(100) { i -> text(if (i == 99) last else "第${i}行", height = 8) } }.fingerprint
         assertNotEquals(page("甲"), page("乙"))
     }
+
+    @Test
+    fun anAlarmForTheNextMinuteIsNotAClock() {
+        fun editing(time: String) = screen(at = quarterPastEight + 30_000) { row(time, "闹钟") }.fingerprint
+        assertNotEquals(editing("20:15"), editing("20:16"))
+    }
 }

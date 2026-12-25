@@ -335,4 +335,171 @@ class CompareTest {
         val locked = reader.read(RawScreen(2, 0, "app", "应用", nodes = s.raw.nodes, locked = true), Lang.Zh)
         assertEquals("手机锁屏了", did(s, locked).line)
     }
+
+    // Forms that a person fills in
+
+    @Test
+    fun aCommentIsSubmittedAlsoWhenTheNameStaysInItsField() {
+        fun post(comment: String, vararg shown: String) = screen("web", "论坛", "帖子") {
+            title("帖子"); at(0.1); field("小明", description = "昵称"); field(comment, description = "评论"); button("发表"); shown.forEach { text(it) }
+        }
+        val before = post("写得真好", "第一条")
+        val c = did(before, post("", "第一条", "写得真好"), tap(before, "发表"), mapOf("昵称" to "小明", "评论" to "写得真好"))
+        assertEquals("输入框里的字已经提交，页面上出现了「写得真好」", c.line)
+        assertEquals(mapOf("评论" to "写得真好"), c.submitted)
+    }
+
+    @Test
+    fun aMessageIsSentAlsoWhenTheRecipientStaysInItsField() {
+        fun sms(body: String, vararg shown: String) = screen("sms", "信息", "新信息") {
+            title("新信息"); at(0.1); field("李强", description = "收件人"); shown.forEach { text(it) }; at(0.9); field(body, hint = "短信", right = 0.8); button("发送", 0.85, 0.95, 0.9)
+        }
+        val before = sms("我晚十分钟到")
+        val c = did(before, sms("", "我晚十分钟到"), tap(before, "发送"), mapOf("收件人" to "李强", "短信" to "我晚十分钟到"))
+        assertTrue(c.line.startsWith("输入框里的字已经提交"), c.line)
+        assertEquals("我晚十分钟到", c.submitted?.get("短信"))
+    }
+
+    @Test
+    fun aRealWebFormThatStaysFilledInButSaysThanksIsSubmitted() {
+        val before = reader.read(RealTrees.web("订单表格", "赵敏"), Lang.Zh)
+        val after = reader.read(RealTrees.web("订单表格", "赵敏", "已提交：赵敏 / 7 /"), Lang.Zh)
+        assertEquals(mapOf("姓名" to "赵敏"), did(before, after, tap(before, "提交"), mapOf("姓名" to "赵敏")).submitted)
+        assertNull(did(before, before, tap(before, "提交"), mapOf("姓名" to "赵敏")).submitted)
+    }
+
+    @Test
+    fun aPageThatOnlyShowsTheTextForCheckingHasNotSentIt() {
+        val first = screen(name = "快递", page = "寄件") { title("寄件"); at(0.1); field("13800138000", description = "电话"); button("下一步"); row("寄往", "北京") }
+        val check = screen(name = "快递", page = "确认信息") { title("确认信息"); at(0.1); text("电话"); text("13800138000"); button("提交订单") }
+        for (button in listOf("下一步", "寄往 · 北京")) {
+            val c = did(first, check, tap(first, button), mapOf("电话" to "13800138000"))
+            assertNull(c.submitted, button)
+            assertTrue(c.line.startsWith("现在是 快递 · 确认信息"), c.line)
+        }
+    }
+
+    @Test
+    fun choosingATimeForALongFormIsNotSavingIt() {
+        // The title was typed further up and has been scrolled away.
+        fun form(time: String) = Sketch(1).apply { title("新建活动"); button("保存", 0.8, 0.95, 0.05); at(0.2); row("开始", time); row("结束", "15:00"); row("重复", "从不") }
+        val app = RawWindow(1, WindowKind.App, "app")
+        // Android doesn't report the page behind a dialog, other phones do.
+        for (ok in listOf("确定", "完成")) for (reported in listOf(true, false)) {
+            val picker = Sketch(2).apply { at(0.4); text("选择时间"); button("取消"); button(ok) }
+            val behind = if (reported) arrayOf(form("13:00"), picker) else arrayOf(picker)
+            val before = reader.read(raw(windows = listOfNotNull(RawWindow(2, WindowKind.Dialog, "app"), app.takeIf { reported }), sketches = behind), Lang.Zh)
+            val after = reader.read(raw(windows = listOf(app), sketches = arrayOf(form("14:00"))), Lang.Zh)
+            val c = did(before, after, tap(before, ok), mapOf("标题" to "周会"))
+            assertNull(c.submitted, ok)
+            assertEquals("弹窗关了，现在是 应用 · 新建活动", c.line)
+        }
+    }
+
+    @Test
+    fun aFormThatWasRefusedIsNotSubmitted() {
+        // The phone groups the number in a way of its own.
+        fun contact(error: String?) = screen("c", "Contacts", "New contact") { title("New contact"); at(0.1); field(description = "Name"); field("(555) 123-4567", description = "Phone"); error?.let { text(it) }; button("Save") }
+        val before = contact(null)
+        val c = did(before, contact("Name is required"), tap(before, "Save"), mapOf("Phone" to "5551234567"), Lang.En)
+        assertEquals("New: Name is required", c.line)
+        assertNull(c.submitted)
+        // The page jumps up to the empty field, and the filled one is out of sight.
+        val long = screen(page = "报名") { title("报名"); at(0.1); field("吃素", description = "备注"); button("提交") }
+        val top = screen(page = "报名") { title("报名"); at(0.1); field(description = "姓名"); text("请填写姓名") }
+        assertNull(did(long, top, tap(long, "提交"), mapOf("备注" to "吃素")).submitted)
+    }
+
+    @Test
+    fun fieldsThatOnlySoundLikeSearchOrRecipientCount() {
+        for (name in listOf("To-do", "Research topic")) {
+            fun page(text: String, vararg rows: String) = screen(lang = Lang.En) { title("My list"); at(0.1); rows.forEach { row(it) }; field(text, hint = name); button("Add") }
+            assertEquals(mapOf(name to "Buy milk"), did(page("Buy milk"), page("", "Buy milk"), Move.Enter, mapOf(name to "Buy milk"), Lang.En).submitted, name)
+        }
+    }
+
+    @Test
+    fun aRowCalledSavedRepliesIsNoReceipt() {
+        val mail = screen(page = "Compose") { title("Compose"); at(0.1); field("Hello Bob, see you", description = "Body"); button("More") }
+        val more = screen(page = "Templates") { title("Templates"); at(0.1); row("Saved replies"); row("Greeting") }
+        assertNull(did(mail, more, tap(mail, "More"), mapOf("Body" to "Hello Bob, see you"), Lang.En).submitted)
+    }
+
+    @Test
+    fun aPasswordIsNeverWrittenOut() {
+        val form = Sketch(1).apply { title("账号"); at(0.2); field(description = "新密码", secret = true); button("保存") }
+        val sure = Sketch(2).apply { at(0.4); text("确定保存？"); button("确定") }
+        val page = reader.read(raw(sketches = arrayOf(form)), Lang.Zh)
+        val question = reader.read(raw(windows = listOf(RawWindow(2, WindowKind.Dialog, "app"), RawWindow(1, WindowKind.App, "app")), sketches = arrayOf(form, sure)), Lang.Zh)
+        for ((before, button) in listOf(page to "保存", question to "确定")) {
+            val c = did(before, list, tap(before, button), mapOf("新密码" to "hunter2"))
+            assertFalse("hunter2" in c.toString(), c.toString())
+        }
+    }
+
+    // Small changes that must not be lost
+
+    @Test
+    fun aSwitchIsReportedAlsoWhenTheHeadingCounts() {
+        fun alarms(on: Boolean) = screen(name = "时钟") { text("已开启 ${if (on) 2 else 1} 个闹钟", 40, top = 0.05); at(0.2); row("07:15", "起床") { switch(on) }; row("08:15", "吃药") { switch(true) } }
+        val c = did(alarms(true), alarms(false), Move.Tap(2))
+        assertTrue("07:15: 开 → 关" in c.line, c.line)
+        assertFalse(c.pageChanged)
+    }
+
+    @Test
+    fun theWheelOfANewAlarmStartsAtThePresentTime() {
+        val now = 1_798_200_000_000 + 15_000 // 12:00:15 in UTC
+        fun wheel(time: String, at: Long) = screen(at = now + at) { title("新建闹钟"); at(0.2); text(time, 40); button("保存") }
+        for (next in listOf("12:01", "11:59")) {
+            val c = did(wheel("12:00", 0), wheel(next, 2000), Move.Drag(Point(0.5, 0.5), Point(0.5, 0.4)))
+            assertEquals("12:00 → $next", c.line)
+        }
+    }
+
+    @Test
+    fun secondsThatWereSetAreNotACountdown() {
+        fun timer(seconds: Int, at: Long) = screen(at = 1_798_200_000_000 + at) { text("$seconds 秒", 40); button("加"); button("减") }
+        assertEquals("30 秒 → 35 秒", did(timer(30, 0), timer(35, 2000)).line)
+        assertEquals("30 秒 → 31 秒", did(timer(30, 0), timer(31, 2000)).line)
+        assertEquals("30 秒 → 20 秒", did(timer(30, 0), timer(20, 2000), Move.Tap(2)).line)
+        assertTrue(did(timer(30, 0), timer(28, 2000)).nothing, "this one runs by itself")
+    }
+
+    @Test
+    fun theKeyboardThatClosesIsAChange() {
+        // Told that nothing happened, a model goes back once more and loses the draft.
+        fun form(keyboard: Boolean) = reader.read(raw(windows = listOfNotNull(RawWindow(2, WindowKind.Keyboard, "ime").takeIf { keyboard }, RawWindow(1, WindowKind.App, "app")),
+            sketches = arrayOf(Sketch(1).apply { title("新建"); at(0.2); field("赵敏", description = "姓名", focused = true) })), Lang.Zh)
+        val c = did(form(true), form(false), Move.Back)
+        assertEquals("键盘收起来了", c.line)
+        assertFalse(c.nothing)
+        assertEquals("The keyboard opened", did(form(false), form(true), lang = Lang.En).line)
+    }
+
+    @Test
+    fun aLongTextThatChangedAtItsEndShowsTheEnd() {
+        val start = "今天开会讨论了三件事，第一件是预算，第二件是人手，第三件是春节前后的排班"
+        fun note(text: String) = screen { field(text, description = "正文") }
+        val c = did(note(start), note("$start。已经通知大家"), Move.Type(1, "$start。已经通知大家"))
+        assertTrue("已经通知大家" in c.line, c.line)
+        val (from, to) = c.line.substringAfter(": ").split(" → ")
+        assertTrue(from != to, c.line)
+    }
+
+    @Test
+    fun aChangeBelowTheEndOfOurListIsNotDenied() {
+        fun page(last: String) = screen { repeat(100) { i -> text(if (i == 99) last else "第${i}行", height = 8) } }
+        val c = did(page("甲"), page("乙"))
+        assertFalse(c.nothing)
+        assertEquals("列出来的内容没变，屏幕别的地方变了", c.line)
+    }
+
+    @Test
+    fun anotherPictureOfAboutTheSameSizeIsNotNothing() {
+        fun photo(size: Int, fill: Byte) = reader.read(RawScreen(1, 0, "g", "相册", nodes = Sketch().apply { button("返回") }.nodes, picture = Picture(ByteArray(size) { fill }, 10, 10)), Lang.Zh)
+        val swipe = Move.Drag(Point(0.8, 0.5), Point(0.2, 0.5))
+        assertFalse(did(photo(100_000, 1), photo(105_000, 2), swipe).nothing)
+        assertTrue(did(photo(100_000, 1), photo(100_200, 2), swipe).nothing, "only the clock went on")
+    }
 }

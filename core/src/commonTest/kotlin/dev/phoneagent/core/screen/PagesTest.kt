@@ -113,4 +113,55 @@ class PagesTest {
             .map { reader.read(it.raw(), Lang.Zh) }
         for (a in all) for (b in all) assertEquals(a === b, same(a, b), "${a.title} / ${b.title}")
     }
+
+    @Test
+    fun theChatOfAnotherPersonIsAnotherPageAlsoInARealApp() {
+        fun chat(who: String, vararg messages: String) = reader.read(RealTrees.chat(who, *messages), Lang.Zh)
+        assertTrue(same(chat("10086"), chat("10086", "你好", "余额")))
+        assertFalse(same(chat("10086"), chat("10010")))
+        assertFalse(same(chat("李强", "你好"), chat("王伟", "你好")))
+    }
+
+    @Test
+    fun anotherWebPageIsAnotherPage() {
+        fun web(title: String, name: String = "") = reader.read(RealTrees.web(title, name), Lang.Zh)
+        assertTrue(same(web("订单表格", "赵敏"), web("订单表格", "李强")))
+        assertFalse(same(web("订单表格", "赵敏"), web("", "")), "a page that has not loaded")
+        assertFalse(same(web("", ""), web("订单表格", "赵敏")))
+        assertFalse(same(web("订单表格", "赵敏"), web("退货表格", "赵敏")))
+    }
+
+    @Test
+    fun aPictureWithoutAListProvesNothing() {
+        val game = screen(name = "游戏", page = "游戏") { }
+        assertTrue(same(game, game))
+        assertFalse(same(game, screen(name = "游戏", page = "游戏") { button("开始"); button("设置") }))
+    }
+
+    @Test
+    fun aHeadingThatSitsALittleLowerOnAShortPhoneIsStillTheHeading() {
+        fun page(top: Double) = screen(name = "设置") { text("显示", 40, top = top); at(0.3); list { row("亮度"); row("深色主题") } }
+        assertTrue(same(page(0.11), page(0.15)))
+        assertFalse(same(screen(name = "设置") { text("声音", 40, top = 0.11); at(0.3); list { row("亮度"); row("深色主题") } }, page(0.15)))
+    }
+
+    @Test
+    fun theCardOfAnotherContactIsAnotherPage() {
+        fun card(who: String) = reader.read(RealTrees.card(who), Lang.Zh)
+        assertEquals("通讯录 · 赵敏", card("赵敏").title)
+        assertTrue(same(card("赵敏"), card("赵敏")))
+        assertFalse(same(card("赵敏"), card("李强")))
+    }
+
+    @Test
+    fun aHeadingInsideAScrollingFrameIsAHeading() {
+        // Android calls the frame around the bar and the list scrollable. Some phones report no title for the window.
+        fun page(title: String) = screen(name = "设置") {
+            node(NodeKind.Other, height = 930, left = 0.0, right = 1.0, edit = { copy(scrollable = true) }) {
+                button("返回", 0.02, 0.15, 0.06); text(title, 40, 0.2, top = 0.07); at(0.12); list(800) { row("亮度"); row("深色主题") }
+            }
+        }
+        assertEquals("设置 · 显示", page("显示").title)
+        assertFalse(same(page("显示"), page("声音")))
+    }
 }

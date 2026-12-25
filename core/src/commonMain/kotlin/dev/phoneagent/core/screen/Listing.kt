@@ -53,7 +53,7 @@ internal class Listing(raw: RawScreen) {
         val texts = inner.filter { it.text.isNotEmpty() }
         // An unread badge often comes before the name.
         val badge = texts.size > 1 && BADGE.matches(texts[0].text) && texts[0].box.height < texts[1].box.height
-        val seen = (if (badge) texts.drop(1) + texts[0] else texts).map { it.text }
+        val seen = (if (badge) texts.drop(1) + texts[0] else texts).map { it.text }.filterNot { it in BULLETS }
         val own = c.text
         val all = when {
             own.isEmpty() -> seen
@@ -74,7 +74,7 @@ internal class Listing(raw: RawScreen) {
         val role = role(c, switch, words)
         val row = c.ancestors().firstOrNull { it in controls }
         val text = when (role) {
-            Role.Input -> c.description.ifEmpty { labelOf(c) }.ifEmpty { clean(raw.hint) }.ifEmpty { words.joinToString(SEP) }
+            Role.Input -> c.description.ifEmpty { nameInside(c) }.ifEmpty { labelOf(c) }.ifEmpty { clean(raw.hint) }.ifEmpty { words.joinToString(SEP) }
             Role.Toggle, Role.Radio, Role.Slider -> words.filterNot(::isState).joinToString(SEP)
                 .ifEmpty { row?.let { words(it).firstOrNull() } ?: labelOf(c) }
             else -> words.joinToString(SEP)
@@ -120,7 +120,8 @@ internal class Listing(raw: RawScreen) {
             kind == NodeKind.Slider -> Role.Slider
             switch != null -> if (switch.raw.kind == NodeKind.Radio) Role.Radio else Role.Toggle
             kind == NodeKind.Image -> Role.Icon
-            kind == NodeKind.Button -> Role.Button
+            // Compose reports a button as a plain box with an empty button in it.
+            kind == NodeKind.Button || kind == NodeKind.Item && c.kids.any { it.raw.kind == NodeKind.Button && !it.raw.tappable && !it.speaks } -> Role.Button
             kind == NodeKind.Item -> Role.Item
             words.isEmpty() -> Role.Icon
             // Rows, messages and links in a text rather than buttons.
@@ -135,21 +136,30 @@ internal class Listing(raw: RawScreen) {
         return line.size in 2..7 && line.count { it.raw.selected } == 1 && line.none { it.isSwitch || it.raw.editable } && line.sumOf { it.box.width } > 0.6
     }
 
+    /** Compose puts the name of a field into the field. */
+    private fun nameInside(c: Node): String =
+        if (!c.raw.editable) "" else inside(c).firstOrNull { it.shown && it.text.length in 1..30 && fold(it.text) != fold(c.raw.text) }?.text ?: ""
+
     /** The name next to a field, switch or slider that has none of its own. */
     private fun labelOf(c: Node): String {
         val row = c.ancestors().firstOrNull { it in controls }
-        val texts = tree.nodes.filter { t ->
-            t.text.length in 1..(if (c.isSwitch) 80 else 30) && t !in controls && !t.isSwitch && t.raw.kind != NodeKind.Title && t !in used &&
-                t.ancestors().firstOrNull { it in controls } === row
-        }
         fun sameLine(t: Node) = minOf(t.box.bottom, c.box.bottom) - maxOf(t.box.top, c.box.top) > 0.3 * minOf(t.box.height, c.box.height)
-        fun together(t: Node) = t.shared(c)?.let { it.box.height < 0.25 && (it === c.parent || it === c.parent?.parent) } ?: false
-        fun nothingBetween(t: Node) = controls.none { it !== c && it !== row && sameLine(it) && it.box.left > t.box.left && it.box.left < c.box.left }
+        val texts = tree.nodes.filter { t ->
+            t.text.length in 1..(if (c.isSwitch) 80 else 30) && t !in controls && !t.isSwitch && t.raw.kind != NodeKind.Title && t !in used && !c.isInside(t) &&
+                (sameLine(t) || t.box.bottom <= c.box.top + 0.01 && c.box.top - t.box.bottom < 0.04) && t.ancestors().firstOrNull { it in controls } === row
+        }
+        fun underneath(t: Node) = t.box.left < c.box.right && t.box.right > c.box.left
+        // Either next to each other in the tree, or the only text and the only thing to use in their part of the page.
+        fun together(t: Node) = t.shared(c)?.let { box ->
+            box.box.height < 0.25 && ((box === c.parent || box === c.parent?.parent) && underneath(t) || controls.none { it !== c && it.isInside(box) })
+        } ?: false
+        val onLine = controls.filter { it !== c && it !== row && it.box.left < c.box.left && sameLine(it) }
+        fun nothingBetween(t: Node) = onLine.none { it.box.left > t.box.left }
 
         val left = texts.filter { sameLine(it) && it.box.left < c.box.left && nothingBetween(it) }
             .sortedWith(compareBy({ -(it.box.left * 20).toInt() }, { it.box.top })).firstOrNull()
         val right = if (!c.isSwitch) null else texts.filter { sameLine(it) && it.box.left >= c.box.right - 0.01 }.minByOrNull { it.box.left }
-        val above = texts.filter { together(it) && it.box.bottom <= c.box.top + 0.01 && c.box.top - it.box.bottom < 0.04 && it.box.left < c.box.right && it.box.right > c.box.left }
+        val above = texts.filter { it.box.bottom <= c.box.top + 0.01 && together(it) }
             .maxByOrNull { it.box.bottom }
         val label = left ?: right ?: above ?: return ""
         if (row == null) used += label
@@ -172,7 +182,7 @@ internal class Listing(raw: RawScreen) {
         if (n in controls || n in used || n.ancestors().any { it in controls || it.raw.kind == NodeKind.Item && !it.isPage }) return@mapNotNull null
         val words = when {
             group -> words(n)
-            n.text.isNotEmpty() -> listOf(n.text)
+            n.text.isNotEmpty() -> listOf(n.text).filterNot { it in BULLETS }
             kind == NodeKind.List || kind == NodeKind.Web || inside(n).any { it.shown && it.text.isNotEmpty() } -> emptyList()
             else -> listOf(n.description, n.state).filter { it.isNotEmpty() }
         }
@@ -186,10 +196,12 @@ internal class Listing(raw: RawScreen) {
     }
 
     /** The same words reported twice at the same place, by a row and by the text in it. */
-    private fun withoutEchoes(all: List<Element>): List<Element> = all.filterIndexed { i, e ->
-        e.number > 0 || e.text.isEmpty() || all.withIndex().none { (j, o) ->
-            j != i && o.box.overlaps(e.box) &&
-                if (o.number > 0) o.box.covers(e.box) && fold(e.text) in fold(o.text) else j < i && fold(e.text) == fold(o.text)
+    private fun withoutEchoes(all: List<Element>): List<Element> {
+        val said = all.map { fold(it.text) }
+        return all.filterIndexed { i, e ->
+            e.number > 0 || e.text.isEmpty() || all.withIndex().none { (j, o) ->
+                j != i && o.box.overlaps(e.box) && if (o.number > 0) o.box.covers(e.box) && said[i] in said[j] else j < i && said[i] == said[j]
+            }
         }
     }
 
@@ -203,6 +215,7 @@ internal class Listing(raw: RawScreen) {
 
     private companion object {
         val BADGE = Regex("""\d{1,3}\+?""")
+        val BULLETS = setOf("•", "·", "●", "○", "◦", "▪", "|")
     }
 }
 

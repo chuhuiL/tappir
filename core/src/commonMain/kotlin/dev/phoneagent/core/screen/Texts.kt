@@ -87,5 +87,5 @@ internal fun onOff(s: String): Boolean? = fold(s).let { if (it in ON) true else 
 internal fun isForPeople(s: String): Boolean =
     s.isNotEmpty() && !(s.none { it.isWhitespace() } && (CLASS_NAME.matches(s) || CAMEL.matches(s)))
 
-private val CLASS_NAME = Regex("""[A-Za-z][\w$]*([./$][\w$]+)+|\w*(Activity|Fragment)\w*""")
+private val CLASS_NAME = Regex("""[A-Za-z]\w*([./$]\w+)+|\w*(Activity|Fragment)\w*""")
 private val CAMEL = Regex("""([A-Z][a-z0-9]+){2,}""")
