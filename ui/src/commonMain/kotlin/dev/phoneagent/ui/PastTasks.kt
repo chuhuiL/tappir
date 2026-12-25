@@ -7,6 +7,7 @@ import dev.phoneagent.core.contract.Ending
 import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.SystemClock
 import dev.phoneagent.core.contract.TextFiles
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,7 +66,7 @@ class PastTasks(
 
     init {
         scope.launch {
-            files?.let { list.value = decode(it.read(FILE)) }
+            list.value = decode(quietly { read(FILE) })
             agent.state.collect(::see)
         }
     }
@@ -101,18 +102,27 @@ class PastTasks(
 
     private suspend fun add(task: PastTask) {
         list.value = (listOf(task) + list.value).take(KEEP)
-        files?.write(FILE, encode(list.value))
+        quietly { write(FILE, encode(list.value)) }
+    }
+
+    /** The list is not worth a crash. On a full phone it simply lives in memory only. */
+    private suspend fun <T> quietly(work: suspend TextFiles.() -> T): T? = try {
+        files?.work()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     fun clear() {
         list.value = emptyList()
-        scope.launch { files?.delete(FILE) }
+        scope.launch { quietly { delete(FILE) } }
     }
 
     /** Undoes [clear]. What has happened since stays on top. */
     fun putBack(tasks: List<PastTask>) {
         list.value = (list.value + tasks).take(KEEP)
-        scope.launch { files?.write(FILE, encode(list.value)) }
+        scope.launch { quietly { write(FILE, encode(list.value)) } }
     }
 
     fun nowMs(): Long = clock.nowMs()

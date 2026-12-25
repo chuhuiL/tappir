@@ -70,6 +70,7 @@
     <string name="ask_no">Don’t</string>
     <string name="ask_silence">No answer counts as no.</string>
     <string name="ask_serious">This is hard to take back. Read it twice.</string>
+    <string name="more_below">More below</string>
     <string name="ask_own">Or put it your way</string>
     <string name="ask_answer">Answer</string>
     <string name="hand_done">Done, carry on</string>
@@ -96,6 +97,7 @@
         <item quantity="other">Left out %1$d detours.</item>
     </plurals>
     <string name="save_no_name">Give it a name first.</string>
+    <string name="not_stored">That wasn’t saved. Check if the phone is full, then try again.</string>
     <string name="save_done">Saved. Tap “%1$s” and it does it.</string>
     <string name="start_title">Where it starts</string>
     <string name="start_app">In this app</string>
@@ -137,6 +139,7 @@
     <string name="delete_shortcut">Delete shortcut</string>
     <string name="deleted">Deleted “%1$s”</string>
     <string name="edit_sentence">Change the sentence</string>
+    <string name="edit_sentence_empty">The sentence is empty. Write what it should do.</string>
     <string name="edit_sentence_note">Put words you want to be asked for in braces, like {who}. After a change, the model walks it once more.</string>
 
     <string name="risk_look">Only looks. Changes nothing.</string>

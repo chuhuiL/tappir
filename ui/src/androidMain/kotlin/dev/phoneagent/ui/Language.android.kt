@@ -7,7 +7,7 @@ import dev.phoneagent.core.contract.Lang
 import java.util.Locale
 
 @Composable
-actual fun Language(lang: Lang, content: @Composable () -> Unit) {
+actual fun Language(lang: Lang, chosen: Boolean, content: @Composable () -> Unit) {
     // Android puts its own language back on every configuration change, so this runs again then.
     val configuration = LocalConfiguration.current
     remember(lang, configuration) { Locale.setDefault(Locale.forLanguageTag(lang.tag)) }

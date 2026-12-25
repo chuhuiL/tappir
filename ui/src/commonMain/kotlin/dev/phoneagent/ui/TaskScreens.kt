@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,8 +69,8 @@ fun RunningScreen(state: AgentState, beganAtMs: Long?, nowMs: () -> Long, onRepl
             val open = state.openQuestion
             val handOver = state.handOver
             when {
-                question != null -> QuestionDesk(question, onReply)
-                open != null -> OpenQuestionDesk(open, onReply)
+                question != null -> key(question.id) { QuestionDesk(question, onReply) } // Read from the top again.
+                open != null -> key(open) { OpenQuestionDesk(open, onReply) }
                 handOver != null -> HandOverDesk(handOver, onReply)
                 else -> StopDesk(state, beganAtMs, nowMs, onStop)
             }
@@ -120,7 +121,8 @@ private fun QuestionDesk(question: Question, onReply: (Reply) -> Unit) {
     ) {
         TwoKeys(
             { BigKey(stringResource(Res.string.ask_no), it, Weight.Plain, enabled = !answered) { answer(false) } },
-            { BigKey(question.action, it, enabled = !answered) { if (awake) answer(true) } },
+            // The title above has all of it. A long text here would push the facts off the desk.
+            { BigKey(question.action, it, enabled = !answered, maxLines = 3) { if (awake) answer(true) } },
         )
     }
 }
@@ -137,10 +139,22 @@ private fun Fact(name: String, value: String) {
     }
 }
 
+/**
+ * Passes on one reply, then sleeps for a moment, as it does when the question [about] something has just appeared: a tap
+ * that was meant for Stop, or the second of a double tap, must not answer anything.
+ */
+@Composable
+private fun awakeReply(about: Any, onReply: (Reply) -> Unit): (Reply) -> Unit {
+    var awake by remember(about) { mutableStateOf(false) }
+    LaunchedEffect(about, awake) { if (!awake) { delay(600); awake = true } }
+    return { if (awake) { awake = false; onReply(it) } }
+}
+
 @Composable
 private fun OpenQuestionDesk(question: OpenQuestion, onReply: (Reply) -> Unit) {
     var own by remember(question) { mutableStateOf("") }
-    fun say(text: String) { if (text.isNotBlank()) onReply(Reply.Say(text.trim())) }
+    val reply = awakeReply(question, onReply)
+    fun say(text: String) { if (text.isNotBlank()) reply(Reply.Say(text.trim())) }
     DeskColumn(
         text = {
             Text(question.text, Modifier.semantics { heading(); liveRegion = LiveRegionMode.Assertive }, tone.text, style = type.line)
@@ -164,17 +178,20 @@ private fun OpenQuestionDesk(question: OpenQuestion, onReply: (Reply) -> Unit) {
 }
 
 @Composable
-private fun HandOverDesk(reason: String, onReply: (Reply) -> Unit) = DeskColumn(
-    text = {
-        Text(stringResource(Res.string.now_handed), Modifier.semantics { heading() }, tone.text, style = type.sentence)
-        Spacer(Modifier.height(6.dp))
-        Text(reason, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, tone.text, style = type.line)
-    },
-) {
-    TwoKeys(
-        { BigKey(stringResource(Res.string.hand_quit), it, Weight.Plain) { onReply(Reply.HandedBack(false)) } },
-        { BigKey(stringResource(Res.string.hand_done), it) { onReply(Reply.HandedBack(true)) } },
-    )
+private fun HandOverDesk(reason: String, onReply: (Reply) -> Unit) {
+    val reply = awakeReply(reason, onReply)
+    DeskColumn(
+        text = {
+            Text(stringResource(Res.string.now_handed), Modifier.semantics { heading() }, tone.text, style = type.sentence)
+            Spacer(Modifier.height(6.dp))
+            Text(reason, Modifier.semantics { liveRegion = LiveRegionMode.Assertive }, tone.text, style = type.line)
+        },
+    ) {
+        TwoKeys(
+            { BigKey(stringResource(Res.string.hand_quit), it, Weight.Plain) { reply(Reply.HandedBack(false)) } },
+            { BigKey(stringResource(Res.string.hand_done), it) { reply(Reply.HandedBack(true)) } },
+        )
+    }
 }
 
 /** The steps on one thread, oldest first. [more] lets the thread run on into the line for what happens now. */

@@ -41,27 +41,34 @@ import org.jetbrains.compose.resources.stringResource
 /** The route that belongs to this phone. */
 fun Shortcut.route(platform: Platform): Route? = routes.firstOrNull { it.platform == platform }
 
+/** "{ who }" is meant as {who}. */
+private val spaced = Regex("\\{\\s*([^{}]*[^{}\\s])\\s*\\}")
+
+/** Asked for before a run. A word that is fixed but empty has to be asked for as well: there is nothing to use. */
+internal val Blank.asked: Boolean get() = ask || usual.isBlank()
+
 /**
  * The sentence is the truth and the route only remembers how it was done. So a new sentence drops the route and
  * the goals; the model walks it once more and a new route is saved then.
  */
-fun Shortcut.withSentence(text: String): Shortcut {
+fun Shortcut.withSentence(typed: String): Shortcut {
+    val text = typed.trim().replace(spaced, "{$1}")
     if (text == sentence) return this
     return copy(sentence = text, blanks = slotNames(text).map { name -> blanks.firstOrNull { it.name == name } ?: Blank(name) }, goals = emptyList(), routes = emptyList())
 }
 
 /** Right after a task that went well: everything is filled in already, the owner only looks and presses save. */
 @Composable
-fun SaveScreen(draft: SaveDraft, platform: Platform, onBack: () -> Unit, onSave: (Shortcut) -> Unit) =
+fun SaveScreen(draft: SaveDraft, platform: Platform, onBack: () -> Unit, onSave: (Shortcut, onFail: () -> Unit) -> Unit) =
     ShortcutForm(draft.shortcut, platform, isNew = true, draft.droppedSteps, draft.warnings, onBack, onSave)
 
 @Composable
-fun EditScreen(shortcut: Shortcut, platform: Platform, onBack: () -> Unit, onSave: (Shortcut) -> Unit) =
+fun EditScreen(shortcut: Shortcut, platform: Platform, onBack: () -> Unit, onSave: (Shortcut, onFail: () -> Unit) -> Unit) =
     ShortcutForm(shortcut, platform, isNew = false, 0, emptyList(), onBack, onSave)
 
 @Composable
 private fun ShortcutForm(
-    start: Shortcut, platform: Platform, isNew: Boolean, dropped: Int, warnings: List<String>, onBack: () -> Unit, onSave: (Shortcut) -> Unit,
+    start: Shortcut, platform: Platform, isNew: Boolean, dropped: Int, warnings: List<String>, onBack: () -> Unit, onSave: (Shortcut, onFail: () -> Unit) -> Unit,
 ) {
     var form by remember(start.id) { mutableStateOf(start) }
     var raw by remember(start.id) { mutableStateOf<String?>(null) }
@@ -69,15 +76,17 @@ private fun ShortcutForm(
     var saved by remember { mutableStateOf(false) } // A quick second tap must not save, or ask for an icon, again.
     val notices = LocalNotices.current
     val needsName = stringResource(Res.string.save_no_name)
+    val needsSentence = stringResource(Res.string.edit_sentence_empty)
     Page(
         title = stringResource(if (isNew) Res.string.save_title else Res.string.edit_title),
         onBack = onBack, backIcon = Icons.Close,
         desk = {
             BigKey(stringResource(Res.string.save), Modifier.fillMaxWidth()) {
                 if (form.name.isBlank()) notices.show(Notice(needsName))
+                else if (raw?.isBlank() == true) notices.show(Notice(needsSentence))
                 else if (!saved) {
                     saved = true
-                    onSave((raw?.let { form.withSentence(it.trim()) } ?: form).copy(name = form.name.trim()))
+                    onSave((raw?.let { form.withSentence(it) } ?: form).copy(name = form.name.trim())) { saved = false }
                 }
             }
         },
@@ -87,9 +96,9 @@ private fun ShortcutForm(
             Box(
                 Modifier.size(72.dp).clip(RoundedCornerShape(20.dp)).background(tone.card).tap { picking = !picking }.semantics { contentDescription = change },
                 Alignment.Center,
-            ) { Text(form.icon, Modifier.clearAndSetSemantics {}, style = type.emoji(34.dp)) }
+            ) { ShortcutIcon(form.icon, 34.dp) }
             Spacer(Modifier.width(14.dp))
-            Field(stringResource(Res.string.save_name), form.name, Modifier.weight(1f), style = type.title) { form = form.copy(name = it.take(24)) }
+            Field(stringResource(Res.string.save_name), form.name, Modifier.weight(1f), style = type.title) { form = form.copy(name = it.cut(maxOf(24, form.name.length))) }
         }
         AnimatedVisibility(picking) { IconPicker { form = form.copy(icon = it); picking = false } }
 
@@ -104,7 +113,7 @@ private fun ShortcutForm(
             if (sentence == null) {
                 for (blank in form.blanks) {
                     Spacer(Modifier.height(16.dp))
-                    Field(stringResource(Res.string.blank_usual, blank.name), blank.usual) { text -> form = form.withBlank(blank.copy(usual = text)) }
+                    Field(stringResource(Res.string.blank_usual, blank.name), blank.usual) { text -> form = form.withBlank(blank.copy(usual = text, ask = blank.ask || text.isBlank())) }
                 }
                 TextKey(stringResource(Res.string.edit_sentence), Modifier.padding(top = 8.dp), Icons.Edit) { raw = form.sentence }
             }
@@ -136,7 +145,7 @@ private fun SentenceWithSwitches(form: Shortcut, onChange: (Shortcut) -> Unit) {
     Sentence(form.sentence, spoken = fill(form.sentence, form.blanks.associate { it.name to it.usual })) { name ->
         val blank = form.blanks.firstOrNull { it.name == name } ?: Blank(name)
         val missing = stringResource(Res.string.start_missing, quoted(listOf(name)))
-        SlotToggle(blank.usual.ifEmpty { name }, name, if (blank.ask) asked else fixed, blank.ask) { on ->
+        SlotToggle(blank.usual.ifEmpty { name }, name, if (blank.asked) asked else fixed, blank.asked) { on ->
             if (!on && blank.usual.isBlank()) notices.show(Notice(missing)) else onChange(form.withBlank(blank.copy(ask = on)))
         }
     }
@@ -168,7 +177,7 @@ private fun IconPicker(onPick: (String) -> Unit) = Column(Modifier.padding(top =
     var own by remember { mutableStateOf("") }
     Field("", own, Modifier.padding(top = 8.dp), stringResource(Res.string.save_icon_own)) { typed ->
         // Letters and digits would make a poor icon. An emoji can be several characters long.
-        own = typed.filterNot { it.isLetterOrDigit() || it.isWhitespace() }.take(11)
+        own = typed.filterNot { it.isLetterOrDigit() || it.isWhitespace() }.cut(11)
         if (own.isNotEmpty()) onPick(own)
     }
 }

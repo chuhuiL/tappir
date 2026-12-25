@@ -51,17 +51,32 @@ sealed interface Piece {
     data class Slot(val name: String) : Piece
 }
 
-private val slot = Regex("\\{([^{}]+)\\}")
+private val braces = Regex("\\{\\{|\\}\\}|\\{([^{}]+)\\}")
 
+/**
+ * Reads a sentence or a step the way the shortcut part writes them: two braces stand for one that means nothing, and
+ * {几点:h} is one part of a blank, here its hour. For the owner that is the same blank.
+ */
 fun pieces(sentence: String): List<Piece> = buildList {
+    val words = StringBuilder()
+    fun flush() { if (words.isNotEmpty()) add(Piece.Words(words.toString())); words.clear() }
     var from = 0
-    for (match in slot.findAll(sentence)) {
-        if (match.range.first > from) add(Piece.Words(sentence.substring(from, match.range.first)))
-        add(Piece.Slot(match.groupValues[1]))
+    for (match in braces.findAll(sentence)) {
+        words.append(sentence, from, match.range.first)
         from = match.range.last + 1
+        val name = match.groupValues[1].substringBefore(':')
+        when {
+            match.groupValues[1].isEmpty() -> words.append(match.value.first())
+            name.length in 1..LONGEST_NAME && name == name.trim() -> { flush(); add(Piece.Slot(name)) }
+            else -> words.append(match.value)
+        }
     }
-    if (from < sentence.length) add(Piece.Words(sentence.substring(from)))
+    words.append(sentence, from, sentence.length)
+    flush()
 }
+
+/** Longer names are not taken for blanks when a shortcut runs, so they must not look like one here. */
+private const val LONGEST_NAME = 20
 
 fun slotNames(sentence: String): List<String> = pieces(sentence).filterIsInstance<Piece.Slot>().map { it.name }.distinct()
 
@@ -117,7 +132,7 @@ fun Sentence(
     sentence: String,
     modifier: Modifier = Modifier,
     style: TextStyle = type.sentence,
-    spoken: String = sentence.replace("{", "").replace("}", ""),
+    spoken: String = pieces(sentence).joinToString("") { if (it is Piece.Slot) it.name else (it as Piece.Words).text },
     title: Boolean = true,
     slot: @Composable (String) -> Unit,
 ) {

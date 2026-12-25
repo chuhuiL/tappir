@@ -164,6 +164,9 @@ fun host(baseUrl: String): String? {
     return host.takeUnless { here }
 }
 
+/** The first [length] characters, without half an emoji at the end. */
+internal fun String.cut(length: Int): String = take(length).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+
 fun clockText(hour: Int, minute: Int) = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
 
 @Composable

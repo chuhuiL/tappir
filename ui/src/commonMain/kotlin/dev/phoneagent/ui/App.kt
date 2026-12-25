@@ -37,6 +37,9 @@ import dev.phoneagent.core.contract.SetupStepId
 import dev.phoneagent.core.contract.Shortcut
 import dev.phoneagent.core.contract.Trigger
 import dev.phoneagent.ui.resources.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -57,7 +60,8 @@ private fun rememberPastTasks(ports: AppPorts): PastTasks {
 @Composable
 internal fun AppScreens(ports: AppPorts, past: PastTasks, dark: Boolean, font: FontFamily) {
     val lang by ports.lang.collectAsState()
-    AppTheme(lang, dark, font) { CompositionLocalProvider(LocalNotices provides remember { Notices() }) { Scenes(ports, past) } }
+    val settings by ports.settings.settings.collectAsState()
+    AppTheme(lang, dark, font, chosen = settings.lang != null) { CompositionLocalProvider(LocalNotices provides remember { Notices() }) { Scenes(ports, past) } }
 }
 
 /** What fills the window. The agent and the first run come before anything the owner has opened. */
@@ -123,7 +127,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
     var saving by rememberSaveable { mutableStateOf(false) }
 
     // What was started here last, so that "do it again" repeats the shortcut and not only its words.
-    var lastRun by remember { mutableStateOf<Pair<Shortcut, Map<String, String>>?>(null) }
+    var lastRun by remember { mutableStateOf<LastRun?>(null) }
 
     fun open(scene: Scene) {
         // A finished task covers everything else until it is put away.
@@ -132,10 +136,12 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
     }
     fun back() { if (path.size > 1) path.removeAt(path.lastIndex) }
     fun home() { while (path.size > 1) path.removeAt(path.lastIndex) }
-    suspend fun say(text: String, action: String? = null, onAction: () -> Unit = {}) = notices.show(Notice(text, action, onAction))
+    fun store(onFail: () -> Unit = {}, work: suspend () -> Unit) = scope.store(notices, onFail, work)
+    fun say(text: String, action: String? = null, onAction: () -> Unit = {}) = notices.show(Notice(text, action, onAction))
 
     val brain = settings.brains.firstOrNull { it.id == settings.brainId }
-    val missing = setup.firstOrNull { it.needed && !it.done }?.id
+    val toDo = setup.filter { it.needed && !it.done }.map { it.id }
+    val missing = toDo.firstOrNull()
     fun fix(step: SetupStepId) = if (step == SetupStepId.Brain) open(Scene.Brain) else ports.openSetup(step)
     fun start(text: String) {
         when {
@@ -145,14 +151,17 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
         }
     }
     fun run(shortcut: Shortcut, values: Map<String, String>) {
-        if (missing != null && missing != SetupStepId.Brain) fix(missing)
-        else { home(); lastRun = shortcut to values; ports.agent.runShortcut(shortcut.id, values) }
+        // A saved route may do without a model, never without the rest.
+        val first = toDo.firstOrNull { it != SetupStepId.Brain }
+        if (first != null) return fix(first)
+        home()
+        ports.agent.runShortcut(shortcut.id, values)
+        lastRun = LastRun(shortcut, values, ports.agent.state.value.taskId)
     }
     fun again() {
-        val (shortcut, values) = lastRun ?: return start(state.said)
         // Tasks also start outside the app. Then the words are all there is to repeat.
-        val words = fill(shortcut.sentence, shortcut.blanks.associate { it.name to (values[it.name] ?: it.usual) })
-        if (words == state.said) run(shortcut, values) else start(state.said)
+        val run = lastRun?.takeIf { it.taskId != null && it.taskId == state.taskId || it.words == state.said } ?: return start(state.said)
+        run(run.shortcut, run.values)
     }
 
     /** Saves it, and takes the icon back out when the home screen did not accept it. Null when all went well. */
@@ -191,15 +200,17 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
 
             Scene.Running -> RunningScreen(state, began, past::nowMs, ports.agent::reply, ports.agent::stop)
 
-            Scene.Finished -> FinishedScreen(
-                state, pastTasks.firstOrNull { it.said == state.said && it.result == state.ending?.text }, onSave = { saving = true }, onAgain = ::again, onClose = ports.agent::dismiss,
-            )
+            Scene.Finished -> {
+                val end = remembered(state.takeIf { it.phase == Phase.Finished }) ?: state
+                val task = pastTasks.firstOrNull { it.said == end.said && it.result == end.ending?.text }
+                FinishedScreen(end, task, onSave = { saving = true }, onAgain = ::again, onClose = ports.agent::dismiss)
+            }
 
             Scene.Saving -> {
                 val draft = remember { ports.draft() }
                 if (draft == null) saving = false
-                else SaveScreen(draft, ports.platform, { saving = false }) { shortcut ->
-                    scope.launch {
+                else SaveScreen(draft, ports.platform, { saving = false }) { shortcut, onFail ->
+                    store(onFail) {
                         val trouble = keep(shortcut, null)
                         home()
                         ports.agent.dismiss()
@@ -212,7 +223,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
                 said, { said = it }, shortcuts, pastTasks, brain, missing,
                 onStart = ::start,
                 // Something to fill in, or the first run of a stranger's file: look at it before it starts.
-                onTap = { s -> if (s.blanks.any { it.ask } || s.isUntried()) open(Scene.Open(s.id)) else run(s, emptyMap()) },
+                onTap = { s -> if (s.blanks.any { it.asked } || s.isUntried()) open(Scene.Open(s.id)) else run(s, emptyMap()) },
                 onOpen = { open(Scene.Open(it.id)) },
                 onImport = {
                     scope.launch {
@@ -240,12 +251,12 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
                     onRun = { run(shortcut, it) },
                     onEdit = { open(Scene.Edit(shortcut.id)) },
                     onShare = { ports.share(shortcut) },
-                    onTriggers = { new -> scope.launch { keep(shortcut.copy(triggers = new), shortcut)?.let { say(it) } } },
+                    onTriggers = { new -> store { keep(shortcut.copy(triggers = new), shortcut)?.let { say(it) } } },
                     onDelete = {
-                        scope.launch {
+                        store {
                             ports.shortcuts.delete(shortcut.id)
                             home()
-                            say(getString(Res.string.deleted, shortcut.name), getString(Res.string.undo)) { scope.launch { ports.shortcuts.save(shortcut) } }
+                            say(getString(Res.string.deleted, shortcut.name), getString(Res.string.undo)) { store { ports.shortcuts.save(shortcut) } }
                         }
                     },
                 )
@@ -253,15 +264,15 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
 
             is Scene.Edit -> {
                 val shortcut = remembered(shortcuts.firstOrNull { it.id == here.id })
-                if (shortcut != null) EditScreen(shortcut, ports.platform, ::back) { new ->
-                    scope.launch { val trouble = keep(new, shortcut); back(); trouble?.let { say(it) } }
+                if (shortcut != null) EditScreen(shortcut, ports.platform, ::back) { new, onFail ->
+                    store(onFail) { val trouble = keep(new, shortcut); back(); trouble?.let { say(it) } }
                 }
             }
 
             is Scene.Import -> ImportScreen(
                 here.check,
-                onKeep = {
-                    scope.launch {
+                onKeep = { onFail ->
+                    store(onFail) {
                         val shortcut = here.check.shortcut.adopted(shortcuts) { "shared-${past.nowMs()}" }
                         ports.shortcuts.save(shortcut)
                         home()
@@ -273,7 +284,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
 
             Scene.Settings -> SettingsScreen(
                 settings, setup, ports.platform, ::back,
-                onChange = { change -> scope.launch { ports.settings.update(change) } },
+                onChange = { change -> store { ports.settings.update(change) } },
                 onBrain = { open(Scene.Brain) }, onDetails = { open(Scene.Details) }, onSetup = ports::openSetup,
             )
 
@@ -281,14 +292,33 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
 
             Scene.Details -> DetailsScreen(
                 details, newId = { "detail-${past.nowMs()}" }, ::back,
-                onSave = { scope.launch { ports.details.save(it) } },
+                onSave = { store { ports.details.save(it) } },
                 onDelete = { detail ->
-                    scope.launch {
+                    store {
                         ports.details.delete(detail.id)
-                        say(getString(Res.string.deleted, detail.label), getString(Res.string.undo)) { scope.launch { ports.details.save(detail) } }
+                        say(getString(Res.string.deleted, detail.label), getString(Res.string.undo)) { store { ports.details.save(detail) } }
                     }
                 },
             )
+        }
+    }
+}
+
+/** [taskId] is null when the agent had not said yet which task it is. */
+private class LastRun(val shortcut: Shortcut, val values: Map<String, String>, val taskId: String?) {
+    val words = fill(shortcut.sentence, shortcut.blanks.associate { it.name to (values[it.name] ?: it.usual) })
+}
+
+/** Keeps something the owner changed. That can fail, on a full phone for example: it costs the change then, not the app. */
+private fun CoroutineScope.store(notices: Notices, onFail: () -> Unit = {}, work: suspend () -> Unit): Unit {
+    launch {
+        try {
+            work()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            onFail()
+            notices.show(Notice(getString(Res.string.not_stored)))
         }
     }
 }
@@ -315,16 +345,20 @@ private fun Brain(
 ) {
     val settings by ports.settings.settings.collectAsState()
     val scope = rememberCoroutineScope()
+    val notices = LocalNotices.current
+    var used by remember { mutableStateOf(false) } // A quick second tap must not go back twice.
     BrainScreen(
         settings, remember(ports) { ports.knownBrains() }, ports.settings::hasKey, ports::testBrain,
         onUse = { setup, key ->
-            scope.launch {
+            if (used) return@BrainScreen
+            used = true
+            scope.store(notices, onFail = { used = false }) {
                 if (key != null) ports.settings.setKey(setup.id, key)
                 ports.settings.update { s -> s.copy(brains = s.brains.filter { it.id != setup.id } + setup, brainId = setup.id) }
                 onDone()
             }
         },
-        onForgetKey = { scope.launch { ports.settings.setKey(it, null) } },
+        onForgetKey = { scope.store(notices) { ports.settings.setKey(it, null) } },
         title, onBack, progress, actions, onLater,
     )
 }
@@ -334,15 +368,20 @@ private fun Brain(
 private fun FirstRun(ports: AppPorts) {
     val setup by ports.setup.collectAsState()
     val scope = rememberCoroutineScope()
+    val notices = LocalNotices.current
     var passed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val open = setup.filter { it.needed && !it.done && it.id.name !in passed }.map { it.id }
-    val total = rememberSaveable { open.size }
-    LaunchedEffect(open.isEmpty()) { if (open.isEmpty()) ports.settings.update { it.copy(setupDone = true) } }
+    val total = rememberSaveable(setup.isEmpty()) { open.size }
+    LaunchedEffect(setup.isEmpty(), open.isEmpty()) {
+        // No steps at all: most likely they are not known yet.
+        if (setup.isEmpty()) delay(3000)
+        if (open.isEmpty()) scope.store(notices) { ports.settings.update { it.copy(setupDone = true) } }
+    }
     val step = remembered(open.firstOrNull()) ?: return
     val progress = if (total > 1) "${(total - open.size + 1).coerceIn(1, total)} / $total" else ""
     val actions: @Composable RowScope.() -> Unit = {
         val other = if (LocalLang.current == Lang.Zh) Lang.En else Lang.Zh
-        TextKey(stringResource(Res.string.other_language), Modifier.padding(end = 12.dp)) { scope.launch { ports.settings.update { it.copy(lang = other) } } }
+        TextKey(stringResource(Res.string.other_language), Modifier.padding(end = 12.dp)) { scope.store(notices) { ports.settings.update { it.copy(lang = other) } } }
     }
     val pass = { passed = passed + step.name }
     AnimatedContent(step, transitionSpec = { fadeIn(tween(200)) togetherWith ExitTransition.KeepUntilTransitionsFinished }) { here ->

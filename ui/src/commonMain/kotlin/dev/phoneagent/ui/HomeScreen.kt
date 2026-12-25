@@ -167,10 +167,10 @@ private fun ShortcutGrid(shortcuts: List<Shortcut>, onTap: (Shortcut) -> Unit, o
 private fun ShortcutCard(shortcut: Shortcut, modifier: Modifier, onTap: () -> Unit, onOpen: () -> Unit) {
     Box(modifier.clip(RoundedCornerShape(22.dp)).background(tone.card).tap(stringResource(Res.string.run), onClick = onTap)) {
         Column(Modifier.heightIn(min = 132.dp).padding(start = 18.dp, end = 14.dp, top = 16.dp, bottom = 16.dp)) {
-            Text(shortcut.icon, Modifier.clearAndSetSemantics {}, style = type.emoji(30.dp))
+            ShortcutIcon(shortcut.icon, 30.dp)
             Spacer(Modifier.weight(1f).heightIn(min = 10.dp))
             Text(shortcut.name, color = tone.text, style = type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            val asked = shortcut.blanks.filter { it.ask }
+            val asked = shortcut.blanks.filter { it.asked }
             val at = shortcut.triggers.filterIsInstance<Trigger.AtTime>().firstOrNull { it.on }
             // What it will ask for, or when it starts by itself: the two things worth knowing before a tap.
             Spacer(Modifier.height(5.dp))

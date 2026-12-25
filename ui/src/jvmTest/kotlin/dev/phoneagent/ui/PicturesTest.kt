@@ -19,9 +19,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import dev.phoneagent.core.contract.AgentState
+import dev.phoneagent.core.contract.Blank
 import dev.phoneagent.core.contract.BrainFailure
+import dev.phoneagent.core.contract.Detail
+import dev.phoneagent.core.contract.Ending
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.OpenQuestion
+import dev.phoneagent.core.contract.Origin
 import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Platform
 import dev.phoneagent.core.contract.Settings
@@ -36,8 +40,13 @@ private class Shot(
     val name: String,
     val ports: (Lang) -> FakePorts = { FakePorts(it) },
     val past: (FakePorts) -> List<PastTask> = { it.demo.past(0) },
+    /** Names of any length are cut with dots where they have no room of their own. */
+    val dots: Boolean = false,
     val act: suspend SkikoComposeUiTest.(FakePorts) -> Unit = {},
 )
+
+private const val WORD = "https://example.com/a-very-long-address-without-any-space/0123456789/0123456789"
+private const val LONG = "Hello Alex, 我刚下飞机，行李还没到，你们先吃不用等我。The new address is 8 Example Road, Flat 301, and please bring the blue folder 📁👨‍👩‍👧 with you. 如果明天早上还没有消息，就直接去公司找小满拿钥匙。$WORD"
 
 /** Draws every screen into ui/build/screens, and checks on each that nothing is cut off, too small to hit or without a name. */
 @OptIn(ExperimentalTestApi::class)
@@ -116,6 +125,45 @@ class PicturesTest {
             open(it, "睡觉", "Bedtime")
             onNodeWithText(it.t("删掉这个快捷", "Delete shortcut")).performScrollTo().performClick()
         },
+
+        // What strangers, screens and models can put in: far too long, without spaces, with line breaks.
+        Shot("30-long-home", ports = { lang ->
+            val s = Demo(lang).shortcuts.first()
+            FakePorts(lang, shortcuts = listOf(s.copy(id = "a", name = LONG, icon = "SMS SMS SMS"), s.copy(id = "b", name = WORD, blanks = List(7) { Blank("blank $it $WORD".take(20 + it)) }), s.copy(id = "c", name = "Night train tickets", blanks = listOf("from", "to", "departure day", "seat", "how many").map { Blank(it) }), s.copy(id = "d", name = "订高铁票", blanks = listOf("出发地", "目的地", "哪天", "几点以后").map { Blank(it) })))
+        }, past = { listOf(PastTask(LONG, LONG, Outcome.Done, 0, 4000, 80, 1_234_567, true)) }, dots = true) {
+            onNodeWithContentDescription(it.t("说一句话，手机自己做", "Say it. Your phone does it.")).performTextInput(LONG)
+        },
+        Shot("31-long-question", dots = true) {
+            show(it, it.state(Phase.Asking).copy(question = it.demo.question.copy(action = LONG, app = WORD, recipient = LONG.take(200), content = LONG + "\n\n\n\n" + LONG)))
+        },
+        Shot("32-long-choices") { show(it, it.state(Phase.Asking).copy(openQuestion = OpenQuestion(LONG, List(9) { n -> "$n $LONG".take(12 * (n + 1)) }))) },
+        Shot("33-long-steps") { show(it, it.state(Phase.Acting).copy(said = LONG, now = LONG, steps = List(80) { n -> it.demo.steps[n % 4].copy(did = "$n $LONG".take(n * 6 + 4)) })) },
+        Shot("34-long-result") { show(it, it.state(Phase.Finished).copy(said = LONG, ending = Ending.Done(LONG + "\n" + LONG), canSave = true)) },
+        Shot("35-long-shortcut", ports = { lang ->
+            val s = Demo(lang).shortcuts.first()
+            FakePorts(lang, shortcuts = listOf(s.copy(name = LONG, blanks = s.blanks.map { it.copy(usual = LONG) }, author = LONG, origin = Origin.Imported)))
+        }) { onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).performScrollTo().performClick() },
+        Shot("36-long-edit", ports = { lang ->
+            val s = Demo(lang).shortcuts.first()
+            FakePorts(lang, shortcuts = listOf(s.copy(name = LONG, blanks = s.blanks.map { it.copy(usual = LONG) })))
+        }) {
+            onNodeWithContentDescription(it.t("看看「$LONG」", "More about “$LONG”")).performScrollTo().performClick()
+            onNodeWithContentDescription(it.t("改一下", "Edit")).performClick()
+        },
+        Shot("37-long-import", ports = { lang ->
+            val import = Demo(lang).import
+            FakePorts(lang).apply {
+                this.import = import.copy(import.shortcut.copy(name = LONG, icon = WORD, author = LONG, about = LONG, sentence = "$LONG{${"x".repeat(20)}}$WORD"), List(60) { "$it $LONG" }, List(9) { LONG })
+            }
+        }) { onNodeWithContentDescription(it.t("打开别人分享的快捷", "Open a shared shortcut")).performClick() },
+        Shot("38-long-failure") {
+            it.testResult = BrainFailure(BrainFailure.Kind.Other, LONG + LONG + LONG)
+            settings(it); onNodeWithText("Example Cloud").performClick()
+            onNodeWithText(it.t("试一下", "Test it")).performClick()
+        },
+        Shot("39-long-details", ports = { FakePorts(it, details = listOf(Detail("a", LONG, LONG, LONG), Detail("b", WORD, WORD, WORD))) }) {
+            settings(it); onNodeWithText(it.t("我的资料", "My details")).performScrollTo().performClick()
+        },
     )
 
     private fun SkikoComposeUiTest.settings(ports: FakePorts) = onNodeWithContentDescription(ports.t("设置", "Settings")).performClick()
@@ -148,13 +196,13 @@ class PicturesTest {
                 onAllNodes(isRoot())[0].performMouseInput { moveTo(Offset(2f, 2f)) }
                 waitForIdle()
                 ImageIO.write(captureToImage().toAwtImage(), "png", File(folder, "${shot.name}.png"))
-                trouble += problems().map { "${shot.name}: $it" }
+                trouble += problems(shot.dots).map { "${shot.name}: $it" }
             }
         }
         assertEquals("", trouble.joinToString("\n"), "$lang $look")
     }
 
-    private fun SkikoComposeUiTest.problems(): List<String> {
+    private fun SkikoComposeUiTest.problems(dots: Boolean): List<String> {
         val out = mutableListOf<String>()
         for (node in onAllNodes(hasClickAction()).fetchSemanticsNodes() + onAllNodes(hasSetTextAction()).fetchSemanticsNodes()) {
             val name = node.name()
@@ -170,7 +218,7 @@ class PicturesTest {
             val layouts = mutableListOf<TextLayoutResult>()
             node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             // hasVisualOverflow also counts fractions of a pixel.
-            for (l in layouts) if (l.size.height < l.multiParagraph.height - 2 || l.multiParagraph.didExceedMaxLines) out += "text is cut off: ${l.layoutInput.text}"
+            for (l in layouts) if (l.size.height < l.multiParagraph.height - 2 || l.multiParagraph.didExceedMaxLines && !dots) out += "text is cut off: ${l.layoutInput.text}"
             for (l in layouts) if (l.lineCount > 2 && l.size.width < 60) out += "squeezed: ${l.layoutInput.text}"
             if (node.layoutInfo.isPlaced && (node.positionInRoot.x < -1 || node.positionInRoot.x + node.size.width > root.size.width + 1)) out += "runs off the side: ${node.name()}"
         }

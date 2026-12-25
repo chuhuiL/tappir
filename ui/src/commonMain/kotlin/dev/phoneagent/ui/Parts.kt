@@ -14,6 +14,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -58,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -83,12 +85,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import dev.phoneagent.ui.resources.Res
 import dev.phoneagent.ui.resources.back
+import dev.phoneagent.ui.resources.more_below
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 internal val Edge = 24.dp
@@ -181,9 +186,22 @@ private fun Desk(modifier: Modifier, shape: RoundedCornerShape, wide: Boolean, p
 /** Text that may scroll, and under it the buttons, which are always in reach. */
 @Composable
 fun DeskColumn(text: (@Composable ColumnScope.() -> Unit)? = null, buttons: @Composable ColumnScope.() -> Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxWidth()) {
         if (text != null) {
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp), content = text)
+            Box(Modifier.weight(1f, fill = false)) {
+                Column(Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 4.dp), content = text)
+                // The text can end exactly at a line. Without a word nobody would know that there is more to read before a yes.
+                if (scroll.canScrollForward) Row(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(tone.back).heightIn(min = 48.dp)
+                        .tap { scope.launch { scroll.animateScrollBy(scroll.viewportSize * 0.7f) } }.padding(horizontal = 4.dp),
+                    Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(Res.string.more_below), color = palette.mark, style = type.body.copy(fontWeight = type.title.fontWeight))
+                    Icon(Icons.Down, null, Modifier.size(20.dp.grown()), palette.mark)
+                }
+            }
             Spacer(Modifier.height(18.dp))
         }
         buttons()
@@ -221,7 +239,8 @@ private fun NoticeBar(modifier: Modifier) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(shown.text, Modifier.weight(1f).padding(vertical = 14.dp).semantics { liveRegion = LiveRegionMode.Polite }, tone.text, style = type.body)
-            if (shown.action != null) TextKey(shown.action) { notices.hide(shown); shown.onAction() }
+            // It takes a moment to leave. A second tap in that time must not undo twice.
+            if (shown.action != null) TextKey(shown.action) { if (notices.now === shown) { notices.hide(shown); shown.onAction() } }
         }
     }
 }
@@ -232,6 +251,7 @@ enum class Weight { Main, Plain, Stop }
 @Composable
 fun BigKey(
     text: String, modifier: Modifier = Modifier, weight: Weight = Weight.Main, icon: ImageVector? = null, enabled: Boolean = true, small: Boolean = false,
+    maxLines: Int = Int.MAX_VALUE,
     onClick: () -> Unit,
 ) {
     val back by animateColorAsState(when (weight) { Weight.Main -> palette.mark; Weight.Plain -> tone.card; Weight.Stop -> palette.stop })
@@ -242,7 +262,7 @@ fun BigKey(
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(22.dp.grown()), front); Spacer(Modifier.width(10.dp)) }
-        Text(text, color = front, style = type.title, textAlign = TextAlign.Center)
+        Text(text, color = front, style = type.title, textAlign = TextAlign.Center, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -274,6 +294,11 @@ fun IconKey(icon: ImageVector, label: String, onClick: () -> Unit) = Box(
 @Composable
 internal fun LineStart(style: TextStyle, content: @Composable () -> Unit) =
     Box(Modifier.height(with(LocalDensity.current) { style.lineHeight.toDp() }), Alignment.Center) { content() }
+
+/** The owner's emoji. A file from someone else can hold any text in its place; that must not push the name away. */
+@Composable
+internal fun ShortcutIcon(icon: String, size: Dp, modifier: Modifier = Modifier) =
+    Text(icon, modifier.widthIn(max = size * 1.6f).clearAndSetSemantics {}, tone.text, style = type.emoji(size), maxLines = 1, softWrap = false)
 
 /** Icons follow the text size part of the way. */
 @Composable
