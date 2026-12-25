@@ -1,6 +1,7 @@
 [
  {"name": "always", "say": "^这些规则排在每个脚本前面$",
   "rules": [
-   {"see": "没有响应|isn't responding", "do": [{"do": "tap", "find": "/^(等待|Wait)$/"}]}
+   {"see": "没有响应|isn't responding", "do": [{"do": "tap", "find": "/^(等待|Wait)$/"}]},
+   {"do": [{"do": "tap", "find": "不登录账号"}]}
   ]}
 ]

@@ -57,16 +57,18 @@ const APPS = [
   [`${G}.deskclock`, /闹钟|Alarm/i], [`${G}.documentsui`, /下载|Download/i], [`${G}.dialer`, /拨号键盘|key ?pad/i], ['com.android.settings', /搜索设置|Search/i],
 ];
 
-/** Opens an app and closes welcome pages until its start page is there. */
+/** Opens an app and closes welcome pages until its start page is there and stays there. */
 async function firstStart(e, app, ready) {
-  let seen = [];
+  let seen = [], good = 0;
   for (const end = Date.now() + 90000; Date.now() < end;) {
     await e.shell(`monkey -p ${app} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
     await sleep(3000);
     const all = nodes(await e.uiDump().catch(() => ''));
     seen = all.map((n) => n.label).filter(Boolean);
     const close = all.find((n) => CLOSE.test(n.label));
-    if (close) { await e.shell(`input tap ${close.x} ${close.y}`); await sleep(2500); } else if (seen.some((t) => ready.test(t))) return;
+    if (close) { await e.shell(`input tap ${close.x} ${close.y}`); await sleep(2500); }
+    good = !close && seen.some((t) => ready.test(t)) ? good + 1 : 0;
+    if (good === 2) return;
   }
   throw new Error(`${app} does not get past: ${seen.slice(0, 8).join(' | ') || 'an empty screen'}`);
 }
@@ -104,6 +106,8 @@ export async function buildSnapshot(port, log = console.log) {
   for (const [app, ready] of APPS) await firstStart(e, app, ready);
   log('waiting until the phone changes nothing by itself');
   await quiet(e);
+  log('second start of every app');              // Messages asks for an account only now
+  for (const [app, ready] of APPS) { await e.shell(`am force-stop ${app}`); await firstStart(e, app, ready); }
   await e.shell('am kill-all; input keyevent KEYCODE_HOME; logcat -c'); await sleep(4000);
   log(`saving the snapshot ${SNAPSHOT}`); await e.saveSnapshot();
   return e;
