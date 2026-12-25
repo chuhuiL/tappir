@@ -31,7 +31,11 @@ class HomeIcons(private val app: Context, private val lang: () -> Lang) {
     fun update(all: List<Shortcut>, now: Long) {
         val known = seen.all
         val fresh = all.filter { it.id !in known }
-        if (fresh.isNotEmpty()) seen.edit().apply { fresh.forEachIndexed { i, s -> putLong(s.id, now + i) } }.apply()
+        if (fresh.isNotEmpty()) {
+            seen.edit().apply { fresh.forEachIndexed { i, s -> putLong(s.id, now + i) } }.apply()
+            // A deleted one that came back: its old icon works again. Android refuses to pin a disabled one.
+            manager.enableShortcuts(fresh.map { it.id })
+        }
 
         // Only what disappeared before our eyes was deleted by the owner.
         val gone = before.map { it.id } - all.map { it.id }.toSet()
