@@ -61,7 +61,7 @@ export class Emu {
     mkdirSync(RUN, { recursive: true });
     try { writeFileSync(file, String(process.pid), { flag: 'wx' }); } catch {      // there is one already; only the first of two gets this far
       const other = Number(readFileSync(file, 'utf8'));
-      if (other !== process.pid && alive(other)) throw new Error(`another test run (process ${other}) is using ${this.serial}; if that is over, delete ${file}`);
+      if (other && other !== process.pid && alive(other)) throw new Error(`another test run (process ${other}) is using ${this.serial}; if that is over, delete ${file}`);
       writeFileSync(file, String(process.pid));
     }
     process.once('exit', () => rmSync(file, { force: true }));
