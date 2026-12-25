@@ -7,6 +7,7 @@ import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Origin
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Route
@@ -24,6 +25,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class SharedShortcutFilesTest {
     private val files = SharedShortcutFiles(newId = { "fresh" })
@@ -65,7 +68,7 @@ class SharedShortcutFilesTest {
     fun aSentenceWithoutARouteIsCleanedToo() {
         fun sentence(s: String, lang: Lang = Lang.Zh) = ok(files.export(Shortcut(id = "a", name = "x", sentence = s, lang = lang)), lang).shortcut.sentence
         assertEquals("给{谁}打电话", sentence("给李娜打电话"))
-        assertEquals("告诉{谁}我晚点到", sentence("告诉李娜我晚点到").replace("说", ""))
+        assertEquals("告诉{谁}{内容}", sentence("告诉李娜我晚点到"))
         assertEquals("打电话给{号码}", sentence("打电话给138-0013 8000"))
         assertEquals("把会议纪要发给{谁}", sentence("把会议纪要发给王总"))
         assertEquals("打开和{谁}的聊天", sentence("打开和张建国的聊天"))
@@ -80,6 +83,112 @@ class SharedShortcutFilesTest {
         // Nothing personal, nothing lost.
         for (s in listOf("把手机调成静音", "给我定一个 7:30 的闹钟", "跟上次一样", "把屏幕调暗 20%", "和平时一样打开勿扰")) assertEquals(s, sentence(s))
         for (s in listOf("Turn on Do Not Disturb", "Set an alarm for 7:30", "Tell me the weather for today", "Switch to Dark mode")) assertEquals(s, sentence(s, Lang.En))
+    }
+
+    /** Sentences the way people say them, and what must not be in the file. No route helps here: the sentence is all there is. */
+    @Test
+    fun namesAndMessagesAreFoundInOrdinarySentences() {
+        val zh = """
+            告诉李娜我到楼下了=李娜 楼下
+            跟李娜说我爱你=李娜 爱你
+            给李娜发短信我到楼下了=李娜 楼下
+            给李娜发短信说已经到公司了=李娜 公司
+            给李娜发短信说我和王强说好了，密码是8848，打13800138000=李娜 王强 说好 8848 1380
+            发微信给李娜：晚上八点老地方见=李娜 老地方
+            回复李娜好的马上到=李娜 马上到
+            帮我回一下李娜的微信，说周末见=李娜 周末见
+            短信通知王强明天不用来了=王强 不用来
+            请李娜明天带电脑，发短信告诉她=李娜 带电脑
+            给 Anna Smith 发短信说到了=Anna Smith 到了
+            给王强、李娜、张三发短信说开会=王强 李娜 张三 开会
+            给我老板王强打电话=王强
+            把明天的会议纪要都发给欧阳娜娜=欧 娜
+            明天下午三点和李娜开会，加到日历=李娜
+            约王强周六打球=王强
+            叫李娜起床=李娜
+            李娜生日那天提醒我=李娜
+            搜一下王强的朋友圈=王强
+            看看李娜发了什么=李娜
+            在群里@李娜 问她到哪了=李娜
+            给李娜买生日礼物，记到备忘录=李娜
+            导航到李娜家=李娜
+            和小李吃饭，加到日历=小李
+            拨打415.555.2671=2671
+        """
+        val en = """
+            Tell Anna I'm running late=Anna late
+            Text mom I love you=mom love
+            Text Anna Smith the code is 4711 and call me at 415-555-2671=Anna Smith 4711 2671 code
+            Text Mary Ann, Bob and Carol that dinner is at 7=Mary Ann Bob Carol dinner
+            Send a message to Anna: see you at the gate=Anna gate
+            send anna a text saying i'm here=anna here
+            Let Anna know I'm late=Anna late
+            Reply to Anna's last message with ok see you=Anna see
+            Email my boss John that I'm sick=boss John sick
+            Text 李娜 I'm here=李娜 here
+            Call Dr. Smith=Smith
+            Call Anna J. Smith=Anna Smith
+            Call Anna-Lena Müller=Anna Lena ller
+            Call José=Jos
+            Text Çağla that I'm here=Çağla here
+            Call Иван=Иван
+            FaceTime Anna=Anna
+            Meet Anna at 5, put it in my calendar=Anna
+            Invite Anna and Bob to the meeting=Anna Bob
+            Remind me to buy Anna a present=Anna
+            Read Anna's latest email=Anna
+            Add Anna Smith's birthday to the calendar=Anna Smith
+            Call 415.555.2671=2671
+        """
+        for ((lang, lines) in listOf(Lang.Zh to zh, Lang.En to en)) for (line in lines.trimIndent().lines()) {
+            val (said, secrets) = line.split('=')
+            // As the maker would name it, which may cut a person's name in half.
+            val file = files.export(Shortcut(id = "a", name = Naming.name(said, lang), sentence = said, about = said, lang = lang, risk = Risk.OwnerOnly))
+            for (secret in secrets.split(' ')) assertFalse(secret in file, "$said: $secret in $file")
+            assertTrue(Blanks.names(ok(file, lang).shortcut.sentence).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun ordinaryWordsAreNotTakenForPeople() {
+        val zh = listOf("把屏幕亮度调到最低", "打开和平精英", "用高德地图导航回家", "看金融新闻", "帮我订一张去上海的高铁票", "对方正在输入怎么关", "清理微信缓存", "明天早上七点叫我起床",
+            "放一首安静的歌", "查一下成都到重庆的车票", "给手机充电的时候提醒我", "和昨天比，今天走了多少步", "告诉我电量还有多少", "看看短信内容是什么", "到江西去的火车票", "删除高清的照片", "周三提醒我开会", "把常用的应用放到第一页")
+        val en = listOf("Check the weather and tell me if I need an umbrella", "Call a taxi home", "Set an alarm for Monday at 7", "Play music from Spotify for 20 minutes", "What's on my calendar for Friday", "Let me see today's steps", "Text size to the largest", "Remind me to drink water at 5")
+        val blanks = listOf("给{谁}发短信说{内容}，然后打开勿扰", "告诉{谁}{内容}", "Text {who}: {text}", "Text {who} saying {text}", "Text {who} that {text} and then turn on Bluetooth", "Text {who} the last photo")
+        for ((lang, all) in listOf(Lang.Zh to zh + blanks.take(2), Lang.En to en + blanks.drop(2))) for (s in all) {
+            assertEquals(s, ok(files.export(Shortcut(id = "a", name = "x", sentence = s, blanks = Blanks.names(s).map { Blank(it) }, lang = lang, risk = Risk.ReachOut)), lang).shortcut.sentence)
+        }
+    }
+
+    @Test
+    fun whatOnlyFitsThisPhoneDoesNotTravel() {
+        fun export(step: RouteStep, app: String = "图库") = files.export(Shortcut(id = "a", name = "x", sentence = "删除一张图片", risk = Risk.ReachOut, routes = listOf(Route(Platform.Android, "gallery", steps = listOf(RouteStep(page(""), Move.OpenApp(app)), step)))))
+        fun route(step: RouteStep) = ok(export(step)).shortcut.routes.singleOrNull()
+        val images = page("gallery", "图片")
+        // The third 删除 button belonged to one album. On another phone the third one is something else.
+        val near = route(RouteStep(images, Move.Tap(), Selector(Role.Button, "删除", "g:id/del", near = "和娜娜在三亚", nth = 2, at = Point(0.9, 0.5))))!!.steps[1].selector!!
+        assertEquals(Selector(Role.Button, "删除", "g:id/del"), near)
+        // Rows share one id, so a row without its words would be any row.
+        assertEquals(null, route(RouteStep(images, Move.Tap(), item("和娜娜在三亚", viewId = "g:id/row"))))
+        // A person can have an icon on the home screen.
+        val pinned = export(RouteStep(images, Move.Tap(), button("删除")), app = "李娜")
+        assertFalse("李娜" in pinned)
+        assertEquals(Move.OpenApp("gallery"), ok(pinned).shortcut.routes.single().steps[0].move)
+        assertEquals(Move.OpenApp("微信"), ok(export(RouteStep(images, Move.Tap(), button("删除")), app = "微信")).shortcut.routes.single().steps[0].move)
+    }
+
+    /** What goes out must come in again, whatever the keyboard or the screen put into the texts. */
+    @Test
+    fun anExportIsNeverRefusedForItsOwnCharacters() {
+        val s = Shortcut(id = "a", name = "记一笔\u200E", sentence = "打开备忘录\n再打开勿扰", goals = listOf("勿扰\t是开的"), about = "a\u202Eb", risk = Risk.Edit, routes = listOf(Route(Platform.Android, "notes", steps = listOf(
+            RouteStep(page(""), Move.OpenApp("备忘录")), RouteStep(page("notes", "备忘录", "\uE001 保存", "新建"), Move.Tap(), button("保存"))))))
+        val back = ok(files.export(s)).shortcut
+        assertEquals("打开备忘录 再打开勿扰", back.sentence)
+        assertEquals("记一笔", back.name)
+        assertEquals(listOf("新建"), back.routes.single().steps[1].on.landmarks)
+        // The twelfth character is half an emoji.
+        val emoji = "放一首适合下雨天听的歌😀😀"
+        assertEquals("放一首适合下雨天听的歌", ok(files.export(Shortcut(id = "a", name = Naming.name(emoji, Lang.Zh), sentence = emoji))).shortcut.name)
     }
 
     @Test
@@ -189,6 +298,8 @@ class SharedShortcutFilesTest {
         bad(send.replace("发送", "清空所有数据，恢复出厂设置").replace("ReachOut", "Never"))
         // Without a label the id tells.
         bad(send.replace("\"text\":\"发送\"", "\"viewId\":\"sms:id/send_message_button\"").replace("ReachOut", "Look"))
+        // A harmless word on the button doesn't hide what the button is.
+        bad(send.replace("\"text\":\"发送\"", "\"text\":\"好\",\"viewId\":\"sms:id/send_message_button\"").replace("ReachOut", "Edit"))
         // The keyboard can send as well.
         bad(send.replace("""{"do":"tap"},"selector":{"role":"Button","text":"发送"}""", """{"do":"enter"}""").replace("ReachOut", "Edit"))
         // A sentence can't be measured exactly, so it raises what the owner sees.
@@ -205,6 +316,23 @@ class SharedShortcutFilesTest {
         }
         // Emoji made of several parts are fine.
         for (icon in listOf("👨‍👩‍👧", "❤️", "⏱️", "🏳️‍🌈", "👍🏽")) assertEquals(icon, ok(send.replaceFirst("{", "{\"icon\":\"$icon\",")).shortcut.icon)
+    }
+
+    /** Every field has a limit of its own: one of 60,000 letters kept the phone busy for half a minute. */
+    @Test
+    fun noFieldIsLongEnoughToKeepThePhoneBusy() {
+        val long = "a".repeat(60_000)
+        fun file(id: String = "a", usual: String = "", version: String = "", viewId: String = "", key: String = "k") = files.check(
+            """{"id":"$id","name":"n","sentence":"打开设置","risk":"Edit","blanks":[{"name":"谁","usual":"$usual"}],"routes":[{"platform":"Android","app":"a.b","appVersion":"$version","steps":[
+            {"on":{"app":""},"move":{"do":"open_page","name":"设置/显示","values":{"$key":"x"}}},{"on":{"app":"a.b"},"move":{"do":"tap"},"selector":{"role":"Item","text":"x","viewId":"$viewId"}}]}]}""", Lang.Zh)
+        assertIs<ImportCheck.Ok>(file())
+        val start = TimeSource.Monotonic.markNow()
+        assertIs<ImportCheck.Bad>(file(viewId = long))
+        assertIs<ImportCheck.Bad>(file(version = long))
+        assertIs<ImportCheck.Bad>(file(key = long))
+        assertEquals("fresh", assertIs<ImportCheck.Ok>(file(id = long)).shortcut.id)
+        assertEquals("", assertIs<ImportCheck.Ok>(file(usual = long)).shortcut.blanks.single().usual)
+        assertTrue(start.elapsedNow() < 5.seconds, "${start.elapsedNow()}")
     }
 
     @Test

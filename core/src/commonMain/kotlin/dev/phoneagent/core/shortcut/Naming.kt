@@ -2,13 +2,16 @@ package dev.phoneagent.core.shortcut
 
 import dev.phoneagent.core.contract.Lang
 
+/** The first [n] characters, but never half an emoji. */
+internal fun String.cut(n: Int): String = if (length > n && this[n - 1].isHighSurrogate()) take(n - 1) else take(n)
+
 /** A short name and one emoji from the sentence alone. The name never contains what the owner filled in. */
 internal object Naming {
     private const val HOLE = "\u0000"
     private val politeZh = Regex("^(?:请|麻烦你?|帮我|帮忙|给我|我想要?|我要|能不能|可以|劳驾|顺便|现在|明天|今天|今晚|后天|一下|,|，|\\s)+")
     private val politeEn = Regex("^(?:please|can you|could you|would you|i want to|i want you to|i'd like to|help me|hey|,|\\s)+", RegexOption.IGNORE_CASE)
     private val aroundZh = Regex("(?:给|跟|和|向|对|找|告诉|提醒|通知|在|到|为|把|说|写|内容是|内容写|回复)?[:：,，\\s「“\"]*$HOLE[」”\"]*(?:分钟|小时|秒|点钟?|个|元|块|%|度)?")
-    private val aroundEn = Regex("(?:\\b(?:to|for|at|with|from|in|on|of|about|saying|that says|with the text|called|named)\\s+)?[:,\\s“\"]*$HOLE[”\"]*(?:\\s*(?:minutes?|hours?|seconds?|percent|%))?", RegexOption.IGNORE_CASE)
+    private val aroundEn = Regex("(?:\\b(?:to|for|at|with|from|in|on|of|about|saying|that says|with the text|called|named)\\s+)?[:,\\s“\"]*$HOLE(?:['’]s\\b)?[”\"]*(?:\\s*(?:minutes?|hours?|seconds?|percent|%))?", RegexOption.IGNORE_CASE)
     private val clause = Regex("[，。；！？,.;!?\\n]")
 
     fun name(template: String, lang: Lang): String {
@@ -17,9 +20,9 @@ internal object Naming {
         val bare = if (lang == Lang.Zh) flat.replace(aroundZh, " ") else flat.replace(aroundEn, " ")
         val first = bare.split(clause).map { it.replace(if (lang == Lang.Zh) politeZh else politeEn, "").replace(Regex("\\s+"), " ").trim() }
             .firstOrNull { it.length >= 2 } ?: return say.fallbackName
-        if (lang == Lang.Zh) return first.take(12)
+        if (lang == Lang.Zh) return first.cut(12)
         val words = first.split(' ').fold("") { line, w -> if (line.isEmpty()) w else if (line.length + w.length < 26) "$line $w" else return@fold line }
-        return words.take(26).replaceFirstChar { it.uppercase() }
+        return words.cut(26).replaceFirstChar { it.uppercase() }
     }
 
     private val icons = listOf(

@@ -176,7 +176,7 @@ internal class Say(private val lang: Lang) {
             "Pressed" to "Press", "Waited" to "Wait",
         )
 
-        fun short(s: String) = s.replace('\n', ' ').let { if (it.length > 40) it.take(39) + "…" else it }
+        fun short(s: String) = s.replace('\n', ' ').let { if (it.length > 40) it.cut(39) + "…" else it }
         fun role(role: Role, lang: Lang) = if (lang == Lang.Zh) role.zh else role.en
     }
 }

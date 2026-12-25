@@ -84,14 +84,18 @@ class SharedShortcutFiles(
         return ImportCheck.Ok(shortcut, steps, listOfNotNull(
             say.riskIs(risk),
             say.noRoute().takeIf { read.routes.isEmpty() },
-            say.hasLink().takeIf { strings(json.encodeToJsonElement(Shortcut.serializer(), read)).any(Personal::hasLink) },
+            say.hasLink().takeIf { strings(json.encodeToJsonElement(Shortcut.serializer(), shortcut)).any(Personal::hasLink) },
             say.triggersOff().takeIf { read.triggers.isNotEmpty() },
             say.usualRemoved().takeIf { read.blanks.any { it.usual.isNotEmpty() || !it.ask } },
             say.firstRun(),
         ))
     }
 
-    private fun riskOf(steps: List<RouteStep>, index: Int): Risk = maxOf(StepRisk.of(steps, index), policyRisk(steps[index]))
+    /** A button may say 好 and be called "send_button". The id counts as much as the words. */
+    private fun riskOf(steps: List<RouteStep>, index: Int): Risk {
+        val byId = steps.map { step -> step.copy(selector = step.selector?.copy(text = "")) }
+        return maxOf(StepRisk.of(steps, index), StepRisk.of(byId, index), policyRisk(steps[index]))
+    }
 
     /** The first thing that is wrong, in the owner's words, or null. */
     private fun problem(s: Shortcut, say: Say): String? {
@@ -113,7 +117,7 @@ class SharedShortcutFiles(
         for (r in s.routes) {
             // Pages that the phone opens by itself belong to no app that is known in advance.
             val noApp = r.app.isEmpty() && r.steps.all { it.on.app.isEmpty() }
-            if (r.steps.isEmpty() || r.steps.size > MOST_STEPS || !(noApp || isAppId(r.app))) return bad("routes")
+            if (r.steps.isEmpty() || r.steps.size > MOST_STEPS || r.appVersion.length > 60 || !(noApp || isAppId(r.app))) return bad("routes")
             r.steps.forEachIndexed { i, step ->
                 stepProblem(step)?.let { return bad("$it, ${platformName(r.platform)} ${i + 1}") }
                 val needed = riskOf(r.steps, i)
@@ -133,11 +137,12 @@ class SharedShortcutFiles(
             // Known moves, but not for a saved route: it can't ask, give up or say that it is done.
             m is Move.Ask || m is Move.HandOver || m is Move.Done || m is Move.GiveUp -> m.kind.wire
             texts.any { it.length > 300 } -> "text"
+            s != null && s.viewId.length > 150 -> "viewId"
             (step.on.landmarks.size + (step.then?.landmarks?.size ?: 0)) > 40 -> "landmarks"
             !(anywhere || m == Move.ReadList) && !isAppId(step.on.app) -> "on"
             step.then != null && !isAppId(step.then.app) -> "then"
             m is Move.OpenApp && (m.name.isBlank() || m.name.length > 60) -> "open_app"
-            m is Move.OpenPage && (m.name.isBlank() || m.name.length > 60 || m.values.size > 10) -> "open_page"
+            m is Move.OpenPage && (m.name.isBlank() || m.name.length > 60 || m.values.size > 10 || m.values.keys.any { it.length > 40 }) -> "open_page"
             m is Move.Wait && m.ms !in 0..10_000 -> "wait"
             m is Move.Scroll && m.element != 0 -> "element"
             m is Move.Drag -> m.kind.wire.takeIf { Sliders.percent(m) == null || s?.role != Role.Slider || s.text.isBlank() }
@@ -239,6 +244,8 @@ private class Cleaner(private val from: Shortcut) {
     private var s = from
 
     fun clean(): Shortcut {
+        // A line break in the sentence is fine here and refused over there.
+        s = s.copy(sentence = visible(s.sentence), goals = s.goals.map(::visible), name = visible(s.name), about = visible(s.about), author = visible(s.author))
         // What the owner filled in, wherever it was written out again.
         for (b in from.blanks.sortedByDescending { it.usual.length }) if (b.usual.isNotBlank()) hide(b.usual.trim(), b.name)
         // Blanks the owner turned back into words: typed or tapped texts that stand in the sentence.
@@ -250,20 +257,24 @@ private class Cleaner(private val from: Shortcut) {
         // Whatever still looks like a name, a message or a number.
         for (n in 1..MOST_FINDS) {
             val f = Personal.find(s.sentence) ?: break
-            hide(f.words, newBlank(f.kind, when (f.what) {
+            val blank = newBlank(f.kind, when (f.what) {
                 Personal.What.Who -> say.who
                 Personal.What.Message -> say.words
                 Personal.What.Digits -> say.digits
                 Personal.What.Email -> say.email
                 Personal.What.Link -> say.link
-            }))
+            })
+            if (f.tail) s = s.copy(sentence = cutTail(s.sentence, f.words, blank))
+            for (words in f.words.split('\u0000').map(Words::core)) if (words.any { it.isLetterOrDigit() } && (words.length > 1 || !f.tail)) hide(words, blank)
         }
         val shown = blanks.map { b ->
             val choices = b.choices.takeIf { all -> all.all { UiWords.only(it, s.sentence) || Words.isNumeric(it) && it.length < 5 } }.orEmpty()
             Blank(b.name, if (b.kind == BlankKind.Choice && choices.isEmpty()) BlankKind.Text else b.kind, choices = choices)
         }
         val routes = s.routes.mapNotNull(::route)
-        val name = s.name.takeIf { !Personal.hasLongNumber(it) && it.isNotBlank() } ?: Naming.name(s.sentence, s.lang)
+        // A name that was only the beginning of the sentence may end in the middle of 欧阳娜娜, so it is made again.
+        val isOwn = from.name.isNotBlank() && from.name != Naming.name(from.sentence, from.lang)
+        val name = s.name.takeIf { isOwn && isImpersonal(it) } ?: Naming.name(s.sentence, s.lang)
         return Shortcut(
             id = "shared", name = name, icon = s.icon, sentence = s.sentence, lang = s.lang,
             blanks = shown.filter { b -> used(routes).any { it == b.name } },
@@ -271,9 +282,27 @@ private class Cleaner(private val from: Shortcut) {
             goals = s.goals.takeIf { all -> all.all(::isPublic) }.orEmpty(),
             routes = routes,
             risk = s.risk,
-            about = s.about.takeIf { !Personal.hasLongNumber(it) }.orEmpty(),
+            about = s.about.takeIf(::isImpersonal).orEmpty(),
             author = s.author,
         )
+    }
+
+    private fun visible(text: String) = if (!SharedShortcutFiles.hidesSomething(text)) text else
+        text.replace(Regex("\\s+"), " ").let { t -> if (SharedShortcutFiles.hidesSomething(t)) t.filter { it.code < 0x2000 && !it.isISOControl() || it.isLetterOrDigit() || it in "，。！？、：；「」“”‘’（）《》…—" } else t }.trim()
+
+    private fun isImpersonal(text: String) = text.isNotBlank() && !Personal.hasLongNumber(text) && Personal.find(Blanks.escape(text)) == null
+
+    /** Puts one blank in place of [tail], the end of the sentence. Every blank inside [tail] is one zero character. */
+    private fun cutTail(template: String, tail: String, blank: String): String {
+        var left = tail.length
+        val kept = pieces(template).toMutableList()
+        while (left > 0 && kept.isNotEmpty()) {
+            val last = kept.removeAt(kept.lastIndex)
+            if (last is Piece.Plain && last.text.length > left) kept += Piece.Plain(last.text.dropLast(left))
+            left -= if (last is Piece.Plain) last.text.length else 1
+        }
+        val quote = (kept.lastOrNull() as? Piece.Plain)?.text?.lastOrNull()?.let { mapOf('「' to "」", '“' to "”", '"' to "\"")[it] }
+        return rebuild(kept + Piece.Hole(blank) + listOfNotNull(quote?.let(Piece::Plain)))
     }
 
     private fun used(routes: List<Route>) = (listOf(s.sentence) + s.goals + routes.flatMap { r -> r.steps.flatMap { it.templates() } }).flatMap { Blanks.names(it) }.toSet()
@@ -310,27 +339,33 @@ private class Cleaner(private val from: Shortcut) {
             .filter { (words, _) -> words.length >= 2 && !UiWords.only(words) }
     }
 
-    private fun isPublic(text: String) = UiWords.only(text, s.sentence)
+    private fun isPublic(text: String) = UiWords.only(text, s.sentence) && !SharedShortcutFiles.hidesSomething(text)
 
     private fun route(r: Route): Route? {
-        val steps = r.steps.map { step(it) ?: return null }
+        val steps = r.steps.mapIndexed { i, it -> step(it, r.steps.getOrNull(i + 1)) ?: return null }
         return Route(r.platform, r.app, r.appVersion, steps)
     }
 
-    private fun step(step: RouteStep): RouteStep? {
+    private fun step(step: RouteStep, next: RouteStep?): RouteStep? {
         val move = when (val m = step.move) {
             is Move.Tap -> Move.Tap(target = m.target.takeIf { it == Say.ON || it == Say.OFF }.orEmpty())
             is Move.Hold -> Move.Hold()
             is Move.Type -> if (isPublic(m.text)) Move.Type(text = m.text) else return null
             is Move.OpenPage -> if (m.values.values.all(::isPublic)) m else return null
             is Move.Scroll -> Move.Scroll(m.direction)
+            // An icon on the home screen may be a person. The id of the app behind it says the same to a phone.
+            is Move.OpenApp -> if (isPublic(m.name)) m else Move.OpenApp((next?.on?.app.orEmpty().ifEmpty { step.then?.app.orEmpty() }).ifEmpty { return null })
             else -> m
         }
         val selector = step.selector?.let { sel ->
             val id = sel.viewId.takeIf { viewId.matches(it) }.orEmpty()
             val text = sel.text.takeIf(::isPublic).orEmpty()
-            if (text.isEmpty() && id.isEmpty() && move !is Move.Scroll) return null
-            Selector(sel.role, text, id, sel.near.takeIf(::isPublic).orEmpty(), sel.nth, sel.at?.let { Point(short(it.x), short(it.y)) })
+            // The rows of a list share one id. Without its words a row is any row.
+            if (text.isEmpty() && (id.isEmpty() || sel.role == Role.Item && sel.text.isNotEmpty()) && move !is Move.Scroll) return null
+            val near = sel.near.takeIf(::isPublic).orEmpty()
+            // The third 删除 button was the third one on that list only.
+            val moved = near != sel.near || text != sel.text
+            Selector(sel.role, text, id, near, if (moved) 0 else sel.nth, sel.at?.takeIf { !moved }?.let { Point(short(it.x), short(it.y)) })
         }
         return RouteStep(mark(step.on), move, selector, step.then?.let(::mark))
     }
@@ -339,11 +374,11 @@ private class Cleaner(private val from: Shortcut) {
 
     /** The walker compares only what is left: a page without a saved title may have any. */
     private fun mark(m: PageMark) = PageMark(m.app, m.title.takeIf(::isPublic).orEmpty(), m.landmarks.filter {
-        if (it.startsWith("id:")) viewId.matches(it) else UiWords.only(it, s.sentence, glued = true)
+        !SharedShortcutFiles.hidesSomething(it) && if (it.startsWith("id:")) viewId.matches(it) else UiWords.only(it, s.sentence, glued = true)
     })
 
     private companion object {
-        const val MOST_FINDS = 8
+        const val MOST_FINDS = 60
         /** Ids are chosen by the maker of the app. A long number in one may be the id of a contact. */
         val viewId = Regex("(?!.*[0-9]{4})[A-Za-z0-9_.:/-]{1,150}")
     }
