@@ -68,7 +68,6 @@ fun ShortcutScreen(
         },
         bottom = {
             Column {
-                if (asked.isNotEmpty()) Note(stringResource(Res.string.run_fill), Modifier.padding(start = 4.dp, bottom = 12.dp))
                 BigKey(stringResource(Res.string.run), Modifier.fillMaxWidth()) {
                     if (missing.isNotEmpty()) notices.show(Notice(missingText))
                     else onRun(asked.associate { it.name to values.getValue(it.name).trim() })
@@ -84,7 +83,8 @@ fun ShortcutScreen(
             if (blank.asked) SlotInput(blank, values[name].orEmpty()) { values[name] = it }
             else Text(blank.usual, color = tone.text, style = type.sentence)
         }
-        Note(lastRunText(shortcut.route(platform)), Modifier.padding(top = 18.dp))
+        if (asked.isNotEmpty()) Note(stringResource(Res.string.run_fill), Modifier.padding(top = 14.dp))
+        Note(lastRunText(shortcut.route(platform)), Modifier.padding(top = if (asked.isEmpty()) 14.dp else 2.dp))
 
         SectionTitle(stringResource(Res.string.start_title))
         Group { StartRows(platform, shortcut.blanks, shortcut.triggers, onTriggers) }

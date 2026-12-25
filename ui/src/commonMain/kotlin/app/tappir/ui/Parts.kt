@@ -221,7 +221,7 @@ fun Page(
             // The page pales towards the controls at its end. Inside the source, so that the glass shows it as well.
             if (bottom != null && scroll.canScrollForward) Box(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { below.toDp() } + 36.dp)
-                    .background(Brush.verticalGradient(0f to tone.back.copy(alpha = 0f), .45f to tone.back.copy(alpha = .8f), 1f to tone.back.copy(alpha = .94f))),
+                    .background(Brush.verticalGradient(0f to tone.back.copy(alpha = 0f), .32f to tone.back.copy(alpha = .88f), 1f to tone.back.copy(alpha = .96f))),
             )
         }
         CompositionLocalProvider(LocalSource provides source) {
