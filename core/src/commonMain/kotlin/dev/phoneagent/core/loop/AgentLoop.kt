@@ -424,7 +424,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val touched = passage.touch == Touch.Sent || passage.touch == Touch.Unsure
         val opened = if (touched && move is Move.OpenPage) move.values.filterValues { it.isNotBlank() } else emptyMap()
         // "Set an alarm" acts at once, often without anything to see. "Write a message" only opens filled in.
-        val direct = opened.isNotEmpty() && acts(move) && (if (change.nothing) passage.touch == Touch.Sent else !waits(after, opened.values))
+        val direct = opened.isNotEmpty() && acts(move) && after.elements.none { holds(it, opened.values) } &&
+            (if (change.nothing) passage.touch == Touch.Sent else after.elements.none { it.number > 0 && !it.canType && finishes(it.text) })
         val worked = touched && (!change.nothing || direct)
         // A message without a visible effect may still have gone out. That is not a failure to be tried again.
         val sure = !touched || worked || passage.touch == Touch.Sent && !serious
@@ -443,7 +444,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         }
         val trace = if (worked) Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(after)) else null
         val app = if (move is Move.OpenApp || move is Move.OpenPage) after.app else pending.app
-        val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = passage.risk, trace = trace)
+        val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = if (direct) maxOf(passage.risk, pageRisk(move)) else passage.risk, trace = trace)
 
         val sent = wentOut(change)
         val late = sent.isNotEmpty() && move is Move.Wait
@@ -471,12 +472,11 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
     }
 
     /** A direct page that does more than show something. */
-    private fun acts(move: Move) = move is Move.OpenPage && (parts.pages().firstOrNull { it.name == move.name }?.risk ?: Risk.Look) > Risk.Look
+    private fun acts(move: Move) = pageRisk(move) > Risk.Look
 
-    /** A page that came up filled in and still needs its last button. */
-    private fun waits(page: Screen, values: Collection<String>) =
-        page.elements.any { holds(it, values) || it.number > 0 && !it.canType && finishes(it.text) }
+    private fun pageRisk(move: Move) = if (move is Move.OpenPage) parts.pages().firstOrNull { it.name == move.name }?.risk ?: Risk.Look else Risk.Look
 
+    /** A field that came up filled in and still waits for the last button. */
     private fun holds(e: Element, values: Collection<String>) = e.canType && !isSearch(e) && e.content.isNotBlank() && values.any { same(it, e.content) }
 
     /** Drafts of the app in front. A field that is still there and says something else no longer holds one. */
@@ -616,9 +616,17 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         }
         val last = task.log.lastOrNull { !it.sure && it.did == words.did(move, element) }
         // Something else was typed since, so pressing 保存 once more is no repeat.
-        val other = last != null && task.log.any { it.step > last.step && it.worked && it.move is Move.Type }
+        fun typed(from: Int, until: Int) = task.log.filter { it.step in from..until && it.worked }.mapNotNull { (it.move as? Move.Type)?.text }
+        val other = last != null && typed(last.step + 1, step).any { new -> typed(0, last.step).none { same(it, new) } }
         val sends = last != null && (last.risk >= Risk.ReachOut || move == Move.Enter || handsIn(move, element) && !other || acts(move))
         if (last != null && sends && "again ${last.step}" !in questioned) {
+            // It may have gone through while the model was thinking. Then there is nothing to ask.
+            if (questioned.add("looked ${last.step}")) {
+                val seen = screen.fingerprint
+                outdated = true
+                lookAgain()
+                if (screen.fingerprint != seen) return refuse(move, element, words.unsureStep(last.step))
+            }
             questioned += "again ${last.step}"
             val answer = askOwner(Move.Ask(words.sureAgain(last.did), listOf(words.again, words.better)))
             if (!words.agrees(answer, words.again)) {

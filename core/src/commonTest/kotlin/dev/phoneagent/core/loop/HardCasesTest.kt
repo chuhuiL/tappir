@@ -1,14 +1,16 @@
 package dev.phoneagent.core.loop
 
 import dev.phoneagent.core.contract.*
+import dev.phoneagent.core.fake.FakeFiles
 import dev.phoneagent.core.fake.FakePage
 import dev.phoneagent.core.fake.row
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.withTimeout
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -101,6 +103,18 @@ class HardCasesTest {
     }
 
     @Test
+    fun openingTheSameFilledInPageAgainStillHasNotSentAnything() = runTest {
+        val chat = Chat().apply { draft = "我晚点到家" }
+        val rig = Rig(this, chat.page)
+        rig.pages = listOf(write)
+        // The page is in front already, so nothing changes.
+        val brain = ScriptedBrain(true, say(Move.OpenPage("信息/写短信", mapOf("number" to "13900001111", "text" to "我晚点到家"))), tap("发送"), say(Move.Done("发好了")))
+        rig.run(brain, "给 13900001111 发短信说我晚点到家")
+        assertTrue(brain.inputs[1].task.submitted.isEmpty())
+        assertEquals(listOf("我晚点到家"), chat.sent)
+    }
+
+    @Test
     fun anAlarmPageThatWaitsForSaveIsNotDoneYet() = runTest {
         var saved = 0
         val rig = Rig(this, plain)
@@ -182,6 +196,45 @@ class HardCasesTest {
         rig.run(ScriptedBrain(true, type("姓名", "赵敏"), tap("保存"), tap("保存"), say(Move.GiveUp("够了"))), "把赵敏加到通讯录")
         assertEquals(listOf("赵敏"), saved)
         assertEquals(1, rig.owner.questions.size)
+    }
+
+    @Test
+    fun theOwnerIsNotAskedWhenTheSaveWentThroughMeanwhile() = runTest {
+        var name = ""
+        val saved = mutableListOf<String>()
+        val rig = Rig(this, plain)
+        rig.phone.show(FakePage("contacts", "通讯录", "新建联系人", { listOf(row(1, name, NodeKind.Input, hint = "姓名"), button(2, "保存")) }) { m, n ->
+            if (m is Move.Type) name = m.text
+            if (n?.text == "保存") saved += name
+        })
+        val done = page("赵敏", row(1, "赵敏", NodeKind.Text), app = "contacts", appName = "通讯录")
+        val brain = ScriptedBrain(true, type("姓名", "赵敏"), tap("保存"), { rig.phone.show(done); tap("保存")(it) }, say(Move.Done("加好了")))
+        val end = rig.run(brain, "把赵敏加到通讯录")!!
+        assertEquals(listOf("赵敏"), saved)
+        assertTrue(rig.owner.questions.isEmpty(), "${rig.owner.questions}")
+        assertEquals("通讯录 · 赵敏", brain.inputs[3].screen.title.replace("信息", "通讯录"))
+        assertEquals(1, end.task.submitted.size)
+    }
+
+    @Test
+    fun aSaveThatACrashCutOffIsNotRepeatedWithoutAsking() = runTest {
+        for ((second, questions) in listOf("赵敏" to 1, "李强" to 0)) {
+            var name = ""
+            val saved = mutableListOf<String>()
+            val rig = Rig(this, FakePage("contacts", "通讯录", "新建联系人", { listOf(row(1, name, NodeKind.Input, hint = "姓名"), button(2, "保存")) }) { m, n ->
+                if (m is Move.Type) name = m.text
+                if (n?.text == "保存") { saved += name; name = "" }
+            })
+            rig.owner.answers += "先别"
+            val log = listOf(
+                LogLine(1, Move.Type(1, "赵敏"), "在「姓名」里输入「赵敏」", "", "contacts", risk = Risk.Edit),
+                LogLine(2, Move.Tap(2, target = "保存"), "点「保存」", "", "contacts", sure = false),
+            )
+            val task = TaskRecord("t", "把赵敏和李强加到通讯录", Lang.Zh, 0, log = log, typed = mapOf("姓名" to "赵敏"))
+            rig.run(ScriptedBrain(true, type("姓名", second), tap("保存"), say(Move.GiveUp("够了"))), task = task)
+            assertEquals(questions, rig.owner.questions.size, second)
+            assertEquals(if (questions == 0) listOf(second) else emptyList(), saved)
+        }
     }
 
     @Test
@@ -372,4 +425,60 @@ class HardCasesTest {
         advanceTimeBy(1_000)
         assertTrue("第一件" in rig.state.openQuestion!!.text)
     }
+
+    @Test
+    fun whateverTheOwnerPressesNothingHangsAndNothingMovesAfterAStop() = runTest {
+        repeat(300) { seed ->
+            val random = Random(seed)
+            val chat = Chat()
+            val files = FakeFiles()
+            val rig = RunnerRig(this, chat.page, files) {
+                ScriptedBrain(true, { input ->
+                    delay(random.nextLong(900))
+                    when (random.nextInt(9)) {
+                        0 -> throw BrainFailure(BrainFailure.Kind.Network, "offline")
+                        1 -> StepAnswer(moves = listOf(Move.Ask("发给谁？${random.nextInt(3)}", listOf("妈妈"))))
+                        2 -> StepAnswer(moves = listOf(Move.HandOver("登录")))
+                        3 -> StepAnswer(moves = listOf(Move.Done("发好了")))
+                        4 -> StepAnswer(moves = listOf(Move.Back, Move.Wait(300)))
+                        else -> if (chat.draft == "") type("短信内容", "我晚点到家")(input) else tap("发送")(input)
+                    }
+                })
+            }
+            rig.shortcuts.save(shortcut)
+            rig.walk = { _, t, gate, onStep ->
+                val screen = FakeReader().read(gate.look(false), Lang.Zh)
+                onStep(t, "正在返回")
+                if (gate.pass(Move.Back, screen, t, Lang.Zh) == Passage.Interrupted) Walk.Ended(t, Ending.Stopped("停了。"))
+                else if (random.nextBoolean()) Walk.Finished(t) else Walk.Lost(t, 0, "")
+            }
+            var quiet = -1 // the number of moves when it was stopped
+            repeat(40) { round ->
+                advanceTimeBy(random.nextLong(1_500))
+                runCurrent()
+                val s = rig.state
+                val at = "seed $seed round $round: $s"
+                val open = listOfNotNull(s.question, s.openQuestion, s.handOver).size
+                assertEquals(if (s.phase == Phase.Asking || s.phase == Phase.HandedOver) 1 else 0, open, at)
+                assertEquals(s.phase == Phase.Finished, s.ending != null, at)
+                if (quiet >= 0) assertEquals(quiet, rig.phone.moves.size, "moved after a stop, $at")
+                when (random.nextInt(12)) {
+                    0 -> { rig.runner.start("给妈妈发短信说我晚点到家"); chat.sent.clear(); quiet = -1 }
+                    1 -> { rig.runner.runShortcut("s"); chat.sent.clear(); quiet = -1 }
+                    2 -> { rig.runner.stop(); quiet = rig.phone.moves.size }
+                    3 -> { rig.runner.ownerTouched(); if (random.nextBoolean()) chat.draft = "" }
+                    4 -> { rig.runner.phoneLocked(); quiet = rig.phone.moves.size }
+                    5 -> { rig.runner.dismiss(); rig.runner.offerUnfinished(); chat.sent.clear(); quiet = -1 }
+                    6 -> rig.runner.reply(Reply.HandedBack(random.nextBoolean()))
+                    7 -> rig.runner.reply(Reply.Say(listOf("接着做", "算了", "继续").random(random)))
+                    else -> s.question?.let { rig.runner.reply(Reply.Approve(it.id, random.nextInt(4) > 0)) }
+                }
+                assertTrue(chat.sent.size <= 1, "sent twice, $at")
+            }
+            advanceUntilIdle()
+            assertTrue(rig.state.phase == Phase.Idle || rig.state.phase == Phase.Finished, "seed $seed hangs: ${rig.state}")
+        }
+    }
+
+    private val shortcut = Shortcut(id = "s", name = "返回", sentence = "返回", routes = listOf(Route(Platform.Android, "sms", steps = listOf(RouteStep(PageMark("sms"), Move.Back)), lastGoodMs = 1)))
 }

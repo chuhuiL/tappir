@@ -217,15 +217,16 @@ internal class Words(val lang: Lang) {
         return "$${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
     }
 
-    /** "继续", "好的", "yes". Anything else is a no. */
+    /** "继续", "好啊", "yes please". Anything else is a no. */
     fun agrees(answer: String?, choice: String): Boolean {
-        val a = answer?.filter { it.isLetterOrDigit() }?.lowercase() ?: return false
-        return a == choice.filter { it.isLetterOrDigit() }.lowercase() || a in YES
+        fun plain(s: String) = s.filter { it.isLetterOrDigit() }.lowercase().removeSuffix("please").trimEnd { it in "吧啊呀哦嘛的" }
+        val a = plain(answer ?: return false)
+        return a.isNotEmpty() && (a == plain(choice) || a in YES)
     }
 
     private companion object {
         val DAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
         val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
-        val YES = setOf("是", "是的", "好", "好的", "对", "对的", "行", "可以", "嗯", "继续", "要", "没问题", "yes", "yeah", "yep", "ok", "okay", "sure", "goahead", "goon", "continue")
+        val YES = setOf("是", "好", "对", "行", "可以", "嗯", "嗯嗯", "继续", "要", "没问题", "yes", "yeah", "yep", "ok", "okay", "sure", "goahead", "goon", "continue")
     }
 }
