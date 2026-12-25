@@ -61,6 +61,7 @@ class HardCasesTest {
         // On the morning of the 25th these were read as "today".
         assertEquals(null, last("下单时间：2026-12-24 10:00", "预计明天14:00送达", now = "2026-12-25T08:00"))
         assertEquals(null, last("上次复查：12月24日", "明天下午3点复诊", now = "2026-12-25T08:00"))
+        assertEquals(null, last("2026-12-24 20:10 已揽收", "预计明天18:00前送达", now = "2026-12-25T08:00"))
         assertEquals("2026-12-26T14:00", last("下单时间：2026-12-25 07:00", "预计明天14:00送达", now = "2026-12-25T08:00"))
     }
 
@@ -126,6 +127,8 @@ class HardCasesTest {
         fun wants(title: String, start: String) = ScriptedBrain(items(item("event", "title" to title, "date" to "12月28日", "start" to start)))
         assertEquals(emptyList(), events("12月28日14:00的例会取消", brain = wants("例会", "14:00")))
         assertEquals(emptyList(), events("牙科预约", "12月28日 14:00", "已取消", brain = wants("牙科预约", "14:00")))
+        assertEquals(1, events("取消健身卡 12月28日 14:00", brain = wants("取消健身卡", "14:00")).size)
+        assertEquals(listOf<Pair<String?, String?>>("新时间" to "2026-12-29T15:00"), events("会议已改期", "原时间 12月28日 14:00", "新时间 12月29日 15:00"))
         assertEquals(1, events("您预约的12月28日14:00洗牙，如需取消请提前联系", brain = wants("洗牙", "14:00")).size)
         assertEquals(1, events("音乐会 12月28日 14:00", "开演前可免费取消", brain = wants("音乐会", "14:00")).size)
     }
@@ -218,7 +221,7 @@ class HardCasesTest {
         val greedy = ScriptedBrain("""{"pairs":[{"field":1,"detail":1}]}""")
         for (label in listOf(
             "请输入手机收到的6位数字", "手机短信验证", "Enter the 6-digit number we sent to your phone", "输入发送到您邮箱的6位数字", "请输入6位数字", "短信验证",
-            "Name on card", "Card", "Valid thru", "Security number", "Token",
+            "Name on card", "Card", "Valid thru", "Security number", "Token", "Authenticator", "Secret answer",
         )) assertEquals(emptyList(), DetailsFill().plan(screenOf(field(label)), listOf(phone, mail), greedy).moves, label)
         for (label in listOf("验证手机号", "请输入11位手机号")) assertEquals(1, DetailsFill().plan(screenOf(field(label)), listOf(phone, mail), null).moves.size, label)
     }
@@ -234,6 +237,12 @@ class HardCasesTest {
     }
 
     @Test
+    fun theKindOfInvoiceIsNotItsTitle() = runTest {
+        val company = Detail("1", "公司名称", "杭州某某科技有限公司", "发票")
+        assertEquals(listOf("发票抬头"), DetailsFill().plan(screenOf(field("抬头类型"), field("发票抬头")), listOf(company), null).fills.map { it.field })
+    }
+
+    @Test
     fun ourPhoneIsNotTheOneToCallInAnEmergency() = runTest {
         val mine = listOf(Detail("1", "姓名", "李雷"), Detail("2", "手机号", "13800138000"))
         val plan = DetailsFill().plan(screenOf(field("姓名"), text("紧急联系人", Role.Title), field("联系人"), field("电话"), text("其他", Role.Title), field("手机")), mine, ScriptedBrain("""{"pairs":[{"field":1,"detail":1}]}"""))
@@ -243,6 +252,12 @@ class HardCasesTest {
         val parcel = DetailsFill().plan(screenOf(text("寄件人", Role.Title), field("姓名"), text("收件人", Role.Title), field("姓名")), mine, null)
         assertEquals(emptyList(), parcel.moves)
         assertEquals(listOf(listOf(mine[0]), listOf(mine[0])), parcel.left.map { it.choices })
+    }
+
+    @Test
+    fun aModelThatThinksAloudIsStillUnderstood() = runTest {
+        val brain = ScriptedBrain("<think>Is it {\"items\":[]}?</think>\n" + items(item("event", "title" to "聚会", "date" to "12月31日", "start" to "19:30")))
+        assertEquals(listOf<Pair<String?, String?>>("聚会" to "2026-12-31T19:30"), events("聚会", "12月31日", "19:30", brain = brain))
     }
 
     // ---- Pages made to hurt

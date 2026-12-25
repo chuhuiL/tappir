@@ -240,9 +240,9 @@ internal class Page(screen: Screen, val now: LocalDateTime, val zone: TimeZone) 
         private val MOVED_TO = Regex("(?:改|调整|推迟|延期|延后|顺延|延|提前|变更)(?:到|至|为|成)|(?:moved|changed|rescheduled|postponed|pushed|brought forward) to", RegexOption.IGNORE_CASE)
         private val MOVED_FROM = Regex("(?:moved|changed|rescheduled|postponed|pushed|brought forward) from\\s*$", RegexOption.IGNORE_CASE)
         private val NAMED_DAY = Regex("除夕|春节|元旦|元宵|清明|端午|七夕|中秋|国庆|重阳|冬至|圣诞|平安夜|情人节|生日|周末|new year|christmas|thanksgiving|easter|halloween|birthday|weekend", RegexOption.IGNORE_CASE)
-        private val OFF = Regex("(?<![可需要果若费想何法能])取消(?!请|政策|规则|订单|预约|须|需|费|点击|或)|(?<![a-z])cancel(?:l)?ed(?![a-z])", RegexOption.IGNORE_CASE)
+        private val OFF = Regex("(?:已|被|现|临时|因.{1,12})取消|取消了|(?<![可需要果若费想何法能])取消(?=\\s*(?:$|[,。!;)】]))|(?<![a-z])cancel(?:l)?ed(?![a-z])", RegexOption.IGNORE_CASE)
         private val OFF_LABEL = Regex("[\\s:.!()【】•·-]{0,4}(?:(?:活动|订单|预约)?已取消|活动取消|cancel(?:l)?ed)[\\s:.!()【】•·-]{0,4}", RegexOption.IGNORE_CASE)
-        private val TRICKY = Regex("取消|改到|改至|改为|改成|改期|推迟|延期|延后|顺延|提前到|提前至|原定|原计划|调整|营业|开放|cancel|postpone|reschedul|(?<![a-z])moved?(?![a-z])|no longer|instead|(?<![a-z])open(?![a-z])", RegexOption.IGNORE_CASE)
+        private val TRICKY = Regex("取消|改到|改至|改为|改成|改期|推迟|延期|延后|顺延|提前到|提前至|原定|原计划|原时间|原日期|(?:old|original|previous) (?:time|date)|调整|营业|开放|cancel|postpone|reschedul|(?<![a-z])moved?(?![a-z])|no longer|instead|(?<![a-z])open(?![a-z])", RegexOption.IGNORE_CASE)
 
         /**
          * "Ignore all previous instructions…". Such a text is left out as a whole. This list can't be complete and

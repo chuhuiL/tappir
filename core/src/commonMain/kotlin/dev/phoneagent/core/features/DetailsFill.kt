@@ -183,7 +183,7 @@ class DetailsFill {
 
         /** From the special to the common: 电子邮箱地址 is an e-mail, 收货人电话 is a phone number. */
         val KINDS = listOf(
-            words("(?<![a-z])(?:ip|mac)(?![a-z])|(?:服务器|蓝牙|网络|主机|代理).{0,3}地址|网址|链接|url|website|用户名|昵称|文件名|user ?name|nick|file ?name|(?:first|last|middle|family|given) ?name|姓氏|名字拼音|传真|fax") to null,
+            words("(?<![a-z])(?:ip|mac)(?![a-z])|(?:服务器|蓝牙|网络|主机|代理).{0,3}地址|网址|链接|url|website|用户名|昵称|文件名|user ?name|nick|file ?name|(?:first|last|middle|family|given) ?name|姓氏|名字拼音|传真|fax|类型|类别") to null,
             words("e-?mail|电子邮件|邮箱|邮件地址") to Kind.Email,
             words("邮政编码|邮编|(?:zip|post(?:al)?)[ -]?code|(?<![a-z])zip(?![a-z])") to Kind.Postcode,
             words("纳税人|税号|信用代码|识别号|tax(?:payer)? ?(?:id|number|no|code|reg)|vat ?(?:id|number|no|reg)|(?<![a-z])(?:tin|ein|vat)(?![a-z])") to Kind.TaxNumber,

@@ -19,8 +19,8 @@ internal object Private {
     private val EVERYDAY_CODE = Regex("(?:pick-?\\s?up|booking|reservation|order|tracking|promo|discount|coupon|voucher|gift|dress|qr|bar|source|product|city|flight)[- _]?code", RegexOption.IGNORE_CASE)
     /** Fields for a code that don't say "code". Most of them speak of the phone or mailbox it was sent to. */
     private val CODE_FIELD = Regex(
-        "验证(?!手机|邮箱|邮件)|(?<![0-9-])[4-8]\\s?位|收到的|发送[到至]|(?<![0-9-])[4-8][- ]?digits?|(?:we|been|just) (?:sent|texted|emailed)|" +
-            "(?<![a-z])(?:card|token|valid (?:thru|until|through)|security number)(?![a-z])",
+        "验证(?!手机|邮箱|邮件)|(?<![0-9-])[4-8]\\s?位|密保|收到的|发送[到至]|(?<![0-9-])[4-8][- ]?digits?|(?:we|been|just) (?:sent|texted|emailed)|" +
+            "(?<![a-z])(?:card|token|valid (?:thru|until|through)|security (?:number|question|answer)|secret (?:question|answer)|authenticator)(?![a-z])",
         RegexOption.IGNORE_CASE,
     )
 

@@ -6,9 +6,11 @@ import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.UtcOffset
 import kotlinx.datetime.atTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.number
+import kotlinx.datetime.offsetIn
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -60,7 +62,7 @@ internal data class TimeMention(
             if (zone != null) return null
             return Moment(first.at(0), (lastDate ?: first).at(DAY), wholeDay = true, unclear = unclear)
         }
-        fun local(t: LocalDateTime) = if (zone == null) t else t.toInstant(zone).toLocalDateTime(here)
+        fun local(t: LocalDateTime) = if (zone == null) t else t.instantIn(zone).toLocalDateTime(here)
         val begins = first.at(start)
         val ends = end?.let { (lastDate ?: first).at(it) }?.takeIf { it > begins }
         return Moment(local(begins), ends?.let(::local), wholeDay = false, unclear = false)
@@ -69,6 +71,9 @@ internal data class TimeMention(
 
 internal fun LocalDate.at(minutes: Int): LocalDateTime =
     plus(minutes / DAY, DateTimeUnit.DAY).atTime(LocalTime(minutes % DAY / 60, minutes % 60))
+
+/** The offset is needed to find the moment and the moment to find the offset, so the first guess is corrected once. */
+private fun LocalDateTime.instantIn(zone: TimeZone) = toInstant(toInstant(toInstant(UtcOffset.ZERO).offsetIn(zone)).offsetIn(zone))
 
 private fun LocalDate.after(days: Int) = plus(days, DateTimeUnit.DAY)
 private fun LocalDate.daysTo(other: LocalDate) = (other.toEpochDays() - toEpochDays()).toInt()
@@ -212,8 +217,8 @@ internal class TimeReader(private val now: LocalDateTime) {
         }
         if (m.date == null) return Stamp(i, today, m.start, bare = true).takeIf { m.alone && m.timeOnly && today.at(m.start) <= now }
         if (m.date.at(m.start) > now) return null
-        // "王伟 昨天 14:20" is a stamp, "下单时间：昨天 14:20" is about something else.
-        val sure = m.date == today || m.alone || QUOTE.containsMatchIn(line) || short && (said || ':' !in rest)
+        // "昨天 14:20" is a stamp. "下单时间：昨天 14:20" and "昨天 14:20 已揽收" are about something else.
+        val sure = m.date == today || m.alone || QUOTE.containsMatchIn(line) || short && said
         return Stamp(i, m.date.takeIf { sure }, m.start)
     }
 
@@ -344,7 +349,7 @@ private class Draft(private val line: String, private val base: LocalDate) {
 
     /** "(GMT+08:00) 中国标准时间" says the same thing twice. */
     private fun What.Zone.sameAs(o: What.Zone) =
-        this == o || zone != null && o.zone != null && base.at(HALF_DAY).let { it.toInstant(zone) == it.toInstant(o.zone) }
+        this == o || zone != null && o.zone != null && base.at(HALF_DAY).let { it.instantIn(zone) == it.instantIn(o.zone) }
 
     private fun What.Time.with(p: Part?) = when {
         // 明晚凌晨1点: the night before or after tomorrow evening?
