@@ -182,6 +182,9 @@
     <string name="settings_pill">While it works, {pill} the floating Stop button.</string>
     <string name="settings_pill_on">show</string>
     <string name="settings_pill_off">hide</string>
+    <string name="settings_glow">While it has the phone, the edges of the screen {glow}.</string>
+    <string name="settings_glow_on">glow</string>
+    <string name="settings_glow_off">stay dark</string>
     <string name="settings_details_note">For forms, kept on this phone</string>
     <string name="settings_needs">What it needs</string>
     <string name="settings_about">Open source, Apache-2.0. There is no server of ours. An independent project, not connected with Google, Apple or any phone maker.</string>

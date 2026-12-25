@@ -44,6 +44,8 @@ data class Settings(
     val taskLimit: Long? = 500_000,
     val dayLimit: Long? = 3_000_000,
     val pill: Boolean = true,
+    /** The light around the screen while it has the phone. Android only. */
+    val glow: Boolean = true,
     val setupDone: Boolean = false,
 )
 

@@ -27,8 +27,11 @@ object PhoneControl {
 }
 
 interface OwnWindows {
-    /** Where they are now, in display pixels, also the ones that let touches through. */
+    /** Where they are now and take touches, in display pixels. Called from any thread. */
     fun areas(): List<Rect>
+
+    /** Where else something of ours would be on a picture: light that lets touches through. Called from any thread. */
+    fun lights(): List<Rect> = emptyList()
 
     /** Runs [block] while they are neither visible nor touchable. Called from any thread. */
     suspend fun <T> outOfTheWay(block: suspend () -> T): T

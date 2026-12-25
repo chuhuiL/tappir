@@ -43,13 +43,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Our windows over other apps: the pill, and one card at the bottom. They hang on the accessibility service, so the
+ * Our windows over other apps: the pill, one card at the bottom, and the [Glow] at the edges. They hang on the accessibility service, so the
  * app needs no "display over other apps" permission. None of them covers the whole screen, ever: the owner's finger
  * must always reach the phone. Main thread only, where nothing else is said.
  */
@@ -75,6 +76,7 @@ class Overlays(
 
     private var pill: Window<PillView>? = null
     private var card: Window<FingerOnly>? = null
+    @Volatile private var glow: Glow? = null
     private var shownCard: Card? = null
 
     /** A card the owner opened. Cards of the agent come first. */
@@ -169,8 +171,10 @@ class Overlays(
     private fun close() {
         pill?.remove()
         card?.remove()
+        glow?.close()
         pill = null
         card = null
+        glow = null
         shownCard = null
         dragFrom = null
     }
@@ -187,6 +191,8 @@ class Overlays(
         if (ownScreen.value || (sheet.value && !state.phase.working)) return close()
         showCard(host, state)
         showPill(host, state)
+        val mood = if (headsUp.value != null) GlowMood.Waiting else glowOf(state)
+        if (settings.value.glow) (glow ?: Glow(host).also { glow = it }).show(mood) else glow?.close()
     }
 
     // --- pill
@@ -334,12 +340,14 @@ class Overlays(
         }
     }
 
-    /** Where our windows are now, in display pixels. */
+    /** Where our windows are now, in display pixels. The light is not among them: it is in nobody's way. */
     fun areas(): List<Rect> = listOfNotNull(pill?.root, card?.root).filter { it.isAttachedToWindow }.map {
         val at = IntArray(2)
         it.getLocationOnScreen(at)
         Rect(at[0], at[1], at[0] + it.width, at[1] + it.height)
     }
+
+    fun lights(): List<Rect> = glow?.areas().orEmpty()
 
     /**
      * Runs [act] while our windows neither show nor take touches: for a picture, or for a swipe that crosses the pill
@@ -348,7 +356,7 @@ class Overlays(
     suspend fun <T> outOfTheWay(act: suspend () -> T): T {
         withContext(NonCancellable + Dispatchers.Main) {
             present(false)
-            listOfNotNull(pill?.root, card?.root).forEach { it.nextFrame() }
+            (listOfNotNull(pill?.root, card?.root) + glow?.views.orEmpty()).map { launch { it.nextFrame() } }.joinAll()
         }
         val limit = scope.launch { delay(MOST_AWAY_MS); present(true) }
         try {
@@ -366,6 +374,7 @@ class Overlays(
             window.place.flags = if (on) flags and LayoutParams.FLAG_NOT_TOUCHABLE.inv() else flags or LayoutParams.FLAG_NOT_TOUCHABLE
             if (window.place.flags != flags) window.update()
         }
+        glow?.views?.forEach { it.alpha = if (on) 1f else 0f }
     }
 
     /**

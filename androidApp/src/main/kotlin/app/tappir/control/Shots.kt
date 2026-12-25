@@ -14,6 +14,8 @@ import app.tappir.core.contract.Picture
 import app.tappir.core.contract.WindowKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -30,12 +32,12 @@ internal class Shots(private val service: AccessibilityService) {
     private val turn = Mutex()
 
     suspend fun take(display: Display): Bitmap? = turn.withLock {
-        val ours = display.ours
         val aside = PhoneControl.ownWindows
+        val ours = display.ours + aside?.run { areas() + lights() }.orEmpty().map { it.area() }
         when {
             // Android 14 can photograph single windows, so nothing has to flicker on the screen. But it doesn't list the
             // page behind a dialog, so there our windows have to go for a moment.
-            Build.VERSION.SDK_INT >= 34 && (display.hasWholePage || aside == null) -> whole()?.also { cover(it, ours + aside?.areas().orEmpty().map { it.area() }, display) }
+            Build.VERSION.SDK_INT >= 34 && (display.hasWholePage || aside == null) -> whole()?.also { cover(it, ours, display) }
             aside != null -> aside.outOfTheWay { whole() }
             else -> whole()?.also { cover(it, ours, display) }
         }
@@ -71,13 +73,18 @@ internal class Shots(private val service: AccessibilityService) {
         val grey = Paint().apply { color = Color.LTGRAY }
         for (a in areas) canvas.drawRect(a.rect(), grey)
         if (Build.VERSION.SDK_INT < 34) return
-        for (p in display.panes.asReversed()) {
-            if (p.info.type == Display.OVERLAY || p.raw.kind == WindowKind.Ours) continue
-            val hit = areas.map { it.cutTo(p.area) }.filter { !it.isEmpty }
-            if (hit.isEmpty()) continue
-            // Each window has its own clock. The next look must wait for that one as well, or this place stays grey.
-            pace.taken(SystemClock.uptimeMillis())
-            val window = ask { service.takeScreenshotOfWindow(p.raw.id, EXECUTOR, it) }.bitmap ?: continue
+        val asked = SystemClock.uptimeMillis()
+        // All at once: one after the other they would double the time of a look.
+        val behind = coroutineScope {
+            display.panes.asReversed().filter { it.info.type != Display.OVERLAY && it.raw.kind != WindowKind.Ours }.mapNotNull { p ->
+                val hit = areas.map { it.cutTo(p.area) }.filter { !it.isEmpty }
+                if (hit.isEmpty()) null else Triple(p, hit, async { ask { service.takeScreenshotOfWindow(p.raw.id, EXECUTOR, it) }.bitmap })
+            }
+        }
+        // Each window has its own clock. The next look must wait for that one as well, or this place stays grey.
+        if (behind.isNotEmpty()) pace.taken(asked)
+        for ((p, hit, shot) in behind) {
+            val window = shot.await() ?: continue
             val inside = p.area.inPicture(window.width, window.height, isKeyboard = p.raw.kind == WindowKind.Keyboard)
             if (inside != null) for (a in hit) {
                 val from = Rect(a.left - p.area.left, a.top - p.area.top, a.right - p.area.left, a.bottom - p.area.top)

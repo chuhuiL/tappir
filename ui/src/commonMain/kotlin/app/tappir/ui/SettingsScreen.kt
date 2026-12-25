@@ -61,6 +61,10 @@ fun SettingsScreen(
             SettingLine(stringResource(Res.string.settings_pill), pill) {
                 SlotButton(pill, stringResource(Res.string.edit)) { onChange { it.copy(pill = !it.pill) } }
             }
+            val glow = stringResource(if (settings.glow) Res.string.settings_glow_on else Res.string.settings_glow_off)
+            SettingLine(stringResource(Res.string.settings_glow), glow) {
+                SlotButton(glow, stringResource(Res.string.edit)) { onChange { it.copy(glow = !it.glow) } }
+            }
         }
 
         Spacer(Modifier.height(20.dp))

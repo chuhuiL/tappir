@@ -35,6 +35,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -70,6 +71,8 @@ class ControlProbe : BroadcastReceiver() {
                 put("app", screen.app); put("name", screen.appName); put("page", screen.page); put("locked", screen.locked)
                 put("nodes", screen.nodes.size); put("visible", screen.nodes.count { it.visible })
                 put("picture", screen.picture?.let { "${it.width}x${it.height}, ${it.jpeg.size} bytes" })
+                // What a model would see, to be fetched with: adb root; adb pull /data/data/app.tappir/cache/NAME
+                i.words("keep")?.let { name -> screen.picture?.let { File(context.cacheDir, name).writeBytes(it.jpeg) } }
                 put("windows", screen.windows.joinToString { "${it.kind} ${it.app} \"${it.title}\"" })
             }
             "dump" -> {

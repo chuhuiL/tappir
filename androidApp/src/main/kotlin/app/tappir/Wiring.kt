@@ -71,6 +71,7 @@ object Wiring {
 
         PhoneControl.ownWindows = object : OwnWindows {
             override fun areas() = shell.overlays.areas()
+            override fun lights() = shell.overlays.lights()
             override suspend fun <T> outOfTheWay(block: suspend () -> T) = shell.overlays.outOfTheWay(block)
         }
         val driver = LiveDriver(controlService, { it as PhoneControlService }, shell.overlays, shell.scope)

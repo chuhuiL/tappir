@@ -180,6 +180,9 @@
     <string name="settings_pill">它做事的时候，屏幕边上的「停」{pill}。</string>
     <string name="settings_pill_on">一直显示</string>
     <string name="settings_pill_off">不显示</string>
+    <string name="settings_glow">它操作手机的时候，屏幕四周的光{glow}。</string>
+    <string name="settings_glow_on">亮着</string>
+    <string name="settings_glow_off">不亮</string>
     <string name="settings_details_note">填表用，只存在这台手机上</string>
     <string name="settings_needs">它需要这些</string>
     <string name="settings_about">开源项目，Apache-2.0 许可。我们没有服务器。独立开发，与 Google、Apple 和手机厂商都没有关系。</string>

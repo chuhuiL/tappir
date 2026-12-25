@@ -54,6 +54,7 @@ import kotlinx.serialization.json.putJsonArray
  * | setup   | optional: open (Control, Notifications, Background); logs what is done and whether each key can be read |
  * | detail  | id, label, value: stores one of the owner's details and answers {"saved": {"id": …}} |
  * | lang    | value: Zh, En, or anything else for the language of the phone |
+ * | glow    | value (true, false) |
  * | look    | none: what "do it with this screen" finds in the app in front; optional: open, the number of one to open |
  * | stop, dismiss, state, shortcuts | none |
  *
@@ -163,6 +164,7 @@ class DebugReceiver : BroadcastReceiver() {
                     })
                 }
                 "lang" -> null.also { shell.settings.update { s -> s.copy(lang = Lang.entries.firstOrNull { it.name == text("value") }) } }
+                "glow" -> null.also { shell.settings.update { it.copy(glow = text("value") != "false") } }
                 "look" -> try {
                     val found = shell.lookAndDo.here {}
                     log(buildJsonObject { putJsonArray("look") { found.pages.forEach { p -> add("${p.kind} | ${p.title} | ${p.detail} | ${p.open.name} ${p.open.values}") } } })
