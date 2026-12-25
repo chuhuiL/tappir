@@ -171,8 +171,8 @@ class SavedRouteWalker(
                 // Loading pages change. One that stays the same is where the app was left last time.
                 val app = (steps.getOrNull(first - 1)?.move as? Move.OpenApp)?.takeIf { turn > 1 && last == screen.fingerprint && backs < MOST_BACKS && !no.samePage }
                 last = screen.fingerprint
-                if (app != null && (if (backs == 0) canLeave(screen, steps[goal].on.app) else !screen.dialogOpen)) {
-                    val out = screen.app != steps[goal].on.app
+                val out = screen.app != steps[goal].on.app
+                if (app != null && canLeave(screen) && (!out || backs > 0)) {
                     pass(if (out) app else Move.Back, screen)?.let { return Arrival.Over(it) }
                     if (backs == 0) log(line(Move.Back, say.leftPage(app.name, screen.title), "", screen).copy(worked = false))
                     backs = if (out) MOST_BACKS else backs + 1
@@ -185,7 +185,7 @@ class SavedRouteWalker(
         }
 
         /** Going back must not cost the owner a half-written text. */
-        fun canLeave(screen: Screen, app: String) = screen.app == app && !screen.blind && !screen.dialogOpen &&
+        fun canLeave(screen: Screen) = !screen.blind && !screen.dialogOpen &&
             screen.elements.none { it.role == Role.Input && it.content.isNotBlank() && !Fields.isSearch("${it.text} ${it.viewId}") }
 
         /** Something to scroll for: a row the owner named, or a step that had to scroll last time too. */

@@ -148,6 +148,55 @@ class RecordedShortcutMakerTest {
         assertEquals("⏰", s.icon)
     }
 
+    /** Both alarms have the minute 0. The second one must not follow the first. */
+    @Test
+    fun twoAlarmsKeepTheirOwnMinutes() {
+        val home = page("launcher", "桌面")
+        val alarms = page("clock", "闹钟")
+        fun values(said: String, vararg times: Pair<String, String>, lang: Lang = Lang.Zh, blanks: Map<String, String>? = null) = draft(
+            taskOf(said, *times.map { (h, m) -> did(Move.OpenPage("时钟/新建闹钟", mapOf("hour" to h, "minute" to m)), home, alarms) }.toTypedArray(), lang = lang)
+                .let { if (blanks == null) it else it.copy(shortcutId = "x", blanks = blanks) },
+        )!!.shortcut.let { s -> s.sentence to s.routes.flatMap { r -> r.steps.mapNotNull { (it.move as? Move.OpenPage)?.values?.values?.toList() } } }
+
+        assertEquals("明早{几点}和{几点2}各定一个闹钟" to listOf(listOf("{几点:h}", "{几点:m}"), listOf("{几点2:h}", "{几点2:m}")), values("明早七点和八点各定一个闹钟", "7" to "0", "8" to "0"))
+        assertEquals("{几点}和{几点2}叫我" to listOf(listOf("{几点:h}", "{几点:m}"), listOf("{几点2:h}", "{几点2:m}")), values("七点和七点半叫我", "7" to "0", "7" to "30"))
+        assertEquals(listOf(listOf("{几点2:h}", "{几点2:m}")), values("七点和八点叫我", "8" to "0", blanks = mapOf("几点" to "七点", "几点2" to "八点")).second)
+        // Two blanks with one value: nobody knows which alarm is which, so nothing is guessed.
+        assertEquals(emptyList(), values("七点和七点叫我", "7" to "0", blanks = mapOf("几点" to "七点", "几点2" to "七点")).second)
+        // Nobody says "8:00" in English.
+        assertEquals("Set an alarm for {time}" to listOf(listOf("{time:h}", "{time:m}")), values("Set an alarm for 8", "8" to "0", lang = Lang.En))
+        // Typed one after the other instead.
+        val form = page("clock", "新闹钟")
+        val typed = draft(taskOf("七点和八点叫我", did(Move.Type(text = "8"), form, form, input("小时")), did(Move.Type(text = "00"), form, form, input("分钟")), did(Move.Tap(), form, alarms, button("保存"), risk = Risk.Edit)))
+        assertEquals(listOf("{几点:h}", "{几点:mm}"), moves(typed).filterIsInstance<Move.Type>().map { it.text })
+        assertEquals("七点和{几点}叫我", typed!!.shortcut.sentence)
+        // "2" stands there twice. One blank for both would change the pears together with the apples.
+        val shop = page("shop", "清单")
+        assertEquals(emptyList(), draft(taskOf("记下买2个苹果2个梨", did(Move.Type(text = "2"), shop, shop, input("苹果"), risk = Risk.Edit)))!!.shortcut.routes)
+    }
+
+    /** "后天" is another day on every run, and so is the row of the newest message. */
+    @Test
+    fun whatWasTrueOnThatDayOnlyIsLeftToTheModel() {
+        val home = page("launcher", "桌面")
+        val note = page("notes", "备忘录", "新建")
+        for ((said, text, lang) in listOf(Triple("后天去体检，记下来", "12月27日", Lang.Zh), Triple("后天去体检，记下来", "周日体检", Lang.Zh), Triple("Book the gym for tomorrow", "Dec 26", Lang.En), Triple("Book the gym for tomorrow", "Saturday", Lang.En))) {
+            val d = draft(taskOf(said, did(Move.OpenApp("备忘录"), home, note), did(Move.Type(text = text), note, note, input("日期"), risk = Risk.Edit), lang = lang))!!.shortcut
+            assertEquals(Move.ReadList, d.routes.single().steps.last().move, text)
+            assertFalse(text in d.toString(), text)
+        }
+        assertFalse(moves(draft(taskOf("周日去体检，记下来", did(Move.OpenApp("备忘录"), home, note), did(Move.Type(text = "周日"), note, note, input("日期"), risk = Risk.Edit)))).last() == Move.ReadList)
+
+        fun reply(said: String, who: String, app: String = "sms") = moves(draft(taskOf(said,
+            did(Move.OpenApp("信息"), home, page(app, "对话")), did(Move.Tap(), page(app, "对话"), page(app, who), item(who)),
+            did(Move.Type(text = "好的"), page(app, who), page(app, who), input("短信"), risk = Risk.Edit), did(Move.Tap(), page(app, who), page(app, who), button("发送"), risk = Risk.ReachOut))))
+        assertEquals(listOf(Move.OpenApp("信息"), Move.ReadList), reply("回复最新一条短信说好的", "李娜"))
+        assertEquals(listOf(Move.OpenApp("信息"), Move.ReadList), reply("Reply to the latest text with 好的", "Anna"))
+        assertEquals(4, reply("回复李娜最新的短信说好的", "李娜").size)
+        // In the settings the same word is about a value.
+        assertEquals(4, reply("把字体调到最大，再写好的", "字体大小与样式", "com.android.settings").size)
+    }
+
     @Test
     fun goalsFollowTheBlanks() {
         fun goals(said: String, vararg goals: String, line: dev.phoneagent.core.contract.LogLine) =

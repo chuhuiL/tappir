@@ -103,13 +103,24 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
 
     private fun convert(lines: List<LogLine>): Converted {
         val steps = mutableListOf<Linked>()
-        for (line in lines) {
+        for ((i, line) in lines.withIndex()) {
+            words.together = typedTogether(lines, i)
             words.seenSoFar = before(line).filter { it.move !is Move.Type }.joinToString("\n") { it.result }
             val made = step(line)
             if (made.step == null) return Converted(steps, made.why, line.takeIf { made.fresh })
             steps += Linked(made.step, line)
         }
         return Converted(steps, null, null)
+    }
+
+    /** The numbers that were handed to one page at once, or typed one after the other on one page. */
+    private fun typedTogether(lines: List<LogLine>, at: Int): List<Pair<String, String>> {
+        val move = lines[at].move
+        if (move is Move.OpenPage) return move.values.filter { Words.isNumeric(it.value) }.map { it.value.trim() to it.key }
+        fun belongs(l: LogLine) = l.move is Move.Type && l.trace?.before?.app == lines[at].trace?.before?.app && l.trace?.before?.title == lines[at].trace?.before?.title
+        if (move !is Move.Type) return emptyList()
+        val run = lines.take(at).takeLastWhile(::belongs) + lines.drop(at).takeWhile(::belongs)
+        return run.map { (it.move as Move.Type).text.trim() to field(it) }.filter { Words.isNumeric(it.first) }
     }
 
     /** The way to the app that was open before [line]'s app was, or null when there was none. */
@@ -160,6 +171,7 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
             else -> Unit
         }
         val found = line.trace.selector ?: return Step(null, say.whyNoTrace())
+        if (!settings.containsMatchIn(line.trace.before.app) && words.isPicked(found.text, found.role)) return Step(null, say.whyFresh(found.text))
         val selector = selector(found) ?: return Step(null, say.whyFresh(found.text), fresh = true)
         return when (move) {
             is Move.Tap -> {
@@ -220,6 +232,8 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
     }
 
     private companion object {
+        /** "调到最大" is about a value there, not about a row. */
+        val settings = Regex("settings|preferences", RegexOption.IGNORE_CASE)
         val launcher = Regex("launcher|springboard|miui\\.home|trebuchet", RegexOption.IGNORE_CASE)
         val askZh = Regex("[？?]|吗|呢$|多少|几(?:点|个|条|号|天|次|度)|什么|哪|谁|怎么|是否|有没有|是不是|看看|看一下|查|读|念|告诉我|总结")
         val wantsAnswer = Regex("告诉我|跟我说|念给我|读给我|[？?]|\\b(?:tell me|let me know)\\b", RegexOption.IGNORE_CASE)
