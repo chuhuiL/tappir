@@ -120,6 +120,7 @@ internal object ResponsesWire : WireFormat {
     override fun collector() = object : Collector {
         private val items = mutableListOf<JsonObject>()
         private var last: JsonObject? = null
+        override val finished get() = last != null
 
         override fun add(event: JsonObject) {
             when (event.text("type")) {

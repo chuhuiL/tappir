@@ -127,6 +127,7 @@ internal object AnthropicWire : WireFormat {
         private var stop = JsonObject(emptyMap())
         private var usage = JsonObject(emptyMap())
         private var stopped = false
+        override val finished get() = stopped
 
         override fun add(event: JsonObject) {
             when (event.text("type")) {

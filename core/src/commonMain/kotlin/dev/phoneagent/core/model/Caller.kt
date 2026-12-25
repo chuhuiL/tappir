@@ -54,7 +54,7 @@ internal class Caller(private val setup: BrainSetup, key: String?, private val h
     private val key = key?.trim()?.removePrefix("Bearer ")?.trim()?.ifEmpty { null }
     private val wire = setup.wire.format
 
-    /** Learned from the first 400: this service or model can't be held to a JSON schema. */
+    /** Learned from a 400: this service or model can't be held to a JSON schema. */
     @Volatile
     private var noSchema = false
 
@@ -63,8 +63,9 @@ internal class Caller(private val setup: BrainSetup, key: String?, private val h
         if (request.schema != null && !noSchema) {
             try {
                 return send(request, lang)
-            } catch (e: SchemaRefused) {
-                noSchema = true
+            } catch (_: SchemaRefused) {
+                // Only when words work was it really the schema. Any other cause fails again and is told to the owner.
+                return send(request.inWords(lang), lang).also { noSchema = true }
             }
         }
         return send(if (request.schema == null) request else request.inWords(lang), lang)
@@ -144,8 +145,9 @@ internal class Caller(private val setup: BrainSetup, key: String?, private val h
         val collector = wire.collector()
         val lines = response.bodyAsChannel()
         var marked = false
-        while (true) {
-            val line = lines.readLine() ?: break
+        while (!collector.finished) {
+            // When the connection breaks after the last word, the answer is still whole. The collector knows.
+            val line = try { lines.readLine() } catch (_: Exception) { currentCoroutineContext().ensureActive(); null } ?: break
             if (!line.startsWith("data:")) continue
             val data = line.removePrefix("data:").trim()
             if (data == "[DONE]") { marked = true; break }

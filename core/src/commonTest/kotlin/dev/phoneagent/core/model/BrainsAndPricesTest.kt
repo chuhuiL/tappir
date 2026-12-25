@@ -95,6 +95,7 @@ class BrainsAndPricesTest {
             fun called(number: String) = Canned(toolStream(wire, """{"number":"$number"}""", name = "answer"))
             assertNull(test(setup, called("5827")))
             assertNull(test(setup, called("5 827")))
+            assertNull(test(setup, called("5,827")))
             val blind = test(setup, called("1234"))!!
             assertEquals(Kind.NoPictures, blind.kind)
             assertContains(test(setup, textAnswer(wire, "5827"))!!.message!!, "工具")

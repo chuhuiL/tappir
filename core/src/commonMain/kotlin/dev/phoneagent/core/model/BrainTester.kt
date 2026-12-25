@@ -30,7 +30,7 @@ class BrainTester(private val http: HttpClient, private val lang: () -> Lang) {
             return e
         }
         val called = reply.calls.firstOrNull { it.name == ANSWER.name }
-        val right = NUMBER in (called?.arguments ?: reply.text).replace(" ", "")
+        val right = NUMBER in (called?.arguments ?: reply.text).filter { it.isDigit() }
         return when {
             reply.end == End.Refused -> declined(lang, reply.text, key)
             right && (called != null || !setup.strong) -> null

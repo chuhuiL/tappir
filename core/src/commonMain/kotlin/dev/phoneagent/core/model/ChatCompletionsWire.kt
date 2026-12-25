@@ -131,12 +131,13 @@ internal object ChatCompletionsWire : WireFormat {
             delta.text("content")?.let(text::append)
             delta.text("refusal")?.let(refusal::append)
             for (piece in delta.list("tool_calls")) {
-                val name = piece.obj("function").text("name")
+                val name = piece.obj("function").text("name")?.ifEmpty { null }
                 // Not every service sends the index. Then a name starts a new call.
                 val index = piece.int("index") ?: if (name != null) calls.size else calls.lastIndex
                 while (calls.size <= index) calls += StringBuilder() to StringBuilder()
                 val call = calls.getOrNull(index) ?: continue
-                name?.let(call.first::append)
+                // The name comes once, but some services repeat it with every piece.
+                if (name != null && call.first.toString() != name) call.first.append(name)
                 piece.obj("function").text("arguments")?.let(call.second::append)
             }
         }

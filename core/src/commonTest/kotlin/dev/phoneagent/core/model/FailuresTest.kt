@@ -64,6 +64,19 @@ class FailuresTest {
     }
 
     @Test
+    fun theNameOfTheModelIsNotTakenForTheReason() = runTest {
+        suspend fun kind(model: String, status: Int, message: String) = assertFailsWith<BrainFailure> {
+            FakeService(json(status, """{"error":{"message":"$message","type":"invalid_request_error"}}""")).brain(setup(Wire.ChatCompletions).copy(model = model)).step(input())
+        }.kind
+        assertEquals(Kind.ModelName, kind("llama3.2-vision", 404, "model 'llama3.2-vision' not found, try pulling it first"))
+        assertEquals(Kind.ModelName, kind("gpt-image-9", 400, "The model `gpt-image-9` does not exist"))
+        assertEquals(Kind.ModelName, kind("groq-tool-use", 404, "model 'groq-tool-use' not found, try pulling it first"))
+        assertEquals(Kind.Other, kind("m", 400, "This deployment has not been provisioned yet"))
+        assertEquals(Kind.NoPictures, kind("llama3", 400, "this model does not support images"))
+        assertEquals(Kind.NoPictures, kind("llama3", 400, "image_url is only supported by vision models"))
+    }
+
+    @Test
     fun theSameWordMeansSomethingElseAtAlibaba() = runTest {
         val quota = json(429, """{"error":{"message":"You exceeded your current quota, please check your plan and billing details.","type":"insufficient_quota","param":null,"code":"insufficient_quota"}}""")
         assertEquals(Kind.Credit, failure(quota).kind)

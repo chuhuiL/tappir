@@ -32,6 +32,8 @@ private val OUT_OF_CREDIT = setOf(
 private val DECLINED = setOf("content_policy_violation", "refusal", "content_filter", "datainspectionfailed", "data_inspection_failed")
 private val TOO_LONG = setOf("context_length_exceeded", "request_too_large", "payload_too_large", "string_too_long", "image_too_large")
 private val NO_MODEL = setOf("model_not_found", "modelnotfound")
+private val PICTURES = Regex("\\b(image|picture|vision|multimodal)")
+private val TOOLS = Regex("\\btools?\\b|\\bfunction call")
 
 /**
  * Finds out what the owner has to fix. Codes come first; words are only looked at where a vendor has no code,
@@ -51,7 +53,8 @@ internal fun explain(status: Int, body: String, retryAfterMs: Long?, asked: Aske
         else -> error.int("code")?.takeIf { it in 300..599 } ?: 500
     }
     val words = (error.text("message") ?: (error?.get("error") as? JsonPrimitive)?.content).orEmpty()
-    val low = words.lowercase()
+    // Without the model's name: "llama3.2-vision not found" says nothing about pictures.
+    val low = words.lowercase().replace(asked.model.trim().lowercase(), "")
     fun coded(set: Set<String>) = codes.any { it in set }
     fun said(vararg parts: String) = parts.any { it in low }
     fun failure(kind: Kind, zh: String, en: String, quote: Boolean = false): BrainFailure {
@@ -83,11 +86,11 @@ internal fun explain(status: Int, body: String, retryAfterMs: Long?, asked: Aske
             "image" in low && said("too large", "exceeds") -> failure(
             Kind.TooLong, "这次要发的内容太长，服务不收。", "This was too much for the service to take at once.",
         )
-        asked.picture && !busy && said("image", "picture", "vision", "multimodal") -> failure(
+        asked.picture && !busy && PICTURES in low -> failure(
             Kind.NoPictures, "这个模型看不了图。换一个模型，或者在设置里关掉图片。",
             "This model can't see pictures. Choose another model, or turn pictures off in the settings.",
         )
-        asked.tool && !busy && said("tool", "function call") -> failure(
+        asked.tool && !busy && TOOLS in low -> failure(
             Kind.Other, "这个模型不会用工具。换一个模型，或者把它设成小模型。",
             "This model can't use tools. Choose another model, or set it up as a small one.", quote = true,
         )
