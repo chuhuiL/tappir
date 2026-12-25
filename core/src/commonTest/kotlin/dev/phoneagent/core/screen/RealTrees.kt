@@ -7,7 +7,10 @@ import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.RawWindow
 import dev.phoneagent.core.contract.WindowKind
 
-/** Cut down from what our driver reported on an Android 16 emulator. Empty wrappers are left out, nothing else is changed. */
+/**
+ * Drawn after what our driver reported on an Android emulator: same kinds, ids, texts and nesting where it matters.
+ * Empty wrappers are left out, and some boxes and names are made up.
+ */
 object RealTrees {
     private fun app(id: String, name: String, page: String, nodes: List<RawNode>) =
         RawScreen(1, 0, id, name, page, listOf(RawWindow(9, WindowKind.System, "com.android.systemui"), RawWindow(1, WindowKind.App, id, page)), nodes.map { it.copy(window = 1) })
