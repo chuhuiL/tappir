@@ -66,6 +66,8 @@ fun HomeScreen(
     onPickBrain: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
     onClearPast: () -> Unit,
+    /** Null where the app can't listen. */
+    onSpeak: (() -> Unit)? = null,
 ) {
     val focus = remember { FocusRequester() }
     Page(
@@ -75,7 +77,7 @@ fun HomeScreen(
             IconKey(Icons.Import, stringResource(Res.string.home_import), onImport)
             IconKey(Icons.Settings, stringResource(Res.string.home_settings), onSettings)
         },
-        desk = { SayDesk(said, onSaid, focus, brain, missing, onStart, onPickBrain, onSetup) },
+        desk = { SayDesk(said, onSaid, focus, brain, missing, onStart, onPickBrain, onSetup, onSpeak) },
     ) {
         // Someone who has not said anything yet needs an example more than a shortcut.
         if (past.isEmpty()) Examples { onSaid(it); focus.requestFocus() }
@@ -98,6 +100,7 @@ private fun SayDesk(
     onStart: (String) -> Unit,
     onPickBrain: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
+    onSpeak: (() -> Unit)?,
 ) {
     val go = { if (said.isNotBlank()) onStart(said.trim()) }
     val prompt = stringResource(Res.string.home_say)
@@ -119,6 +122,13 @@ private fun SayDesk(
                 },
             )
             Spacer(Modifier.size(12.dp))
+            if (onSpeak != null) {
+                val speak = stringResource(Res.string.home_speak)
+                Box(Modifier.size(60.dp).clip(CircleShape).background(tone.card).tap(onClick = onSpeak).semantics { contentDescription = speak }, Alignment.Center) {
+                    Icon(Icons.Mic, null, Modifier.size(28.dp), tone.text)
+                }
+                Spacer(Modifier.size(8.dp))
+            }
             val label = stringResource(Res.string.home_send)
             val ready = said.isNotBlank()
             Box(

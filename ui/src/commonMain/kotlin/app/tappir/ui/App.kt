@@ -28,6 +28,7 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import app.tappir.core.contract.AppPorts
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.ImportCheck
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.Origin
@@ -36,10 +37,12 @@ import app.tappir.core.contract.Platform
 import app.tappir.core.contract.SetupStepId
 import app.tappir.core.contract.Shortcut
 import app.tappir.core.contract.Trigger
+import app.tappir.core.contract.Wake
 import app.tappir.ui.resources.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
@@ -119,6 +122,8 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
     val details by ports.details.all.collectAsState()
     val pastTasks by past.all.collectAsState()
     val began by past.beganAtMs.collectAsState()
+    val voice = ports.voice
+    val hearing by remember(voice) { voice?.hearing ?: MutableStateFlow(Hearing.Off) }.collectAsState()
     val notices = LocalNotices.current
     val scope = rememberCoroutineScope()
 
@@ -148,6 +153,13 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
             missing != null -> fix(missing)
             brain == null -> open(Scene.Brain)
             else -> { said = ""; home(); lastRun = null; ports.agent.start(text) }
+        }
+    }
+    fun speak() {
+        when {
+            missing != null -> fix(missing)
+            brain == null -> open(Scene.Brain)
+            else -> voice?.listen()
         }
     }
     fun run(shortcut: Shortcut, values: Map<String, String>) {
@@ -242,6 +254,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
                     past.clear()
                     scope.launch { say(getString(Res.string.recent_cleared), getString(Res.string.undo)) { past.putBack(gone) } }
                 },
+                onSpeak = if (voice == null) null else ::speak,
             )
 
             is Scene.Open -> {
@@ -286,6 +299,11 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
                 settings, setup, ports.platform, ::back,
                 onChange = { change -> store { ports.settings.update(change) } },
                 onBrain = { open(Scene.Brain) }, onDetails = { open(Scene.Details) }, onSetup = ports::openSetup,
+                hearing = hearing.takeIf { voice != null },
+                onWake = { wake ->
+                    // Off needs nothing. For the others Android has to agree as well.
+                    store { if (wake == Wake.Off || voice?.allow() == true) ports.settings.update { it.copy(wake = wake) } else say(getString(Res.string.wake_not_allowed)) }
+                },
             )
 
             Scene.Brain -> Brain(ports, title = "", onBack = ::back, onDone = ::back)
@@ -302,6 +320,7 @@ private fun Scenes(ports: AppPorts, past: PastTasks) {
             )
         }
     }
+    if (voice != null) HearingDesk(hearing, voice::cancel)
 }
 
 /** [taskId] is null when the agent had not said yet which task it is. */

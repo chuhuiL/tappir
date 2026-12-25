@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.Platform
 import app.tappir.core.contract.Settings
 import app.tappir.core.contract.SetupStep
 import app.tappir.core.contract.SetupStepId
+import app.tappir.core.contract.Wake
 import app.tappir.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -29,6 +31,9 @@ fun SettingsScreen(
     onBrain: () -> Unit,
     onDetails: () -> Unit,
     onSetup: (SetupStepId) -> Unit,
+    /** Null where the app can't listen. */
+    hearing: Hearing? = null,
+    onWake: (Wake) -> Unit = {},
 ) {
     val unlimited = stringResource(Res.string.settings_unlimited)
     Page(title = stringResource(Res.string.settings_title), onBack = onBack) {
@@ -62,6 +67,12 @@ fun SettingsScreen(
                 SlotButton(pill, stringResource(Res.string.edit)) { onChange { it.copy(pill = !it.pill) } }
             }
         }
+        if (hearing != null) WakeSetting(settings.wake, hearing, onWake)
+        if (platform == Platform.IPhone) {
+            SectionTitle(stringResource(Res.string.iphone_voice))
+            Note(stringResource(Res.string.iphone_voice_siri))
+            Note(stringResource(Res.string.iphone_voice_words), Modifier.padding(top = 10.dp))
+        }
 
         Spacer(Modifier.height(20.dp))
         Card { ActionRow(stringResource(Res.string.details_title), stringResource(Res.string.settings_details_note), onClick = onDetails) }
@@ -78,7 +89,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun SettingLine(sentence: String, value: String, slot: @Composable () -> Unit) = Column(Modifier.padding(vertical = 13.dp)) {
+internal fun SettingLine(sentence: String, value: String, slot: @Composable () -> Unit) = Column(Modifier.padding(vertical = 13.dp)) {
     val name = slotNames(sentence).single()
     Sentence(sentence, spoken = fill(sentence, mapOf(name to value)), title = false) { slot() }
 }
