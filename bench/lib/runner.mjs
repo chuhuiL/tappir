@@ -86,15 +86,16 @@ export class Runner {
   /**
    * door: how to reach the app. apk: installed fresh for every run, or empty when the snapshot has it.
    * brain: {url, model, wire, key}. script: the scripted Brain when there is no real one. web: the test pages.
+   * ports: servers on this computer that the phone must reach.
    * prices: dollars per million tokens {input, cached, output}, used when the app does not know the cost.
    */
-  constructor({ emu, door, apk = '', service = APP.service, brain, script = null, web, out, prices = null, reset = true, log = console.log, extra = {} }) {
-    Object.assign(this, { emu, door, apk, service, brain, script, web, out, prices, resets: reset, log, extra });
+  constructor({ emu, door, apk = '', service = APP.service, brain, ports = [], script = null, web, out, prices = null, log = console.log, extra = {} }) {
+    Object.assign(this, { emu, door, apk, service, brain, ports, script, web, out, prices, log, extra });
   }
 
   async prepare() {
     const { emu, door } = this;
-    if (this.resets) await emu.reset();
+    await emu.reset();
     if (this.apk) await emu.install(this.apk);
     await this.connect();
     await emu.enableService(this.service || await this.#service());
@@ -104,7 +105,7 @@ export class Runner {
   }
   /** Tunnels from the phone to the servers on this computer. They work in airplane mode too, because they use the cable. */
   async connect() {
-    for (const port of [this.script?.port, this.web?.port, ...(this.brain.ports ?? [])]) if (port) await this.emu.adb(['reverse', `tcp:${port}`, `tcp:${port}`]);
+    for (const port of this.ports) if (port) await this.emu.adb(['reverse', `tcp:${port}`, `tcp:${port}`]);
   }
   /** Package and class of the app's accessibility service, from its manifest. */
   async #service() {

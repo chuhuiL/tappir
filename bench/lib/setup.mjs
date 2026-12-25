@@ -16,7 +16,7 @@ export async function doctor() {
   check('Android emulator', existsSync(EMULATOR), 'sdkmanager "emulator"');
   check(`System image ${IMAGE}`, existsSync(path.join(SDK, ...IMAGE.split(';'))), `sdkmanager "${IMAGE}"   (about 2 GB)`);
   if (existsSync(EMULATOR)) {
-    const accel = await sh(EMULATOR, ['-accel-check'], { okCodes: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] }).catch((e) => ({ stdout: e.message, code: 1 }));
+    const accel = await sh(EMULATOR, ['-accel-check'], { okCodes: Array.from({ length: 32 }, (_, i) => i) }).catch((e) => ({ stdout: e.message, code: 1 }));
     check('Hardware acceleration', accel.code === 0, `the emulator says: ${accel.stdout.trim().split('\n').slice(0, 3).join(' ')}`);
   }
   check(`Phone "${AVD}"`, existsSync(path.join(AVD_HOME, `${AVD}.avd`, 'config.ini')), 'node bench.mjs setup');
@@ -24,10 +24,11 @@ export async function doctor() {
   return out;
 }
 
-/** An AVD is two small text files, so no other tool is needed. An existing one is left alone. */
+/** An AVD is two small text files, so no other tool is needed. Setup erases the phone, so it only ever touches one it made itself. */
 export async function createPhone() {
-  const dir = path.join(AVD_HOME, `${AVD}.avd`), [, target, tag, abi] = IMAGE.split(';');
-  if (existsSync(path.join(dir, 'config.ini'))) return false;
+  const dir = path.join(AVD_HOME, `${AVD}.avd`), [, target, tag, abi] = IMAGE.split(';'), mine = path.join(dir, 'made-by-bench');
+  if (existsSync(mine)) return false;
+  if (existsSync(dir)) throw new Error(`there is a phone "${AVD}" that the bench did not make, and setup would erase it; choose another name with BENCH_AVD`);
   if (!existsSync(path.join(SDK, ...IMAGE.split(';')))) throw new Error(`the system image is missing; install it with: sdkmanager "${IMAGE}"`);
   await fs.mkdir(dir, { recursive: true });
   const config = {
@@ -38,6 +39,7 @@ export async function createPhone() {
     'hw.gpu.enabled': 'yes', 'hw.gpu.mode': 'swiftshader', 'hw.camera.back': 'emulated', 'hw.gsmModem': 'yes', 'hw.gps': 'yes',
   };
   await fs.writeFile(path.join(dir, 'config.ini'), Object.entries(config).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+  await fs.writeFile(mine, 'node bench.mjs setup erases and rebuilds this phone.\n');
   await fs.writeFile(path.join(AVD_HOME, `${AVD}.ini`), `avd.ini.encoding=UTF-8\npath=${dir}\npath.rel=avd/${AVD}.avd\ntarget=${target}\n`);
   return true;
 }
