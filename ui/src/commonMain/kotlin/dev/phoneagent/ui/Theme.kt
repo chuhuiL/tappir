@@ -94,6 +94,8 @@ fun AppTheme(
     lang: Lang,
     dark: Boolean = isSystemInDarkTheme(),
     font: FontFamily = FontFamily.Default,
+    /** False when [lang] is simply the phone's own language. */
+    chosen: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val colours = if (dark) DarkPalette else LightPalette
@@ -102,7 +104,7 @@ fun AppTheme(
         primary = colours.paper.text, onPrimary = colours.paper.back, background = colours.paper.back, onBackground = colours.paper.text,
         surface = colours.paper.card, onSurface = colours.paper.text, surfaceContainer = colours.paper.card,
     )
-    Language(lang) {
+    Language(lang, chosen) {
         MaterialTheme(colorScheme = scheme) {
             CompositionLocalProvider(
                 LocalPalette provides colours,

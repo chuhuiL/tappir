@@ -28,6 +28,13 @@ class WordsTest {
         for (here in listOf("", "http://localhost:8080", "http://127.0.0.1:11434/v1", "http://[::1]/")) assertNull(host(here), here)
     }
 
+    @Test
+    fun aShortenedTextNeverEndsInHalfAnEmoji() {
+        assertEquals("👍👍", "👍👍👍".cut(5))
+        assertEquals("👍👍👍", "👍👍👍".cut(6))
+        assertEquals("", "👍".cut(1))
+    }
+
     /** 4.5 to 1 is what WCAG asks of ordinary text. */
     @Test
     fun allTextCanBeRead() {

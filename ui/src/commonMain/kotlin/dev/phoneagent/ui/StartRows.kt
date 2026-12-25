@@ -75,7 +75,7 @@ private fun Schedule(at: Trigger.AtTime, blanks: List<Blank>, onChange: (Trigger
             }
         }
         val missing = blanks.filter { it.usual.isBlank() }.map { it.name }
-        val used = blanks.filter { it.ask && it.usual.isNotBlank() }.map { it.usual }
+        val used = blanks.filter { it.asked && it.usual.isNotBlank() }.map { it.usual }
         val note = when {
             missing.isNotEmpty() -> stringResource(Res.string.start_missing, quoted(missing)) + "\n"
             used.isNotEmpty() -> stringResource(Res.string.start_usual, quoted(used)) + "\n"

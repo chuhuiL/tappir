@@ -4,7 +4,9 @@ import dev.phoneagent.core.contract.AgentState
 import dev.phoneagent.core.contract.Clock
 import dev.phoneagent.core.contract.Ending
 import dev.phoneagent.core.contract.Phase
+import dev.phoneagent.core.contract.TextFiles
 import dev.phoneagent.core.contract.Usage
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,5 +69,24 @@ class PastTasksTest {
         past.clear()
         assertEquals(emptyList(), past.all.value)
         assertEquals(emptyMap(), files.files)
+    }
+
+    /** The watcher shares its scope with the whole app. A full phone may cost the list, never the rest. */
+    @Test
+    fun filesThatFailDoNotEndTheWatch() {
+        val broken = object : TextFiles {
+            override suspend fun read(name: String): String? = error("unreadable")
+            override suspend fun write(name: String, text: String): Unit = error("no space left on device")
+            override suspend fun delete(name: String): Unit = error("read-only")
+            override suspend fun names(folder: String): List<String> = emptyList()
+        }
+        val trouble = mutableListOf<Throwable>()
+        val scope = CoroutineScope(Dispatchers.Unconfined + CoroutineExceptionHandler { _, e -> trouble += e })
+        val past = PastTasks(ports.agent, scope, broken, clock)
+        finish("a", "1")
+        finish("b", "2")
+        assertEquals(listOf("2", "1"), past.all.value.map { it.result })
+        past.clear()
+        assertEquals(emptyList(), trouble)
     }
 }

@@ -50,7 +50,7 @@ fun ShortcutScreen(
     onDelete: () -> Unit,
 ) {
     val values = remember(shortcut.id, shortcut.blanks) { mutableStateMapOf(*shortcut.blanks.map { it.name to it.usual }.toTypedArray()) }
-    val asked = shortcut.blanks.filter { it.ask }
+    val asked = shortcut.blanks.filter { it.asked }
     val notices = LocalNotices.current
     val missing = asked.filter { values[it.name].isNullOrBlank() }.map { it.name }
     val missingText = stringResource(Res.string.run_missing, quoted(missing))
@@ -76,7 +76,7 @@ fun ShortcutScreen(
         Spacer(Modifier.height(20.dp))
         Sentence(shortcut.sentence, spoken = fill(shortcut.sentence, values)) { name ->
             val blank = shortcut.blanks.firstOrNull { it.name == name } ?: Blank(name)
-            if (blank.ask) SlotInput(blank, values[name].orEmpty()) { values[name] = it }
+            if (blank.asked) SlotInput(blank, values[name].orEmpty()) { values[name] = it }
             else Text(blank.usual, color = tone.text, style = type.sentence)
         }
         Note(lastRunText(shortcut.route(platform)), Modifier.padding(top = 18.dp))
@@ -98,7 +98,7 @@ fun ShortcutScreen(
 
 @Composable
 internal fun NameLine(icon: String, name: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Text(icon, Modifier.clearAndSetSemantics {}, style = type.emoji(28.dp))
+    ShortcutIcon(icon, 28.dp)
     Spacer(Modifier.width(10.dp))
     Text(name, Modifier.semantics { heading() }, tone.soft, style = type.title)
 }
@@ -135,7 +135,7 @@ fun SlotMenu(text: String, label: String, choices: List<String>, style: TextStyl
 
 /** A file from someone else. Nothing is kept before the owner has seen every step and the worst it can do. */
 @Composable
-fun ImportScreen(check: ImportCheck.Ok, onKeep: () -> Unit, onLeave: () -> Unit) {
+fun ImportScreen(check: ImportCheck.Ok, onKeep: (onFail: () -> Unit) -> Unit, onLeave: () -> Unit) {
     val shortcut = check.shortcut
     var kept by remember { mutableStateOf(false) } // A quick second tap must not keep it twice.
     Page(
@@ -144,7 +144,7 @@ fun ImportScreen(check: ImportCheck.Ok, onKeep: () -> Unit, onLeave: () -> Unit)
             DeskColumn(text = { Note(stringResource(Res.string.import_first)) }) {
                 TwoKeys(
                     { BigKey(stringResource(Res.string.import_leave), it, Weight.Plain, onClick = onLeave) },
-                    { BigKey(stringResource(Res.string.import_keep), it) { if (!kept) { kept = true; onKeep() } } },
+                    { BigKey(stringResource(Res.string.import_keep), it) { if (!kept) { kept = true; onKeep { kept = false } } } },
                 )
             }
         },

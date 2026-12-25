@@ -69,6 +69,7 @@
     <string name="ask_no">先不要</string>
     <string name="ask_silence">不回答，就当你没同意。</string>
     <string name="ask_serious">这一步很难撤回，看清楚再点。</string>
+    <string name="more_below">下面还有</string>
     <string name="ask_own">或者自己说</string>
     <string name="ask_answer">回答</string>
     <string name="hand_done">弄好了，继续</string>
@@ -94,6 +95,7 @@
         <item quantity="other">走过的 %1$d 步弯路已经去掉了。</item>
     </plurals>
     <string name="save_no_name">先起个名字。</string>
+    <string name="not_stored">没存上。看看手机是不是满了，再试一次。</string>
     <string name="save_done">存好了。以后点「%1$s」就行。</string>
     <string name="start_title">从哪里开始</string>
     <string name="start_app">在这个 App 里</string>
@@ -135,6 +137,7 @@
     <string name="delete_shortcut">删掉这个快捷</string>
     <string name="deleted">删掉了「%1$s」</string>
     <string name="edit_sentence">改这句话</string>
+    <string name="edit_sentence_empty">这句话还空着，写上要它做什么。</string>
     <string name="edit_sentence_note">每次想换的词放进花括号，比如 {谁}。改过以后，下次由模型重新走一遍。</string>
 
     <string name="risk_look">只看，什么都不改。</string>

@@ -65,6 +65,8 @@ class FakePorts(
     var canPin = true
     var import: ImportCheck? = null
     var testResult: BrainFailure? = null
+    /** Runs before anything is stored. A test makes it slow, or makes it fail like a full phone. */
+    var storing: suspend () -> Unit = {}
 
     override val agent = object : Agent {
         override val state = MutableStateFlow(AgentState())
@@ -105,8 +107,9 @@ class FakePorts(
     override val shortcuts = object : ShortcutStore {
         override val all = MutableStateFlow(shortcuts)
         override fun get(id: String) = all.value.firstOrNull { it.id == id }
-        override suspend fun save(shortcut: Shortcut) = all.update { list ->
-            if (list.any { it.id == shortcut.id }) list.map { if (it.id == shortcut.id) shortcut else it } else list + shortcut
+        override suspend fun save(shortcut: Shortcut) {
+            storing()
+            all.update { list -> if (list.any { it.id == shortcut.id }) list.map { if (it.id == shortcut.id) shortcut else it } else list + shortcut }
         }
         override suspend fun delete(id: String) = all.update { list -> list.filter { it.id != id } }
     }
@@ -124,10 +127,11 @@ class FakePorts(
     override val settings = object : SettingsStore {
         override val settings = MutableStateFlow(settings)
         override suspend fun update(change: (Settings) -> Settings) {
+            storing()
             this.settings.update(change)
             this.settings.value.lang?.let { this@FakePorts.lang.value = it }
         }
-        override suspend fun setKey(brainId: String, key: String?) { if (key == null) keys -= brainId else keys[brainId] = key }
+        override suspend fun setKey(brainId: String, key: String?) { storing(); if (key == null) keys -= brainId else keys[brainId] = key }
         override fun hasKey(brainId: String) = brainId in keys
     }
 

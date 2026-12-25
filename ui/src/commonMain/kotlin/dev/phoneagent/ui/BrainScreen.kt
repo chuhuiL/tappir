@@ -91,7 +91,10 @@ fun BrainScreen(
     }
 
     val now = draft
-    val keyKept = now != null && hasKey(now.id) && now.id !in forgotten
+    val keyStored = now != null && hasKey(now.id) && now.id !in forgotten
+    // A key belongs to the address it was given for. It does not go to another one without being typed again.
+    val keyHome = now?.let { n -> (settings.brains + known).firstOrNull { it.id == n.id } }
+    val keyKept = keyStored && (keyHome == null || host(keyHome.baseUrl) == host(now.baseUrl))
     val problem = when {
         now == null -> ""
         now.needsKey && "://" !in now.baseUrl -> stringResource(Res.string.brain_need_address)
@@ -141,12 +144,12 @@ fun BrainScreen(
             for (choice in choices) {
                 val on = now?.id == choice.id
                 Choice(choice.name, host(choice.baseUrl) ?: stringResource(Res.string.brain_on_phone), on, { if (!on) edit(choice) }) {
-                    if (now != null) BrainFields(now, key, keyKept, false, ::edit) { onForgetKey(now.id); forgotten = forgotten + now.id }
+                    if (now != null) BrainFields(now, key, keyStored, keyKept, false, ::edit) { onForgetKey(now.id); forgotten = forgotten + now.id }
                 }
             }
             val on = now?.id == OWN
             Choice(stringResource(Res.string.brain_custom), stringResource(Res.string.brain_custom_note), on, { if (!on) edit(settings.brains.firstOrNull { it.id == OWN } ?: own) }) {
-                if (now != null) BrainFields(now, key, keyKept, true, ::edit) { onForgetKey(OWN); forgotten = forgotten + OWN }
+                if (now != null) BrainFields(now, key, keyStored, keyKept, true, ::edit) { onForgetKey(OWN); forgotten = forgotten + OWN }
             }
         }
     }
@@ -194,7 +197,9 @@ private fun Choice(name: String, note: String, on: Boolean, onPick: () -> Unit, 
 }
 
 @Composable
-private fun BrainFields(setup: BrainSetup, key: String, keyKept: Boolean, own: Boolean, edit: (BrainSetup, String) -> Unit, onForget: () -> Unit) {
+private fun BrainFields(
+    setup: BrainSetup, key: String, keyStored: Boolean, keyKept: Boolean, own: Boolean, edit: (BrainSetup, String) -> Unit, onForget: () -> Unit,
+) {
     // On a white card the fields need the paper behind them to be seen.
     Inset {
         val plain = KeyboardOptions(KeyboardCapitalization.None, autoCorrectEnabled = false)
@@ -204,7 +209,7 @@ private fun BrainFields(setup: BrainSetup, key: String, keyKept: Boolean, own: B
                 options = plain.copy(keyboardType = KeyboardType.Password), show = PasswordVisualTransformation(),
             ) { edit(setup, it) }
             Note(stringResource(Res.string.brain_key_note), Modifier.padding(top = 6.dp))
-            if (keyKept) TextKey(stringResource(Res.string.brain_key_remove), onClick = onForget)
+            if (keyStored) TextKey(stringResource(Res.string.brain_key_remove), onClick = onForget)
         }
         if (own) Field(stringResource(Res.string.brain_name), setup.name) { edit(setup.copy(name = it), key) }
         Field(stringResource(Res.string.brain_model), setup.model, options = plain) { edit(setup.copy(model = it), key) }

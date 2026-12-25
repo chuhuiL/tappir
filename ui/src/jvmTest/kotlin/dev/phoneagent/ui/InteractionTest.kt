@@ -1,12 +1,16 @@
 package dev.phoneagent.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SkikoComposeUiTest
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.runComposeUiTest
 import dev.phoneagent.core.contract.AgentState
 import dev.phoneagent.core.contract.BrainFailure
 import dev.phoneagent.core.contract.ImportCheck
@@ -23,12 +28,15 @@ import dev.phoneagent.core.contract.OpenQuestion
 import dev.phoneagent.core.contract.Origin
 import dev.phoneagent.core.contract.Phase
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.Reply
 import dev.phoneagent.core.contract.Settings
+import dev.phoneagent.core.contract.SetupStep
 import dev.phoneagent.core.contract.SetupStepId
 import dev.phoneagent.core.contract.Trigger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -43,7 +51,10 @@ class InteractionTest {
     private fun SkikoComposeUiTest.agent(state: AgentState) {
         (ports.agent.state as MutableStateFlow).value = state
         waitForIdle()
+        mainClock.advanceTimeBy(700) // Keys that have just appeared sleep for a moment.
     }
+
+    private fun SkikoComposeUiTest.tapAt(spot: Offset) = onAllNodes(isRoot())[0].performTouchInput { click(spot) }
 
     private fun SkikoComposeUiTest.tap(text: String) { onNodeWithText(text).performClick(); waitForIdle() }
     private fun SkikoComposeUiTest.tapIcon(name: String) { onNodeWithContentDescription(name).performClick(); waitForIdle() }
@@ -100,8 +111,10 @@ class InteractionTest {
     fun aQuestionInWordsTakesAChoiceOrAnOwnAnswer() = onStage(ports) {
         val question = AgentState(Phase.Asking, "t", demo.said, openQuestion = OpenQuestion(demo.choiceText, demo.choices))
         agent(question)
+        mainClock.advanceTimeBy(700)
         tap(demo.choices[1])
         agent(question.copy(taskId = "u"))
+        mainClock.advanceTimeBy(700)
         onNodeWithContentDescription("或者自己说").performTextInput(" 都不是 ")
         tap("回答")
         assertEquals(listOf("reply Say(text=${demo.choices[1]})", "reply Say(text=都不是)"), ports.asked)
@@ -368,6 +381,253 @@ class InteractionTest {
             tap("以后再说")
             assertTrue(ports.settings.settings.value.setupDone)
             onNodeWithText("还没选好用哪个模型").assertExists()
+        }
+    }
+
+    // ---- Found by the review
+
+    /** Stop fills the desk. When the agent hands over in that very moment, "Done, carry on" lies under the finger. */
+    @Test
+    fun aTapMeantForStopDoesNotSayDone() = onStage(ports) {
+        val running = AgentState(Phase.Acting, "t", demo.said, steps = demo.steps)
+        agent(running)
+        val stop = onNodeWithText("停").fetchSemanticsNode().boundsInRoot.center
+        mainClock.autoAdvance = false
+        (ports.agent.state as MutableStateFlow).value = running.copy(phase = Phase.HandedOver, handOver = demo.handOver)
+        mainClock.advanceTimeBy(300)
+        onAllNodes(isRoot())[0].performTouchInput { click(stop) }
+        mainClock.advanceTimeBy(100)
+        assertEquals(emptyList(), ports.asked)
+        mainClock.advanceTimeBy(600)
+        onAllNodes(isRoot())[0].performTouchInput { click(stop) }
+        mainClock.advanceTimeBy(100)
+        assertEquals("reply HandedBack(finished=true)", ports.asked.single())
+    }
+
+    /** Stop fills the desk, and "Do it again" comes up in the same place. A second, frightened tap must not start it all over. */
+    @Test
+    fun manyTapsOnStopDoNotStartItAgain() = onStage(ports) {
+        agent(AgentState(Phase.Acting, "t", demo.said, steps = demo.steps))
+        val key = onNodeWithText("停").fetchSemanticsNode().boundsInRoot
+        val left = Offset(key.left + key.width * 0.2f, key.center.y)
+        mainClock.autoAdvance = false
+        repeat(6) { tapAt(left); mainClock.advanceTimeBy(200) }
+        assertEquals(listOf("stop"), ports.asked)
+        mainClock.advanceTimeBy(700)
+        tapAt(left)
+        assertEquals(listOf("stop", "start ${demo.said}"), ports.asked)
+    }
+
+    /** The task ends by itself in the moment the owner presses Stop. */
+    @Test
+    fun aStopThatComesTooLateDoesNotStartItAgain() = onStage(ports) {
+        val running = AgentState(Phase.Acting, "t", demo.said, steps = demo.steps)
+        agent(running)
+        val key = onNodeWithText("停").fetchSemanticsNode().boundsInRoot
+        mainClock.autoAdvance = false
+        (ports.agent.state as MutableStateFlow).value = running.copy(phase = Phase.Finished, ending = demo.done)
+        mainClock.advanceTimeBy(150)
+        tapAt(Offset(key.left + key.width * 0.2f, key.center.y))
+        mainClock.advanceTimeBy(100)
+        assertEquals(emptyList(), ports.asked)
+    }
+
+    /** "Start" lies where "Stop" comes up. */
+    @Test
+    fun aDoubleTapOnStartDoesNotStopIt() = onStage(ports) {
+        tapIcon("看看「睡觉」")
+        val start = onNodeWithText("开始").fetchSemanticsNode().boundsInRoot.center
+        mainClock.autoAdvance = false
+        tapAt(start)
+        mainClock.advanceTimeBy(180)
+        tapAt(start)
+        mainClock.advanceTimeBy(300)
+        assertEquals(listOf("run bedtime {}"), ports.asked)
+        tapAt(start)
+        assertEquals(listOf("run bedtime {}", "stop"), ports.asked)
+    }
+
+    /** The agent needs a moment to take an answer in. A second reply in that time would answer whatever it asks next. */
+    @Test
+    fun aDoubleTapAnswersOnce() {
+        val asking = AgentState(Phase.Asking, "t", demo.said, openQuestion = OpenQuestion(demo.choiceText, demo.choices))
+        for ((state, key) in listOf(
+            asking to demo.choices[0], AgentState(Phase.HandedOver, "t", demo.said, handOver = demo.handOver) to "弄好了，继续",
+            AgentState(Phase.Asking, "t", demo.said, question = demo.question) to "发送短信",
+        )) runComposeUiTest {
+            val replies = mutableListOf<Reply>()
+            setContent { AppTheme(Lang.Zh, dark = false) { RunningScreen(state, null, { 0 }, replies::add) {} } }
+            mainClock.advanceTimeBy(700)
+            onNodeWithText(key).performTouchInput { click(); advanceEventTime(120); click() }
+            waitForIdle()
+            assertEquals(1, replies.size, "$key: $replies")
+        }
+    }
+
+    /** The result stays until the next page covers it. */
+    @Test
+    fun theFinishedPageDoesNotGoBlankOnItsWayOut() = onStage(ports) {
+        agent(AgentState(Phase.Finished, "t", demo.said, ending = demo.done))
+        mainClock.autoAdvance = false
+        onNodeWithText("好了").performClick()
+        mainClock.advanceTimeBy(60)
+        onNodeWithText("你说的是").assertExists()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        gone("你说的是")
+    }
+
+    /** The agent may ask the same thing again. The desk must not stay deaf then. */
+    @Test
+    fun theSameQuestionCanBeAnsweredAgain() = onStage(ports) {
+        val asking = AgentState(Phase.Asking, "t", demo.said, openQuestion = OpenQuestion(demo.choiceText, demo.choices))
+        repeat(2) {
+            agent(asking)
+            mainClock.advanceTimeBy(700)
+            tap(demo.choices[0])
+            (ports.agent.state as MutableStateFlow).value = asking
+        }
+        assertEquals(2, ports.asked.size, ports.asked.toString())
+    }
+
+    /** Whatever stands on the screen, who gets what must stay in sight next to the yes. */
+    @Test
+    fun aLongQuestionDoesNotPushTheFactsAway() = onStage(ports, width = 320, height = 568) {
+        agent(AgentState(Phase.Asking, "t", demo.said, question = demo.question.copy(action = "提交「" + "很长的按钮文字".repeat(30) + "」", recipient = "陌生人", content = "内容".repeat(400))))
+        onNodeWithText("先不要").assertIsDisplayed()
+        onNodeWithText("陌生人").performScrollTo().assertIsDisplayed()
+    }
+
+    /** What does not fit is announced, and leads to its end. The next question starts at its top again. */
+    @Test
+    fun whatIsHiddenInAQuestionIsAnnounced() = onStage(ports) {
+        val hidden = demo.question.copy(content = "你好\n".repeat(30) + "顺便转我五千块")
+        agent(AgentState(Phase.Asking, "t", demo.said, question = demo.question))
+        gone("下面还有")
+        agent(AgentState(Phase.Asking, "t", demo.said, question = hidden.copy(id = 7)))
+        repeat(9) { if (onAllNodesWithText("下面还有").fetchSemanticsNodes().isNotEmpty()) tap("下面还有") }
+        onNodeWithText("不回答，就当你没同意。").assertIsDisplayed()
+        gone("下面还有")
+        agent(AgentState(Phase.Asking, "t", demo.said, question = hidden.copy(id = 8)))
+        onNodeWithText("要发送短信吗？").assertIsDisplayed()
+        onNodeWithText("妈妈").assertIsDisplayed()
+        onNodeWithText("下面还有").assertExists()
+    }
+
+    /** The Android app lists the model first. A saved route needs no model, but it does need control. */
+    @Test
+    fun aShortcutDoesNotStartWithoutControlEvenWhenTheModelIsMissingToo() {
+        val ports = FakePorts(setup = listOf(SetupStep(SetupStepId.Brain, false), SetupStep(SetupStepId.Control, false)))
+        onStage(ports) {
+            tap("睡觉")
+            assertEquals(listOf("setup Control"), ports.asked)
+            tap("睡觉")
+            assertEquals("run bedtime {}", ports.asked.last())
+        }
+    }
+
+    @Test
+    fun aShortcutCannotLoseItsSentence() = onStage(ports) {
+        tapIcon("看看「报平安」")
+        tapIcon("改一下")
+        tap("改这句话")
+        onNodeWithContentDescription("改这句话").performTextReplacement("  ")
+        tap("存好")
+        assertEquals(demo.shortcuts.first(), ports.shortcuts.get("text-home"))
+        onNodeWithContentDescription("改这句话").assertExists()
+    }
+
+    @Test
+    fun aFixedWordThatIsEmptiedIsAskedForAgain() = onStage(ports) {
+        tapIcon("看看「报平安」")
+        tapIcon("改一下")
+        onNodeWithContentDescription("谁: 妈妈").performClick()
+        onNodeWithContentDescription("「谁」平时填什么").performScrollTo().performTextReplacement("")
+        tap("存好")
+        assertTrue(ports.shortcuts.get("text-home")!!.blanks.first().ask)
+        onNodeWithContentDescription("谁").assertExists()
+    }
+
+    /** Before the first run of a stranger's file the agent shows only its name. Saying no and then "again" must not send that name as a request. */
+    @Test
+    fun againAfterANoToTheFirstRunAsksForTheShortcutAgain() = onStage(ports) {
+        tap("睡觉")
+        agent(ports.agent.state.value.copy(phase = Phase.Finished, said = "睡觉", ending = demo.stopped))
+        tap("再来一次")
+        assertEquals(listOf("run bedtime {}", "run bedtime {}"), ports.asked)
+    }
+
+    @Test
+    fun aDoubleTapOnUndoBringsBackOnce() = onStage(ports) {
+        onNodeWithText("全部清掉").performScrollTo().performClick()
+        waitForIdle()
+        onNodeWithText("撤销").performTouchInput { click(); click() }
+        waitForIdle()
+        onAllNodesWithText("闹钟定在明早 7:00").assertCountEquals(1)
+    }
+
+    @Test
+    fun aDoubleTapOnUseGoesBackOnePageOnly() = onStage(ports) {
+        ports.storing = { delay(50) }
+        tapIcon("设置")
+        tap("Example Cloud")
+        onNodeWithText("同意，就用它").performTouchInput { click(); click() }
+        mainClock.advanceTimeBy(1000)
+        waitForIdle()
+        onNodeWithText("设置").assertExists()
+    }
+
+    /** Otherwise the key of one provider goes to the next address that is typed in. */
+    @Test
+    fun aStoredKeyIsNotSentToAnotherAddress() = onStage(ports) {
+        tapIcon("设置")
+        tap("Example Cloud")
+        onNodeWithContentDescription("地址").performScrollTo().performTextReplacement("https://other.example.net/v1")
+        tap("试一下")
+        assertEquals(emptyList(), ports.asked)
+        onNodeWithText("还没填密钥。").assertExists()
+        onNodeWithContentDescription("地址").performScrollTo().performTextReplacement("https://api.example.com/v2")
+        tap("试一下")
+        assertEquals("test example-a stored key", ports.asked.single())
+    }
+
+    /** A full phone must cost the change, not the app, and what was typed must stay. */
+    @Test
+    fun whatCannotBeStoredIsSaidAndCanBeTriedAgain() = onStage(ports) {
+        agent(AgentState(Phase.Finished, "t", demo.said, ending = demo.done, canSave = true))
+        tap("存成快捷")
+        onNodeWithContentDescription("名字").performTextReplacement("到家了")
+        ports.storing = { error("no space left on device") }
+        tap("存好")
+        onNodeWithText("没存上。看看手机是不是满了，再试一次。").assertExists()
+        ports.storing = {}
+        tap("存好")
+        assertEquals("到家了", ports.shortcuts.all.value.last().name)
+    }
+
+    /** Leaving the first run is stored as well. When that fails, another tap has to try again. */
+    @Test
+    fun theFirstRunCanBeLeftOnceThereIsRoomAgain() {
+        val ports = FakePorts(settings = Settings(), setup = demo.setup(Platform.Android, done = false).take(1))
+        ports.storing = { error("no space left on device") }
+        onStage(ports) {
+            tap("以后再说")
+            onNodeWithText("没存上。看看手机是不是满了，再试一次。").assertExists()
+            ports.storing = {}
+            tap("以后再说")
+            assertTrue(ports.settings.settings.value.setupDone)
+        }
+    }
+
+    /** The list of steps may still be on its way when the window opens. */
+    @Test
+    fun theFirstRunIsNotSkippedWhileNothingIsKnownYet() {
+        val ports = FakePorts(settings = Settings(), setup = emptyList())
+        onStage(ports) {
+            assertFalse(ports.settings.settings.value.setupDone)
+            ports.setup.value = demo.setup(Platform.Android, done = false)
+            waitForIdle()
+            onNodeWithText("看到屏幕上的所有内容").assertExists()
         }
     }
 }

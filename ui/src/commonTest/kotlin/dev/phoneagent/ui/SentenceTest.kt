@@ -47,4 +47,13 @@ class SentenceTest {
         assertEquals(listOf(Blank("几点"), Blank("谁", usual = "妈妈")), new.blanks)
         assertEquals(0, new.routes.size + new.goals.size)
     }
+
+    /** The way shortcuts are written: two braces stand for one, and {几点:h} is the hour out of 几点. */
+    @Test
+    fun partsOfABlankAndRealBracesAreRead() {
+        assertEquals(listOf(Piece.Words("设 "), Piece.Slot("几点"), Piece.Words(" 点")), pieces("设 {几点:h} 点"))
+        assertEquals(listOf(Piece.Words("发 {abc} 给"), Piece.Slot("谁")), pieces("发 {{abc}} 给{谁}"))
+        assertEquals(listOf("几点"), slotNames("{几点:h}:{几点:mm}"))
+        assertEquals("发 {abc} 给妈妈", fill("发 {{abc}} 给{谁}", mapOf("谁" to "妈妈")))
+    }
 }
