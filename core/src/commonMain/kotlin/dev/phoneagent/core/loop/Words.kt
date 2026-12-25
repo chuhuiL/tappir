@@ -7,7 +7,6 @@ import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.LogLine
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Risk
-import dev.phoneagent.core.contract.TaskRecord
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.isoDayNumber
 
@@ -158,7 +157,6 @@ internal class Words(val lang: Lang) {
     val missed get() = t("没有执行，屏幕变了。", "Not done, the screen had changed.")
     val phoneRefused get() = t("手机没有接受这个动作。", "The phone did not accept this move.")
     fun notDone(why: String) = t("没有执行：$why", "Not done: $why")
-    fun nowAt(page: String) = t("现在是 $page", "Now at $page")
     fun ownerSays(answer: String) = t("主人说：$answer", "The owner says: $answer")
     fun ownerDid(page: String) = t("主人自己做了这一步。现在是 $page", "The owner did this step. Now at $page")
     fun fieldSays(text: String) = t("输入框里现在是${q(text.short(60))}，和要输入的不一样", "The field now says ${q(text.short(60))}, which is not what was typed")

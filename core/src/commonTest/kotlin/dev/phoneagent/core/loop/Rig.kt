@@ -154,7 +154,7 @@ class Rig(test: TestScope, first: FakePage) {
 
 /** The same phone behind an [AgentRunner], on the virtual clock of the test. */
 @OptIn(ExperimentalCoroutinesApi::class)
-class RunnerRig(test: TestScope, first: FakePage, files: FakeFiles = FakeFiles(), brain: suspend () -> Brain?) {
+class RunnerRig(test: TestScope, first: FakePage, files: TextFiles = FakeFiles(), brain: suspend () -> Brain?) {
     val clock = object : Clock {
         override fun nowMs() = 1_798_200_000_000 + test.currentTime
         override fun zone() = TimeZone.UTC

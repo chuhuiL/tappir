@@ -35,6 +35,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -48,6 +49,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.Volatile
 import kotlin.random.Random
@@ -300,7 +302,8 @@ class AgentRunner(
         val canSave = task != null && quietly { draftOf(task, ending) } != null
         if (!end(s, { ending }, canSave)) return
         if (task != null) last.value = task to ending
-        if (!stays) store.delete(s.id)
+        // Also when the next task cuts this one off right now: a finished task must never be offered again.
+        if (!stays) withContext(NonCancellable) { store.delete(s.id) }
     }
 
     private fun draftOf(task: TaskRecord, ending: Ending): SaveDraft? =

@@ -320,6 +320,18 @@ class AgentRunnerTest {
     }
 
     @Test
+    fun aFinishedTaskIsNeverOfferedAgain() = runTest {
+        val files = FakeFiles()
+        val slow = object : TextFiles by files { override suspend fun delete(name: String) { delay(500); files.delete(name) } }
+        val rig = RunnerRig(this, Chat().page, slow) { ScriptedBrain(true, say(Move.GiveUp("好"))) }
+        rig.runner.start("第一件")
+        while (rig.state.ending == null) { advanceTimeBy(50); runCurrent() }
+        rig.runner.start("第二件") // while the first record is still being deleted
+        advanceUntilIdle()
+        assertTrue(files.files.keys.none { it.startsWith("tasks/") }, "${files.files.keys}")
+    }
+
+    @Test
     fun losingControlSaysWhy() = runTest {
         val rig = RunnerRig(this, Chat().page) { ScriptedBrain(true, { awaitCancellation() }) }
         rig.runner.start(request)
