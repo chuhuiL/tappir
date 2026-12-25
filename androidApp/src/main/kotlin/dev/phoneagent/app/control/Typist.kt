@@ -2,6 +2,7 @@ package dev.phoneagent.app.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.InputMethod
+import android.annotation.TargetApi
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
@@ -42,7 +43,7 @@ internal class Typist(private val service: AccessibilityService) {
         while (SystemClock.uptimeMillis() < end) {
             val field = cursor(app)
             if (field != null && secret(field)) return Touch.Refused
-            val line = line()
+            val line = line(app)
             if (line != null) {
                 if (line.secret) return Touch.Refused
                 val before = line.read()
@@ -64,7 +65,7 @@ internal class Typist(private val service: AccessibilityService) {
     /** The search, send or return key, pressed through the field itself. */
     fun enter(app: String, go: () -> Boolean): Touch {
         val field = cursor(app)
-        val line = line()
+        val line = line(app)
         if (field != null && secret(field) || line?.secret == true || !go()) return Touch.Refused
         // Through the connection the app hears "search" or "send", the node action only says "enter".
         if (line != null) {
@@ -114,16 +115,17 @@ internal class Typist(private val service: AccessibilityService) {
     private fun cursor(app: String): AccessibilityNodeInfo? =
         service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() && it.packageName?.toString() == app && it.isEditable }
 
-    /** The connection a keyboard has to the field with the cursor. Services get one since Android 13. */
-    private fun line(): Line? {
+    /** The connection a keyboard has to the field with the cursor, if that is in [app]. Services get one since Android 13. */
+    private fun line(app: String): Line? {
         if (Build.VERSION.SDK_INT < 33) return null
         val method = service.inputMethod ?: return null
         val connection = method.currentInputConnection ?: return null
         val about = method.currentInputEditorInfo ?: return null
-        if (!method.currentInputStarted || about.inputType == 0) return null
+        if (!method.currentInputStarted || about.inputType == 0 || about.packageName != app) return null
         return Line(connection, about)
     }
 
+    @TargetApi(33)
     private class Line(private val to: InputMethod.AccessibilityInputConnection, private val about: EditorInfo) {
         val secret = isSecret(false, about.inputType, about.hintText?.toString().orEmpty(), about.label?.toString().orEmpty())
 

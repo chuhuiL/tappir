@@ -2,6 +2,7 @@ package dev.phoneagent.app.control
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.annotation.SuppressLint
 import android.graphics.Path
 import android.graphics.PixelFormat
 import android.os.Handler
@@ -9,8 +10,10 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import dev.phoneagent.core.contract.Touch
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -28,6 +31,7 @@ internal class Fingers(private val service: AccessibilityService, private val on
     private var pixel: View? = null
 
     /** Main thread. */
+    @SuppressLint("ClickableViewAccessibility", "RtlHardcoded") // Not a button, and it has to sit at 0, 0 in every language.
     fun attach() {
         if (pixel != null) return
         val view = View(service)
@@ -85,7 +89,13 @@ internal class Fingers(private val service: AccessibilityService, private val on
             if (!send(path, ms, done)) return Touch.Refused
             running = done
         }
-        val landed = withTimeoutOrNull(ms + 2000) { done.await() }
+        val landed = try {
+            withTimeoutOrNull(ms + 2000) { done.await() }
+        } catch (e: CancellationException) {
+            // Nobody waits for this gesture any more, so nobody would lift the finger either.
+            lift()
+            throw e
+        }
         synchronized(lock) { if (running === done) running = null }
         return if (landed == true) Touch.Sent else Touch.Unsure
     }
@@ -110,7 +120,8 @@ internal class Fingers(private val service: AccessibilityService, private val on
 
     companion object {
         const val TAP_MS = 50L
-        const val HOLD_MS = 700L
+        /** Owners can set how long a long press takes. */
+        val HOLD_MS get() = ViewConfiguration.getLongPressTimeout() + 200L
         const val SWIPE_MS = 350L
         const val DRAG_MS = 600L
     }

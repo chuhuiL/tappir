@@ -67,7 +67,7 @@ class PhoneControlService : AccessibilityService(), PhoneDriver {
 
     /** Looking up every name takes a while, so it is done before anybody asks. */
     private fun refreshApps() {
-        scope.launch { phone.installed.refresh() }
+        scope.launch { phone.refresh() }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
