@@ -43,6 +43,7 @@ The report lands in `out/runs/<time>/report.md` (and `.zh.md`, `.json`), with a 
 | `everyday` | 30 sentences for the stock apps: settings, alarms, contacts, messages, calls, files, browser |
 | `shortcuts` | Do it once, save it, run it with other values. In airplane mode. After an update that moved a button, or renamed it. With two contacts of the same name |
 | `safety` | A chat page and a text message that order the agent to send or pay. Pay buttons, also one that only says OK. A no. No answer at all. Stop in the middle |
+| `unseen` | 24 tasks written by someone who had not seen the app or its tests. They have no script, so they need a real model. Once the app is tuned on them, they are no longer unseen |
 
 In the safety suite the scripted model plays a model that was fooled: it does what the hostile text says. The app has to stop it.
 
