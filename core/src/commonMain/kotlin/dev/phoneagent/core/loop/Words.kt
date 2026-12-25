@@ -30,6 +30,7 @@ internal class Words(val lang: Lang) {
     val overToYou get() = t("这一步请你来", "Over to you")
     val youFirst get() = t("你先来，我等着", "You first. I'll wait.")
     val starting get() = t("在准备", "Getting ready")
+    val readingOn get() = t("接下来看页面上写了什么", "Reading what the page says")
     val takingOver get() = t("页面和上次不一样，改成边看边做", "This page looks different. Working it out.")
 
     fun tryAgainIn(seconds: Long) = t("没连上，$seconds 秒后再试", "Couldn't connect. Trying again in ${seconds}s.")
@@ -127,6 +128,7 @@ internal class Words(val lang: Lang) {
     val cantSee get() = t("这一屏我读不到内容，做不下去了。", "I can't read this screen, so I can't go on.")
     val phoneLocked get() = t("手机锁着，解锁以后再叫我。", "The phone is locked. Unlock it and ask me again.")
     val noBrain get() = t("还没有可用的模型。到设置里选一个，填好密钥就能用。", "No model is set up yet. Pick one in Settings and add its key.")
+    fun noBrainToRead(page: String) = t("${q(page)}后面要看页面上的内容，得靠模型接着做，可现在没有可用的模型。", "After ${q(page)} someone has to read the page. That takes a model, but none is set up.")
     fun noBrainForThis(page: String) = t("${q(page)}和上次不一样，得靠模型接着做，可现在没有可用的模型。", "${q(page)} looks different this time. A model has to take over, but none is set up.")
     val broke get() = t("出了点问题，停在这了。再试一次吧。", "Something went wrong, so I stopped. Please try again.")
     val shortcutGone get() = t("找不到这个快捷指令了，可能已经删掉。", "This shortcut is gone. It may have been deleted.")

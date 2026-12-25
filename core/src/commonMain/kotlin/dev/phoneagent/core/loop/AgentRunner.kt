@@ -433,10 +433,11 @@ class AgentRunner(
             }
             is Walk.Ended -> finish(s, walk.ending, walk.task)
             is Walk.Lost -> {
-                changeRoute(shortcut.id) { it.copy(misses = it.misses + 1) }
-                publish(s) { it.copy(now = words.takingOver, steps = walk.task.log) }
+                val planned = ShortcutRuns.leavesTheRest(route, walk.atStep)
+                if (!planned) changeRoute(shortcut.id) { r -> r.copy(misses = r.misses + 1).takeIf { it.misses < ShortcutRuns.MOST_MISSES } }
+                publish(s) { it.copy(now = if (planned) words.readingOn else words.takingOver, steps = walk.task.log) }
                 val page = walk.task.log.lastOrNull()?.trace?.after?.title?.ifBlank { null } ?: shortcut.name
-                drive(s, walk.task, routeNotice(walk.task, walk.why), words.noBrainForThis(page))
+                drive(s, walk.task, routeNotice(walk.task, walk.why), if (planned) words.noBrainToRead(page) else words.noBrainForThis(page))
             }
         }
     }
@@ -459,8 +460,9 @@ class AgentRunner(
         }
     }
 
-    private suspend fun changeRoute(id: String, change: (Route) -> Route) = quietly {
-        shortcuts.get(id)?.let { now -> shortcuts.save(now.copy(routes = now.routes.map { if (it.platform == platform) change(it) else it })) }
+    /** Null forgets the route. The sentence stays, so the shortcut still works through the model. */
+    private suspend fun changeRoute(id: String, change: (Route) -> Route?) = quietly {
+        shortcuts.get(id)?.let { now -> shortcuts.save(now.copy(routes = now.routes.mapNotNull { if (it.platform == platform) change(it) else it })) }
     }
 
     /** The model found the way: that way is the new route. */
