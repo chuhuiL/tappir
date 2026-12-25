@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in builds that can listen. A build without voice never asks for the microphone. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Voice: hears the wake word while other apps are in front, with a notification that says so -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
+    <application>
+        <activity
+            android:name="app.tappir.voice.AllowMicActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/shell_Sheet" />
+
+        <service
+            android:name="app.tappir.voice.VoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows that the app waits for its wake word, with a button that turns this off, when Android did not let it start as a microphone service." />
+        </service>
+
+        <receiver
+            android:name="app.tappir.voice.VoiceOffReceiver"
+            android:exported="false" />
+    </application>
+</manifest>

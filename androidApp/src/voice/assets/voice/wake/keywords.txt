@@ -1,0 +1,6 @@
+x iǎo m ò x iǎo m ò :1.0 #0.25 @Name
+x iǎo m ó x iǎo m ò :1.0 #0.25 @Name
+HH EY1 T AE1 P IY0 R :2.0 #0.15 @Name
+HH EY1 T AE1 P ER0 :2.0 #0.15 @Name
+t íng x ià :1.5 #0.2 @Stop
+S T AA1 P :1.0 #0.25 @Stop

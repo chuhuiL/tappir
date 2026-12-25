@@ -13,7 +13,10 @@ import android.os.Build
 import app.tappir.MainActivity
 import app.tappir.R
 import app.tappir.shell
+import app.tappir.voice.VoiceOffReceiver
 import app.tappir.core.contract.AgentState
+import app.tappir.core.contract.Deaf
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.Lang
 
 /**
@@ -87,6 +90,58 @@ class Notices(private val app: Context, private val lang: () -> Lang) {
         )
     }
 
+    private var toldAbout: Hearing? = null
+
+    /** For as long as the owner wants to be heard. It says what is true at this moment, also when nothing gets through. */
+    fun listeningNote(hearing: Hearing?): Notification {
+        val c = words()
+        toldAbout = hearing
+        val text = when (hearing) {
+            is Hearing.NoMicrophone -> if (hearing.why == Deaf.NeedsTap) R.string.voice_note_tap else R.string.voice_note_taken
+            null, Hearing.Off -> R.string.voice_note_resting
+            else -> R.string.voice_note_private
+        }
+        return base(c, LISTENS, R.string.voice_channel, NotificationManager.IMPORTANCE_LOW)
+            .setContentTitle(c.getString(if (hearing is Hearing.NoMicrophone) R.string.voice_note_deaf else R.string.voice_note_title))
+            .setContentText(c.getString(text))
+            .setStyle(Notification.BigTextStyle().bigText(c.getString(text)))
+            .setOngoing(true)
+            .setContentIntent(openApp())
+            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+            .addAction(Notification.Action.Builder(null, c.getString(R.string.voice_note_off), PendingIntent.getBroadcast(app, 1, Intent(app, VoiceOffReceiver::class.java), FIXED)).build())
+            .build()
+    }
+
+    /** The note belongs to the service and changes with it. Without a service there is one only when a tap is needed. */
+    fun listening(hearing: Hearing) {
+        val needsTap = hearing == Hearing.NoMicrophone(Deaf.NeedsTap)
+        val there = manager.activeNotifications.any { it.id == LISTENING }
+        if ((there || needsTap) && kindOf(hearing) != kindOf(toldAbout)) post(LISTENING, listeningNote(hearing))
+    }
+
+    /** What the note tells apart. The words that are being heard are not among it. */
+    private fun kindOf(hearing: Hearing?): Any? = if (hearing is Hearing.NoMicrophone) hearing.why else hearing == null || hearing == Hearing.Off
+
+    fun clearListening() {
+        toldAbout = null
+        manager.cancel(LISTENING)
+    }
+
+    /** Somebody called while the phone was locked. */
+    fun unlockFirst() {
+        val c = words()
+        post(
+            UNLOCK,
+            base(c, QUESTIONS, R.string.shell_channel_questions, NotificationManager.IMPORTANCE_HIGH)
+                .setContentTitle(c.getString(R.string.voice_unlock_title))
+                .setContentText(c.getString(R.string.voice_unlock_text))
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setTimeoutAfter(10_000)
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     private fun words() = app.speaking(lang())
 
     private fun base(c: Context, channel: String, name: Int, importance: Int): Notification.Builder {
@@ -109,12 +164,15 @@ class Notices(private val app: Context, private val lang: () -> Lang) {
 
     companion object {
         const val TASK = 1
+        const val LISTENING = 4
+        private const val UNLOCK = 5
         private const val QUESTION = 2
         private const val RESULT = 3
         private const val DUE = 1_000
         private const val WORKING = "working"
         private const val QUESTIONS = "questions"
         private const val RESULTS = "results"
+        private const val LISTENS = "listening"
         private const val FIXED = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
     }
 }

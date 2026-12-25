@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="voice_speak">用说的</string>
+    <string name="voice_listening">在听</string>
+    <string name="voice_say">说吧，要做什么？</string>
+    <string name="voice_heard">我听到：</string>
+    <string name="voice_taken">电话或别的应用正在用麦克风</string>
+    <string name="voice_cancel">取消</string>
+
+    <string name="voice_allow_title">用说的更快</string>
+    <string name="voice_allow_text">你说的话在这台手机上变成文字，不录音，也不上传。接下来安卓会问你，要不要让小貘用麦克风。</string>
+    <string name="voice_allow_no">我打字就好</string>
+    <string name="voice_allow_yes">好，去允许</string>
+    <string name="voice_allow_in_settings">点「权限」，把麦克风打开</string>
+
+    <string name="voice_channel">语音唤醒</string>
+    <string name="voice_note_title">在等你叫「小貘小貘」</string>
+    <string name="voice_note_private">声音只在这台手机上听，不录音，不上传。</string>
+    <string name="voice_note_resting">先歇着，麦克风没开。</string>
+    <string name="voice_note_deaf">现在听不到了</string>
+    <string name="voice_note_taken">电话或别的应用正在用麦克风，或者麦克风的总开关关着。之后会自己接着听。</string>
+    <string name="voice_note_tap">系统把麦克风停了。点一下，我接着听。</string>
+    <string name="voice_note_off">关掉</string>
+    <string name="voice_unlock_title">先解锁手机</string>
+    <string name="voice_unlock_text">锁着的时候我不做事。解锁以后再叫我一声。</string>
+</resources>

@@ -5,6 +5,8 @@ import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import app.tappir.R
 import app.tappir.core.contract.OpenQuestion
@@ -46,12 +48,24 @@ class Cards(private val look: Look) {
         )
     }
 
+    /** Says something before Android asks its own question. */
+    fun explain(title: Int, words: Int, no: Int, yes: Int, onNo: () -> Unit, onYes: () -> Unit): View = card(
+        look.text(look.word(title), 18f, bold = true),
+        look.scroller(look.text(look.word(words), 16f), 0.4f),
+        look.buttons(look.button(look.word(no), Look.Kind.Plain, onNo), look.button(look.word(yes), Look.Kind.Main, onYes)),
+    )
+
+    /** What is being heard. The same views stay while the words change, see [HearingCard]. */
+    fun hearing(cancel: () -> Unit): HearingCard = HearingCard(look, ::card, cancel)
+
     /** One sentence, or one of the newest shortcuts. */
     fun ask(
         newest: List<Shortcut>,
         go: (String) -> Unit,
         run: (Shortcut) -> Unit,
         lookHere: (() -> Unit)?,
+        /** Null where nothing can be heard. */
+        speak: (() -> Unit)?,
         openApp: () -> Unit,
         close: () -> Unit,
     ): View {
@@ -62,7 +76,10 @@ class Cards(private val look: Look) {
                 look.button(look.word(R.string.shell_close), Look.Kind.Plain, close),
                 gap = 8,
             ),
-            look.row(field.wide(), look.button(look.word(R.string.shell_go), Look.Kind.Main) { field.submit(go) }, gap = 8),
+            look.row(
+                *listOfNotNull(field.wide(), speak?.let(::microphone), look.button(look.word(R.string.shell_go), Look.Kind.Main) { field.submit(go) }).toTypedArray(),
+                gap = 8,
+            ),
             look.scroller(
                 look.flow(
                     listOfNotNull(lookHere?.let { look.button(look.word(R.string.shell_look_here), Look.Kind.Plain, it) }) +
@@ -181,6 +198,17 @@ class Cards(private val look: Look) {
         val fact = look.text(it, 17f)
         if (look.largeText) look.column(name, fact, gap = 1)
         else look.row(name.apply { minWidth = look.dp(56) }, fact.wide(), gap = 8).apply { gravity = Gravity.TOP }
+    }
+
+    private fun microphone(speak: () -> Unit) = ImageButton(look.context, null, 0, 0).apply {
+        setImageResource(R.drawable.voice_ic_mic)
+        setColorFilter(look.ink)
+        scaleType = ImageView.ScaleType.CENTER
+        background = look.box(look.field, 24)
+        contentDescription = look.word(R.string.voice_speak)
+        layoutParams = LinearLayout.LayoutParams(look.dp(48), look.dp(48))
+        isFocusable = true
+        onPress(speak)
     }
 
     private fun left(view: View) = LinearLayout(look.context).apply { addView(view) }

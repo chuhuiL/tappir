@@ -45,6 +45,7 @@ data class Settings(
     val dayLimit: Long? = 3_000_000,
     val pill: Boolean = true,
     val setupDone: Boolean = false,
+    val wake: Wake = Wake.Off,
 )
 
 interface SettingsStore {
@@ -71,6 +72,8 @@ interface AppPorts {
     val details: DetailsStore
     val settings: SettingsStore
     val setup: StateFlow<List<SetupStep>>
+    /** Null where the app can't listen: on the iPhone, and in a build without the voice models. */
+    val voice: VoicePort? get() = null
 
     /** Opens the place where the owner can do this step. */
     fun openSetup(step: SetupStepId)

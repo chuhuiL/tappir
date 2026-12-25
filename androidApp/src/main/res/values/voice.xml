@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The card while speaking -->
+    <string name="voice_speak">Say it</string>
+    <string name="voice_listening">Listening</string>
+    <string name="voice_say">Go ahead. What should I do?</string>
+    <string name="voice_heard">I heard:</string>
+    <string name="voice_taken">A call or another app is using the microphone</string>
+    <string name="voice_cancel">Cancel</string>
+
+    <!-- Before Android asks for the microphone -->
+    <string name="voice_allow_title">Talking is faster</string>
+    <string name="voice_allow_text">What you say becomes text on this phone. Nothing is recorded or sent. Next, Android asks whether Tappir may use the microphone.</string>
+    <string name="voice_allow_no">I’ll type</string>
+    <string name="voice_allow_yes">OK, ask me</string>
+    <string name="voice_allow_in_settings">Open “Permissions” and allow the microphone</string>
+
+    <!-- The notification while it waits for the wake word -->
+    <string name="voice_channel">Wake word</string>
+    <string name="voice_note_title">Waiting for “Hey Tappir”</string>
+    <string name="voice_note_private">The sound stays on this phone. Nothing is recorded or sent.</string>
+    <string name="voice_note_resting">Resting. The microphone is closed.</string>
+    <string name="voice_note_deaf">I can’t hear you right now</string>
+    <string name="voice_note_taken">A call or another app has the microphone, or it is switched off for all apps. I’ll go on by myself.</string>
+    <string name="voice_note_tap">Android stopped the microphone. Tap here and I’ll listen again.</string>
+    <string name="voice_note_off">Turn off</string>
+    <string name="voice_unlock_title">Unlock the phone first</string>
+    <string name="voice_unlock_text">I do nothing while it is locked. Unlock it and call me again.</string>
+</resources>

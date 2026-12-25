@@ -27,12 +27,14 @@ import app.tappir.core.contract.Agent
 import app.tappir.core.contract.AgentState
 import app.tappir.core.contract.Box
 import app.tappir.core.contract.BrainFailure
+import app.tappir.core.contract.Hearing
 import app.tappir.core.contract.Lang
 import app.tappir.core.contract.OpenQuestion
 import app.tappir.core.contract.Phase
 import app.tappir.core.contract.Question
 import app.tappir.core.contract.Reply
 import app.tappir.core.contract.Settings
+import app.tappir.core.contract.VoicePort
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +43,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -79,6 +84,10 @@ class Overlays(
 
     /** A card the owner opened. Cards of the agent come first. */
     private val own = MutableStateFlow<Card?>(null)
+    /** The owner is writing down what to do, here or in a sheet. */
+    val typing: StateFlow<Boolean> = combine(own, sheet) { card, sheet -> card == Card.Ask || sheet }.stateIn(scope, SharingStarted.Eagerly, false)
+    private var voice: VoicePort? = null
+    private var hearing: HearingCard? = null
     private var reading: Job? = null
     private val headsUp = MutableStateFlow<HeadsUp?>(null)
     /** The result that was already read. */
@@ -92,6 +101,7 @@ class Overlays(
         data class Approve(val question: Question) : Card
         data class Answer(val question: OpenQuestion) : Card
         data object Ask : Card
+        data object Hearing : Card
         data object Reading : Card
         data class Pages(val found: Found) : Card
         data class Failed(val why: String) : Card
@@ -114,7 +124,8 @@ class Overlays(
         }
     }
 
-    fun connect(agent: Agent, starter: Starter, lookAndDo: LookAndDo) {
+    fun connect(agent: Agent, starter: Starter, lookAndDo: LookAndDo, voice: VoicePort?) {
+        this.voice = voice
         this.agent = agent
         this.starter = starter
         this.lookAndDo = lookAndDo
@@ -122,6 +133,7 @@ class Overlays(
         // TalkBack must be able to read these windows from the moment it is switched on.
         app.getSystemService(AccessibilityManager::class.java).addTouchExplorationStateChangeListener { rebuild() }
         scope.launch { merge(agent.state, settings, ownScreen, sheet, own, headsUp).collect { render() } }
+        if (voice != null) scope.launch { voice.hearing.collect(::showHearing) }
         val screen = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = render()
         }
@@ -384,6 +396,13 @@ class Overlays(
 
     // --- card
 
+    private fun showHearing(now: Hearing) {
+        val on = now is Hearing.Listening || now is Hearing.Heard
+        if (on && own.value != Card.Hearing) closeCard()
+        if (on != (own.value == Card.Hearing)) own.value = if (on) Card.Hearing else null
+        hearing?.show(now)
+    }
+
     private fun showCard(host: AccessibilityService, state: AgentState) {
         val question = state.question
         val openQuestion = state.openQuestion
@@ -406,7 +425,7 @@ class Overlays(
             if (wanted is Card.Approve || wanted is Card.Answer) {
                 rest(READING_MS)
                 onRefused = { findViewWithTag<View>(Cards.REFUSAL)?.visibility = View.VISIBLE }
-            } else {
+            } else if (wanted != Card.Hearing) {
                 // The keyboard is outside too: while it is open, a press beside the card may be a letter.
                 onOutside = { if (rootWindowInsets?.isVisible(WindowInsets.Type.ime()) != true) closeCard() }
             }
@@ -429,6 +448,7 @@ class Overlays(
             root.setOnApplyWindowInsetsListener { _, insets -> insets.also { _ -> it.clearOfNavigation() } }
             it.add()
             if (wanted is Card.Ask) root.typeNow()
+            if (wanted is Card.Hearing) root.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             if (typing) root.onBack(::closeCard)
         }
     }
@@ -455,9 +475,11 @@ class Overlays(
             go = { closeCard(); starter.say(it) },
             run = { closeCard(); starter.run(it.id) },
             lookHere = { readScreen() },
+            speak = voice?.let { voice -> { closeCard(); voice.listen() } },
             openApp = { closeCard(); starter.openApp() },
             close = ::closeCard,
         )
+        Card.Hearing -> cards.hearing { voice?.cancel() }.also { hearing = it; voice?.hearing?.value?.let(it::show) }.view
         Card.Reading -> cards.wait(R.string.shell_reading)
         is Card.Pages -> cards.suggestions(card.found.pages, { page ->
             closeCard()
