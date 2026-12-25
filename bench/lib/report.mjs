@@ -107,6 +107,7 @@ export async function writeReport(dirs, to = dirs[0]) {
     for (const f of (await fs.readdir(at)).filter((n) => n.endsWith('.json')).sort()) records.push(JSON.parse(await fs.readFile(path.join(at, f), 'utf8')));
   }
   if (!records.length) throw new Error(`no records in ${dirs.join(', ')}`);
+  records.sort((a, b) => a.at.localeCompare(b.at));
   const groups = summarize(records);
   await fs.writeFile(path.join(to, 'report.json'), JSON.stringify({ format: 1, groups, records }, null, 1));
   await fs.writeFile(path.join(to, 'report.md'), markdown(groups, 'en'));

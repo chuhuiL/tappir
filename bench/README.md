@@ -137,7 +137,7 @@ The key passes through and is not written down. What was typed is, so read the f
 | `BENCH_AVD`, `BENCH_PORT`, `BENCH_SNAPSHOT` | `phoneagent_bench`, `5580`, `clean_zh` |
 | `BENCH_IMAGE` | Android 16 with Google APIs, for this computer's processor. Images with the Play Store don't work, the checks need `adb root` |
 | `BENCH_APP`, `BENCH_APP_SERVICE` | `dev.phoneagent.app`, and its only accessibility service |
-| `BENCH_APP_COMMIT` | the commit of this repository |
+| `BENCH_APP_COMMIT` | the end of the version name, as in `0.1+4f2a9c1`, or else the commit of this repository |
 | `BENCH_KEY` | key of the real model |
 | `BENCH_FAST_RESET` | `1` resets the running phone in place, in half the time. Not the default: on Windows it sometimes crashes the phone |
 | `BENCH_OUT` | `bench/out` |

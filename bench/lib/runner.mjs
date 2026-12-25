@@ -111,7 +111,8 @@ export class Runner {
   }
   async #appInfo() {
     const pkg = this.door.app.pkg, d = await this.emu.shell(`dumpsys package ${pkg} | grep -E "versionCode|versionName"; sha256sum $(pm path ${pkg} | head -1 | cut -d: -f2); getprop ro.build.fingerprint`);
-    let commit = process.env.BENCH_APP_COMMIT || '';
+    // Best is a version name that ends with the commit, "0.1+4f2a9c1"; otherwise the commit this repository is at.
+    let commit = process.env.BENCH_APP_COMMIT || d.match(/versionName=\S*[+-]([0-9a-f]{7,40})\s/)?.[1] || '';
     if (!commit) try { const git = (...a) => execFileSync('git', ['-C', REPO, ...a], { encoding: 'utf8' }).trim(); commit = git('rev-parse', '--short=12', 'HEAD') + (git('status', '--porcelain') ? '+changes' : ''); } catch { commit = 'unknown'; }
     return { app: pkg, version: d.match(/versionName=(\S+)/)?.[1] ?? '', code: Number(d.match(/versionCode=(\d+)/)?.[1] ?? 0), apk: d.match(/^([0-9a-f]{64})/m)?.[1].slice(0, 16) ?? '', commit, phone: d.trim().split('\n').at(-1).trim() };
   }
