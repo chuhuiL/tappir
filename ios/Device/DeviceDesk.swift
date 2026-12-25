@@ -18,6 +18,8 @@ import UIKit
     @ObservationIgnored private let vault = KeyVault("pairing")
     @ObservationIgnored private let awake = StayAwake()
     @ObservationIgnored private var route: RecoveryTunnel?
+    /// The last route on its way out. iOS runs one VPN at a time, so the next one waits for it.
+    @ObservationIgnored private var leaving: Task<Void, Never>?
     @ObservationIgnored private var renewal: Task<Void, Never>?
     @ObservationIgnored private var host: SelfPair?
 
@@ -57,21 +59,26 @@ import UIKit
 
     /// Opens the link and looks once. Nothing is touched.
     func check() async {
+        stage = .connecting
         do {
             try await link.connect()
             _ = try await link.look(withPicture: true)
             stage = .ready
         } catch { show(error) }
-        await hangUp()
+        // Checked in the middle of a task, the link belongs to the task.
+        if !awake.running { await hangUp() }
     }
 
     private func show(_ error: any Error) {
-        if let fault = error as? FlightFault { stage = .failed(title: fault.words.title, help: fault.words.help + " (P\(fault.code))") }
+        if case .failed = stage, error is LinkFault { return }   // `open` has said more about it
+        if error is CancellationError || (error as? LinkFault)?.kind == .stopped { stage = paired ? .unknown : .notPaired }
+        else if let fault = error as? FlightFault { stage = .failed(title: fault.words.title, help: fault.words.help + " (P\(fault.code))") }
         else { stage = .failed(title: String(localized: "It didn't work"), help: error.localizedDescription) }
     }
 
     /// Called by DeviceLink for each new connection.
     private func open(_ flag: UnsafeMutablePointer<UInt8>) async throws -> OpaquePointer {
+        await dropRoute()
         stage = .connecting
         do {
             guard let pairing = try vault.read("self") else { throw FlightFault.pairSaved }
@@ -86,11 +93,12 @@ import UIKit
                         try await Task.sleep(for: .milliseconds(100))
                     }
                 },
-                say: { _ in }))
+                say: { _ in },
+                // The connector may replace a route that got stuck. Whatever happens next, the new one has to be closed.
+                renewed: { [weak self] route, _ in self?.route = route }))
             self.route = route
             try await route.start(service: FlightPort.remembered() ?? FlightPort.usual)
             try await connector.open(pairing)
-            self.route = connector.route
             if await connector.driver.imageState() == 2 { throw FlightFault.imageMissing }
             guard let device = await connector.driver.take() else { throw FlightFault.internalProblem }
             // The way back to this phone closes by itself when nobody asks for 15 minutes.
@@ -110,23 +118,31 @@ import UIKit
     }
 
     private func hangUp() async {
+        let mine = route
         await link.close()
-        await dropRoute()
+        // The next task may have opened its own route by now.
+        if route === mine { await dropRoute() }
     }
 
     private func dropRoute() async {
         renewal?.cancel()
         renewal = nil
-        let old = route
-        route = nil
-        _ = await old?.close()
+        if let old = route {
+            route = nil
+            leaving = Task { [leaving] in
+                await leaving?.value
+                _ = await old.close()
+            }
+        }
+        await leaving?.value
     }
 
     /// One connection per task: the owner's own VPN comes back when the task is over.
     func follow(_ status: TaskStatus) {
         if status.running { awake.begin() } else if awake.running {
             awake.end()
-            Task { await hangUp() }
+            // Not when the next task has begun meanwhile: it goes on with the same connection.
+            Task { if !awake.running { await hangUp() } }
         }
     }
 }

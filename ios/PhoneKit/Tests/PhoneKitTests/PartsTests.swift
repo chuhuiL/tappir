@@ -48,12 +48,25 @@ import Testing
 }
 
 @Test func blanksAreReadFromOneText() {
-    #expect(FillIn.read("谁=妈妈; 内容=到家了") == ["谁": "妈妈", "内容": "到家了"])
-    #expect(FillIn.read("谁＝妈妈\n内容=a=b; c") == ["谁": "妈妈", "内容": "a=b; c"])
-    #expect(FillIn.read("到家了", only: "内容") == ["内容": "到家了"])
-    #expect(FillIn.read("到家了") == [:])
-    #expect(FillIn.read(" ") == [:])
-    #expect(FillIn.read("=x;谁=") == ["谁": ""])
+    let both = ["谁", "内容"]
+    #expect(FillIn.read("谁=妈妈; 内容=到家了", names: both) == ["谁": "妈妈", "内容": "到家了"])
+    #expect(FillIn.read("谁＝妈妈\n内容=a=b; c", names: both) == ["谁": "妈妈", "内容": "a=b; c"])
+    #expect(FillIn.read(" Who = Mum;text=I'm home", names: ["who", "text"]) == ["who": "Mum", "text": "I'm home"])
+    #expect(FillIn.read("到家了", names: both, open: "内容") == ["内容": "到家了"])
+    #expect(FillIn.read("到家了", names: ["内容"]) == ["内容": "到家了"], "the only blank, also when it has a usual value")
+    #expect(FillIn.read("谁=", names: both) == ["谁": ""])
+    #expect(FillIn.read(" ", names: both) == [:])
+    #expect(FillIn.read("到家了", names: []) == [:], "nothing to fill in")
+}
+
+/// Whatever the owner wrote arrives as it is, or not at all.
+@Test func wordsThatOnlyLookLikeBlanksStayWords() {
+    let link = "https://example.com/watch?v=1; t=30"
+    #expect(FillIn.read(link, names: ["网址"]) == ["网址": link])
+    #expect(FillIn.read("内容=第一行\n第二行；2=3", names: ["谁", "内容"]) == ["内容": "第一行\n第二行；2=3"])
+    #expect(FillIn.read("今晚七点; 谁=妈妈", names: ["谁", "内容"], open: "内容") == ["谁": "妈妈", "内容": "今晚七点"])
+    #expect(FillIn.read("whom=Mum; text=hi", names: ["who", "text"]) == nil, "a misspelt name must not be dropped in silence")
+    #expect(FillIn.read("到家了", names: ["谁", "内容"]) == nil, "nobody knows which of the two is meant")
 }
 
 @Test func filesSurviveAndStayInTheirFolder() async throws {
@@ -94,6 +107,18 @@ import Testing
     }
     let (from, to) = Hand.stroke(.down, in: nil)
     #expect(from.y > to.y)
+}
+
+/// A finger that hardly moves is a tap, and scrolling is allowed without asking. A strip of buttons at the bottom or a
+/// single line of text must not be tapped by it.
+@Test func aStrokeInASmallListIsNeverATap() {
+    for box in [LinkBox(0, 0.95, 1, 1), LinkBox(0, 0.9, 1, 1), LinkBox(0.1, 0.5, 0.9, 0.52), LinkBox(0, 0, 1, 0.05), LinkBox(0.97, 0, 1, 1), LinkBox(0, 0.4, 0.03, 0.6)] {
+        let down = Hand.stroke(.down, in: box), up = Hand.stroke(.up, in: box)
+        let right = Hand.stroke(.right, in: box), left = Hand.stroke(.left, in: box)
+        #expect(down.0.y - down.1.y > 0.09 && up.1.y - up.0.y > 0.09, "\(box)")
+        #expect(right.0.x - right.1.x > 0.09 && left.1.x - left.0.x > 0.09, "\(box)")
+        for p in [down.0, down.1, up.0, up.1, right.0, right.1, left.0, left.1] { #expect((0.079...0.921).contains(p.x) && (0.079...0.921).contains(p.y)) }
+    }
 }
 
 @Test func thePracticePhoneSpeaksBothLanguages() {

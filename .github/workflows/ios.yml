@@ -17,6 +17,7 @@ on:
       - 'ui/**'
       - 'gradle/**'
       - '*.gradle.kts'
+      - 'gradle.properties'
       - '.github/workflows/ios.yml'
       - '!**/*.md'
       - '!core/src/jvm*/**'
@@ -131,6 +132,8 @@ jobs:
           xcrun simctl io "$id" screenshot out/start.png
           # A crash right after the start would have taken the process away.
           xcrun simctl spawn "$id" launchctl list | grep -F "UIKitApplication:$bundle"
+          # Two more compiles follow, and they would crawl beside a running simulator.
+          xcrun simctl shutdown "$id"
 
       - name: Build for an iPhone, unsigned
         timeout-minutes: 25

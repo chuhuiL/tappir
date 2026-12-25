@@ -16,7 +16,7 @@ The task loop, the safety rules and the screens are shared Kotlin code (`core`, 
 
 **PhoneAgent** works on a *practice phone*: four small apps inside our own app. It runs in the Simulator and on any iPhone with iOS 27, and it touches nothing real. Use it to work on the loop, the screens and the shortcuts.
 
-**PhoneAgentDevice** controls the iPhone it is installed on, through the developer services of iOS 27. **Nobody has tried it on a phone yet.** It needs Developer Mode, a pairing that you confirm in Settings, Apple's developer files (see the message in the app) and a paid Apple account for its local VPN. These services are not public API, so it can't go to the App Store, and an iOS update can break it.
+**PhoneAgentDevice** controls the iPhone it is installed on, through the developer services of iOS 27. **Nobody has tried it on a phone yet.** It needs Developer Mode, a pairing that you confirm in Settings, Apple's developer files (see the message in the app) and a paid Apple account for its local VPN. These services are not public API, so it can't go to the App Store, and an iOS update can break it. It can't feel your finger either: on a real iPhone, press Stop before you touch the screen yourself.
 
 ## Build
 
@@ -42,4 +42,4 @@ Without a Mac: `swift test --package-path ios/PhoneKit` on Linux, `ios/Native/bu
 
 - The bundle id stands in one place, `Config/App.xcconfig`. The app's name comes from `app_name` in the strings of `ui`.
 - Kotlin can't cancel a Swift function. When a task is stopped, Kotlin calls `stop()` and everything that waits in Swift returns by itself. Keep it that way.
-- A saved shortcut shows up in Apple Shortcuts, Siri and Spotlight by itself. For one with blanks, fill in *Words* like `who=Mum; text=I'm home`.
+- A saved shortcut shows up in Apple Shortcuts, Siri and Spotlight by itself. For one with blanks, fill in *Words* like `who=Mum; text=I'm home`, with the names of its blanks, or just the words when it has only one.

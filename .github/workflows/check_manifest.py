@@ -38,7 +38,7 @@ def problems(release, debug, package):
             name = full(node.get(ANDROID + "name"), package)
             if name in names:
                 yield f"{name} belongs to debug builds only"
-    for node in release.iter("uses-permission"):
+    for node in [*release.iter("uses-permission"), *release.iter("uses-permission-sdk-23")]:
         right = node.get(ANDROID + "name").rsplit(".", 1)[-1]
         if right in NEVER:
             yield f"it asks for {right}"
@@ -54,7 +54,7 @@ def problems(release, debug, package):
 
 def main(module):
     module = pathlib.Path(module)
-    found = sorted(module.glob("build/intermediates/merged_manifest*/release/**/AndroidManifest.xml"))
+    found = sorted(module.glob("build/intermediates/merged_manifest/release/**/AndroidManifest.xml"))
     if len(found) != 1:
         sys.exit(f"Expected one merged release manifest, found {len(found)}. Run :androidApp:processReleaseMainManifest first.")
     release = ET.parse(found[0]).getroot()

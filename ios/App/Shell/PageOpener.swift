@@ -23,8 +23,10 @@ import UIKit
         event.title = page.title
         event.location = page.place.isEmpty ? nil : page.place
         event.notes = page.note.isEmpty ? nil : page.note
-        let start = page.start.flatMap(Calendar.current.date(from:)) ?? .now
-        let end = page.end.flatMap(Calendar.current.date(from:))
+        // Not the calendar of the phone: in the Buddhist one, 2026 was half a millennium ago.
+        let calendar = Calendar(identifier: .gregorian)
+        let start = page.start.flatMap(calendar.date(from:)) ?? .now
+        let end = page.end.flatMap(calendar.date(from:))
         event.isAllDay = page.allDay
         event.startDate = start
         // An hour is what the Calendar app would suggest. An end before the start is a misread one.

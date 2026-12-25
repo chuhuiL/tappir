@@ -54,6 +54,49 @@ private func read(_ rows: [[String: Any]], over: [[String: Any]] = []) throws ->
     #expect(try DeviceReplies.allowPaste(read([row(9, "允许粘贴", [0, 0, 100, 40])])) == nil, "a button of the app itself is not iOS asking")
 }
 
+/// A banner, or our own Live Activity in the Dynamic Island. It covers what is right under it and nothing else.
+@Test func whatHangsAtTheTopIsNoDialog() throws {
+    let page = try read([row(9, "发送", [300, 700, 80, 40]), row(9, "搜索", [100, 20, 200, 40])],
+                        over: [row(1, "", [60, 10, 280, 60]), row(48, "正在做…", [80, 20, 120, 40], parent: 1), row(9, "停止", [220, 20, 100, 40], parent: 1)])
+    #expect(!page.alert)
+    var screen = LinkScreen(app: "a", appName: "A", windows: page.windows(app: "a"), nodes: page.nodes)
+    let send = try #require(page.nodes.first { $0.text == "发送" }), search = try #require(page.nodes.first { $0.text == "搜索" })
+    #expect(Hand.find(send, on: screen) != nil)
+    #expect(Hand.find(search, on: screen) == nil, "the banner would get this tap")
+    let alert = try read([row(9, "发送", [300, 700, 80, 40])], over: [row(9, "允许粘贴", [200, 450, 150, 44])])
+    screen = LinkScreen(app: "a", appName: "A", windows: alert.windows(app: "a"), nodes: alert.nodes)
+    #expect(Hand.find(send, on: screen) == nil)
+}
+
+/// The loop must not call a task done while an app still asks something, and the keys are not part of the page.
+@Test func theAppsOwnAlertAndTheKeyboardAreWindowsOfTheirOwn() throws {
+    let page = try read([
+        row(9, "存储", [300, 60, 80, 40]),
+        row(7, "", [50, 300, 300, 200]), row(48, "放弃更改？", [70, 320, 260, 30], parent: 2), row(9, "放弃", [200, 450, 150, 44], parent: 2),
+        row(19, "", [0, 500, 400, 300]), row(1, "", [0, 500, 400, 300], parent: 5), row(20, "q", [0, 560, 40, 50], parent: 6),
+        row(9, "提交", [20, 700, 360, 44]),
+    ])
+    let kinds = Dictionary(uniqueKeysWithValues: page.windows(app: "a").map { ($0.id, $0.kind) })
+    func kind(_ text: String) -> LinkWindow.Kind? { page.nodes.first { $0.text == text }.flatMap { kinds[$0.window] } }
+    #expect(kind("存储") == .app && kind("放弃更改？") == .dialog && kind("放弃") == .dialog && kind("q") == .keyboard)
+    #expect(!page.alert, "it is the app that asks, not iOS")
+
+    let keysOnly = try read([row(9, "提交", [20, 560, 360, 44]), row(19, "", [0, 500, 400, 300]), row(20, "空格", [100, 560, 200, 50], parent: 2)])
+    let screen = LinkScreen(app: "a", appName: "A", windows: keysOnly.windows(app: "a"), nodes: keysOnly.nodes)
+    #expect(Hand.find(keysOnly.nodes[0], on: screen) == nil, "a key would get this tap")
+}
+
+/// Two fields that both say "required" while they are empty.
+@Test func aFieldKeepsItsLabelBesideItsPlaceholder() throws {
+    let page = try read([row(49, "姓", [20, 100, 360, 40], hint: "必填"), row(49, "名", [20, 150, 360, 40], hint: "必填"), row(49, "搜索", [20, 200, 360, 40], hint: "搜索")])
+    #expect(page.nodes.map(\.label) == ["姓", "名", ""])
+    #expect(page.nodes.map(\.hint) == ["必填", "必填", "搜索"])
+}
+
+@Test func aStopIsNotALostConnection() {
+    #expect(throws: LinkFault(.stopped, "stopped")) { try DeviceReplies.elements(Data(#"{"ok":false,"reason":"stopped"}"#.utf8)) }
+}
+
 @Test func viewsOfOtherProcessesAreMovedToTheirPlace() throws {
     let page = try read([
         row(1, "", [0, 400, 400, 400], traits: 1 << 34),

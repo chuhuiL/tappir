@@ -22,18 +22,18 @@ struct SavedShortcut: AppEntity {
 struct SavedShortcutQuery: EntityStringQuery, EnumerableEntityQuery {
     static var allowedExecutionTargets: IntentExecutionTargets { .main }
 
-    func entities(for identifiers: [String]) async throws -> [SavedShortcut] { await all().filter { identifiers.contains($0.id) } }
+    func entities(for identifiers: [String]) async throws -> [SavedShortcut] { await saved(identifiers) }
     func entities(matching text: String) async throws -> [SavedShortcut] {
-        await all().filter { $0.name.localizedStandardContains(text) || $0.sentence.localizedStandardContains(text) }
+        await saved().filter { $0.name.localizedStandardContains(text) || $0.sentence.localizedStandardContains(text) }
     }
-    func suggestedEntities() async throws -> [SavedShortcut] { await all() }
-    func allEntities() async throws -> [SavedShortcut] { await all() }
+    func suggestedEntities() async throws -> [SavedShortcut] { await saved() }
+    func allEntities() async throws -> [SavedShortcut] { await saved() }
 
-    private func all() async -> [SavedShortcut] {
+    private func saved(_ ids: [String]? = nil) async -> [SavedShortcut] {
         #if WIDGET_EXTENSION
         return []
         #else
-        return await AgentDoor.shared.saved()
+        return await AgentDoor.shared.known(ids).map { SavedShortcut(id: $0.id, name: $0.name, icon: $0.icon, sentence: $0.sentence) }
         #endif
     }
 }
@@ -141,21 +141,7 @@ enum IntentTrouble: Error, CustomLocalizedStringResourceConvertible {
 }
 
 #if !WIDGET_EXTENSION
-import PhoneKit
-
 extension AgentDoor {
-    func saved() async -> [SavedShortcut] {
-        // iOS may ask right after it has started the app.
-        _ = try? await ready(within: .seconds(3))
-        return shortcuts.map { SavedShortcut(id: $0.id, name: $0.name, icon: $0.icon, sentence: $0.sentence) }
-    }
-
-    /// "who=Mum; text=I'm home", or just the words when only one blank is open.
-    func values(from words: String?, for id: String) async throws -> [String: String] {
-        guard let words, !words.isEmpty else { return [:] }
-        return FillIn.read(words, only: try await missing(id, [:])?.name)
-    }
-
     static func explained(_ work: @MainActor () async throws -> Void) async throws {
         do { try await work() } catch let trouble as Trouble {
             switch trouble.kind {

@@ -1,3 +1,4 @@
+// After PallavAg/mobile-dive, iOS/App/{FlightDriver,FlightModel,FlightFault}.swift, 761c0b7, Apache-2.0. Rewritten; its error numbers are kept.
 import CPhoneLink
 import Foundation
 

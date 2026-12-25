@@ -24,6 +24,10 @@ public actor FolderFiles {
         let url = try place(name)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         #if os(iOS)
+        // What the owner said, their settings and their details stay on this phone, as on Android.
+        var folder = root, kept = URLResourceValues()
+        kept.isExcludedFromBackup = true
+        try folder.setResourceValues(kept)
         // Readable after the first unlock, so that a task can still write its record when the screen goes dark.
         try Data(text.utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         #else
