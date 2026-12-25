@@ -5,6 +5,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ADB, AVD, AVD_HOME, EMULATOR, IMAGE, SDK, SNAPSHOT } from './config.mjs';
 import { Emu, sh } from './emu.mjs';
+import { jdk } from './apk.mjs';
 import { tapText } from './ui.mjs';
 
 /** What is missing on this computer, each with the way to fix it. */
@@ -19,6 +20,8 @@ export async function doctor() {
     const accel = await sh(EMULATOR, ['-accel-check'], { okCodes: Array.from({ length: 32 }, (_, i) => i) }).catch((e) => ({ stdout: e.message, code: 1 }));
     check('Hardware acceleration', accel.code === 0, `the emulator says: ${accel.stdout.trim().split('\n').slice(0, 3).join(' ')}`);
   }
+  const javac = await sh(jdk('javac'), ['-version']).then((r) => Number((r.stdout + r.stderr).match(/\d+/)?.[0]), () => 0);
+  check('JDK 17 or newer', javac >= 17, 'install a JDK and set JAVA_HOME to it; a runtime without javac is not enough');
   check(`Phone "${AVD}"`, existsSync(path.join(AVD_HOME, `${AVD}.avd`, 'config.ini')), 'node bench.mjs setup');
   check(`Snapshot "${SNAPSHOT}"`, existsSync(path.join(AVD_HOME, `${AVD}.avd`, 'snapshots', SNAPSHOT)), 'node bench.mjs setup');
   return out;

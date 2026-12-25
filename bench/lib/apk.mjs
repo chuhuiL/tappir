@@ -4,8 +4,8 @@ import path from 'node:path';
 import { BENCH, EXE, OUT, SDK } from './config.mjs';
 import { sh } from './emu.mjs';
 
-const JAVA_HOME = process.env.JAVA_HOME;
-const jdk = (tool) => (JAVA_HOME ? path.join(JAVA_HOME, 'bin', tool + EXE) : tool);
+const { JAVA_HOME } = process.env;
+export const jdk = (tool) => (JAVA_HOME ? path.join(JAVA_HOME, 'bin', tool + EXE) : tool);
 
 function newest(dir, pick) {
   const at = path.join(SDK, dir);
