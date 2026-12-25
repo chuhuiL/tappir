@@ -1,0 +1,58 @@
+<!-- The name is not decided. Phone Agent is a working title. -->
+# Phone Agent
+
+**Say one sentence and the phone does it by itself. What worked once can be saved, and one tap does it again.**
+
+[中文](README.zh-CN.md) · [Architecture](docs/ARCHITECTURE.md) · [How it is tested](bench/README.md) · [Shortcut gallery](shortcuts/README.md)
+
+![The app](docs/pictures/ui/overview-en.png)
+
+- **No computer, no root, no developer options.** On Android you turn on one accessibility switch.
+- **Your own model.** Your API key, no server of ours in between. A model on your own computer (Ollama) works too.
+- **Saved shortcuts need no model.** They cost nothing and run offline. When an app changes, the model takes over once and repairs the route.
+- **It asks when it must.** Before it sends or deletes. Payments, passwords and codes are left to you. That is code, not a prompt.
+
+> **Early version.** Tested on an Android 16 emulator only, not yet on a real phone. The iPhone app runs in the simulator and can't control a real iPhone yet.
+
+## Measured results
+
+@@RESULTS_EN@@
+
+A program reads the phone's own data to judge each task, and never takes the agent's word for it. One change too many is a failure. The tasks, the checks and the way to run them are in [bench](bench/README.md), so you can repeat it.
+
+## Shortcuts
+
+1. Say "Text Lina that I'm ten minutes late". When it is done, press **Save as shortcut**.
+2. It becomes "Text `who` that `what`".
+3. Next time, tap the icon and fill in a name. Home screen, quick settings tile or a time of day.
+
+An exported file holds no contacts, no messages and no pictures. Good ones are welcome in [shortcuts](shortcuts/README.md).
+
+Built in: For my parents (larger text and icons), Bedtime, In a meeting, Heading out, Save battery, Timer.
+
+## Try it
+
+There is no release yet. Build it with JDK 17 and Android SDK 36.1:
+
+```
+./gradlew :androidApp:assembleDebug
+adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
+```
+
+Open the app, turn on the accessibility switch it shows you, choose a model and enter your key.
+
+## What it can't do
+
+- **Some buttons Android keeps for you**, such as the last yes when you delete a contact in Google Contacts. It stops and asks you to press.
+- **WeChat**: it can look and write drafts, but the app hides its content from tools like this one, and automated use may get an account limited. Not recommended.
+- **Banking and password apps**: it stays out, and their screens are never sent to a model.
+- **Google Clock** saves an alarm as soon as its page opens. There is no last step for you to confirm.
+- With a cloud model, **what is on the screen during a task goes to the provider you chose**. What you store under "My details" is hidden first.
+
+## Thanks
+
+Much of this stands on the work of others, above all OpenPhoneUse, Mika, Open-AutoGLM, DSH-Android and Mobile Dive. The origin of every file is in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+The idea comes from OpenAI's Skydive: what it does on a computer, we want on a phone. This project is not affiliated with OpenAI, Apple or Google.
+
+[Apache-2.0](LICENSE)

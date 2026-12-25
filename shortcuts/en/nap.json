@@ -3,7 +3,7 @@
   "id": "nap",
   "name": "Nap",
   "icon": "😴",
-  "sentence": "Turn on Do Not Disturb, start a timer for {how long}, and make sure timers still ring in Do Not Disturb",
+  "sentence": "Turn on Do Not Disturb and start a timer for {how long}",
   "lang": "En",
   "blanks": [
     {

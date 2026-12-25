@@ -150,9 +150,12 @@ internal object Sliders {
     private val percent = Regex("([0-9]{1,3}) ?%")
 
     fun wanted(line: LogLine): Pair<String, Int>? {
-        if (line.move !is Move.Drag) return null
-        val m = already.find(line.result) ?: moved.findAll(line.result).singleOrNull() ?: return null
-        val name = m.groupValues[1].substringAfterLast(". ").trim()
+        val drag = line.move as? Move.Drag ?: return null
+        fun nameIn(m: MatchResult) = m.groupValues[1].substringAfterLast(". ").trim()
+        // Turning the ringtone down takes the notifications along. The one under the finger is the one that was meant.
+        val all = moved.findAll(line.result).toList()
+        val m = already.find(line.result) ?: all.singleOrNull() ?: all.singleOrNull { nameIn(it).isNotEmpty() && drag.target.contains(nameIn(it), ignoreCase = true) } ?: return null
+        val name = nameIn(m)
         return (name to m.groupValues[2].toInt()).takeIf { name.isNotEmpty() && it.second <= 100 }
     }
 
