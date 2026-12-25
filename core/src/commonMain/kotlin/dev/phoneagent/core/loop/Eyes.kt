@@ -40,14 +40,14 @@ internal class Eyes(
 
     /**
      * Waits for rest, looks and compares. "Nothing changed" is said only after three looks: a stale look
-     * is what makes agents add or delete twice.
+     * is what makes agents add or delete twice. After something [serious], such as a message, it waits longer still.
      */
-    suspend fun settle(before: Screen, move: Move, typed: Map<String, String>): Change {
+    suspend fun settle(before: Screen, move: Move, typed: Map<String, String>, serious: Boolean = false): Change {
         val opens = move is Move.OpenApp || move is Move.OpenPage || move == Move.Home
         delay(if (opens) 300 else 120)
         if (opens) gate.awaitRest(400, 5_000) else gate.awaitRest(250, 1_500)
         var change = compare(before, move, typed)
-        for (pause in LOOK_AGAIN) {
+        for (pause in if (serious) LOOK_AGAIN + LOOK_LONGER else LOOK_AGAIN) {
             if (!change.nothing || move is Move.Wait) break
             delay(pause)
             change = compare(before, move, typed)
@@ -68,6 +68,7 @@ internal class Eyes(
 
     private companion object {
         val LOOK_AGAIN = listOf(700L, 800L)
+        val LOOK_LONGER = listOf(1_500L, 2_500L)
         val LOADING = Regex("加载中|正在加载|载入中|请稍[候等]|^loading|please wait", RegexOption.IGNORE_CASE)
     }
 }

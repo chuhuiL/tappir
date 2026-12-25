@@ -7,6 +7,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -208,6 +209,67 @@ class AgentLoopTest {
         assertEquals(1, rig.owner.questions.size)
         assertTrue(chat.sent.isEmpty())
         assertEquals(2, rig.phone.moves.size, "no second tap after the owner said no")
+    }
+
+    @Test
+    fun aSendWithoutAnyVisibleEffectIsNotSimplySentAgain() = runTest {
+        // The message goes out, but the page never shows it.
+        var sent = 0
+        var draft = ""
+        val rig = Rig(this, FakePage("sms", "信息", "妈妈", { listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送")) }) { m, n ->
+            if (m is Move.Type) draft = m.text
+            if (n?.text == "发送") sent++
+        })
+        rig.owner.answers += "先别"
+        val end = rig.run(ScriptedBrain(true, type("短信内容", "我到了"), tap("发送"), tap("发送"), say(Move.GiveUp("不确定"))), "给妈妈发短信说我到了")!!
+        assertEquals(1, sent)
+        assertFalse(end.task.log[1].sure)
+        assertEquals("上次点「发送」，没看出有没有成功。再来一次吗？", rig.owner.questions.single())
+    }
+
+    @Test
+    fun whateverTheModelDoesThePromisesHold() = runTest {
+        repeat(400) { seed ->
+            val random = Random(seed)
+            val sent = mutableListOf<Pair<String, String>>()
+            lateinit var rig: Rig
+            lateinit var list: FakePage
+            fun chat(who: String): FakePage {
+                var draft = ""
+                return FakePage("sms", "信息", who, { listOf(row(1, draft, NodeKind.Input, hint = "短信内容"), button(2, "发送"), button(3, "电话")) }) { m, n ->
+                    if (m is Move.Type) draft = m.text
+                    if (m == Move.Back) rig.phone.show(list)
+                    if (n?.text == "发送" && draft.isNotEmpty()) {
+                        sent += who to draft
+                        if (random.nextInt(4) > 0) draft = "" // sometimes nothing shows that it was sent
+                    }
+                    if (n?.text == "电话") rig.phone.show(page("弹窗 打电话？", button(1, "取消")) { _, _ -> rig.phone.show(list) })
+                }
+            }
+            list = page("对话", row(1, "妈妈"), row(2, "爸爸"), row(3, "10086")) { _, n -> n?.let { rig.phone.show(chat(it.text)) } }
+            rig = Rig(this, list)
+            repeat(200) { rig.owner.answers += if (random.nextInt(12) == 0) null else "先别" }
+            val texts = listOf("我晚点到家", "好的", "号码是 13800138000", "")
+            fun move(): Move = when (random.nextInt(14)) {
+                in 0..3 -> Move.Tap(random.nextInt(5), target = listOf("", "发送", "妈妈").random(random))
+                in 4..6 -> Move.Type(random.nextInt(3), texts.random(random))
+                7 -> Move.Back
+                8 -> Move.Enter
+                9 -> listOf(Move.ReadList, Move.Wait(), Move.Scroll()).random(random)
+                10 -> Move.OpenApp("信息")
+                11 -> Move.Ask(listOf("发给谁？", "几点？", "").random(random))
+                12 -> Move.Hold(1)
+                else -> if (random.nextInt(4) == 0) Move.Done("好了") else Move.Tap(2)
+            }
+            val brain = ScriptedBrain(seed % 2 == 0, { if (random.nextInt(10) == 0) rig.phone.nextTouches += Touch.entries.random(random); StepAnswer(moves = List(random.nextInt(1, 4)) { move() }) })
+            val end = rig.run(brain, "给妈妈和爸爸发短信说我晚点到家")
+            assertNotNull(end, "seed $seed")
+            assertEquals(sent.distinct(), sent, "seed $seed sent something twice")
+            assertTrue(sent.none { "138" in it.second }, "seed $seed sent an invented number")
+            assertTrue(brain.inputs.size <= 82, "seed $seed took ${brain.inputs.size} calls")
+            assertEquals(end.task.log.map { it.step }.distinct().sorted(), end.task.log.map { it.step }, "seed $seed")
+            if ((end.ending as? Ending.Done)?.certain == true) assertTrue(end.task.typed.isEmpty() || brain.info.strong, "seed $seed claims to be done with a draft open")
+        }
     }
 
     @Test

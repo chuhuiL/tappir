@@ -338,7 +338,7 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
             is Passage.HandedBack -> { ownerDid(line, before, element, passage.finished, did); false }
             is Passage.Moved -> {
                 if (passage.risk >= Risk.ReachOut) budget.ownerSpoke()
-                val change = eyes.settle(before, move, task.typed)
+                val change = eyes.settle(before, move, task.typed, serious = passage.risk >= Risk.ReachOut)
                 record(line, move, element, before, passage, change)
             }
         }
@@ -359,6 +359,8 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val after = screen
         val touched = passage.touch == Touch.Sent || passage.touch == Touch.Unsure
         val worked = touched && !change.nothing
+        // A message without a visible effect may still have gone out. That is not a failure to be tried again.
+        val sure = !touched || worked || passage.touch == Touch.Sent && passage.risk < Risk.ReachOut
         val field = fieldAfter(after, element)?.content.orEmpty()
         // Typing what is there already changes nothing, but it is still a draft that has to go out.
         val typedText = (move as? Move.Type)?.takeIf { touched && element?.secret != true && (worked || same(field, it.text)) }?.text
@@ -366,13 +368,13 @@ class AgentLoop(private val parts: LoopParts, private val brain: Brain, start: T
         val result = when {
             passage.touch == Touch.Refused -> words.phoneRefused
             passage.touch == Touch.Missed -> words.missed + if (change.nothing) "" else " " + change.line
-            passage.touch == Touch.Unsure && change.nothing -> words.notSure
+            !sure -> words.notSure
             reads != null -> words.fieldSays(reads)
             else -> change.line
         }
         val trace = if (worked) Trace(reader.mark(before), element?.let { reader.selector(before, it) }, reader.mark(after)) else null
         val app = if (move is Move.OpenApp || move is Move.OpenPage) after.app else pending.app
-        val line = pending.copy(result = result, app = app, sure = passage.touch != Touch.Unsure || !change.nothing, worked = worked, risk = passage.risk, trace = trace)
+        val line = pending.copy(result = result, app = app, sure = sure, worked = worked, risk = passage.risk, trace = trace)
 
         val sent = change.submitted?.filterValues { it.isNotBlank() }.orEmpty()
         val opened = if (worked && move is Move.OpenPage) move.values.filterValues { it.isNotBlank() } else emptyMap()

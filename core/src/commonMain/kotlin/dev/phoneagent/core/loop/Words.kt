@@ -154,7 +154,7 @@ internal class Words(val lang: Lang) {
 
     // ---- For the model: result lines
 
-    val notSure get() = t("发出去了，但不确定有没有点到。先看结果，不要重做。", "Sent, but it is not certain that it landed. Look at the result first. Do not repeat it.")
+    val notSure get() = t("没看出变化，不确定有没有点到。", "No visible change, so it is not certain that this landed.")
     val missed get() = t("没有执行，屏幕变了。", "Not done, the screen had changed.")
     val phoneRefused get() = t("手机没有接受这个动作。", "The phone did not accept this move.")
     fun notDone(why: String) = t("没有执行：$why", "Not done: $why")
