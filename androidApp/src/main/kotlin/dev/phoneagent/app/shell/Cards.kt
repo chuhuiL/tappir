@@ -177,7 +177,10 @@ class Cards(private val look: Look) {
     }
 
     private fun fact(label: Int, value: String): View? = value.ifBlank { null }?.let {
-        look.column(look.text(look.word(label), 13f, look.quiet), look.text(it, 17f), gap = 1)
+        val name = look.text(look.word(label), 14f, look.quiet)
+        val fact = look.text(it, 17f)
+        if (look.largeText) look.column(name, fact, gap = 1)
+        else look.row(name.apply { minWidth = look.dp(56) }, fact.wide(), gap = 8).apply { gravity = Gravity.TOP }
     }
 
     private fun left(view: View) = LinearLayout(look.context).apply { addView(view) }

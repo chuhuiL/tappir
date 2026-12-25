@@ -70,7 +70,12 @@ class Shell(val app: Application) {
             @Deprecated("Required by the interface")
             override fun onLowMemory() = Unit
         })
-        scope.launch { Wiring.controlService.collect { setup.refresh() } }
+        scope.launch {
+            Wiring.controlService.collect {
+                setup.refresh()
+                noticeQuestion() // The card went away together with the service.
+            }
+        }
         scope.launch { merge(settings.settings, settings.keyChanges).collect { setup.refresh() } }
         scope.launch { shortcuts.all.collect { shortcutsChanged(it) } }
         scope.launch { agent.state.distinctUntilChangedBy { it.phase }.collect { phaseChanged(it.phase) } }
@@ -92,11 +97,17 @@ class Shell(val app: Application) {
     private fun phaseChanged(phase: Phase) {
         if (phase.working && !worked) TaskService.start(app)
         val state = agent.state.value
-        val needsOwner = phase == Phase.Asking || phase == Phase.HandedOver
-        if (needsOwner && !overlays.canShow && !overlays.ownScreen.value) notices.question(state) else notices.clearQuestion()
+        noticeQuestion()
         // The pill shows the result, unless it can't be seen.
         if (phase == Phase.Finished && worked && !overlays.ownScreen.value && (!overlays.canShow || overlays.locked)) notices.result(state)
         worked = phase.working
+    }
+
+    /** A notification takes the place of the card when that can't be shown. */
+    private fun noticeQuestion() {
+        val state = agent.state.value
+        val needsOwner = state.phase == Phase.Asking || state.phase == Phase.HandedOver
+        if (needsOwner && !overlays.canShow && !overlays.ownScreen.value) notices.question(state) else notices.clearQuestion()
     }
 
     private fun offerTile() {

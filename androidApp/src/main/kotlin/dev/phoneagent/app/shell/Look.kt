@@ -47,6 +47,9 @@ class Look(val context: Context) {
         Tone.Bad -> stop
     }
 
+    /** Then things stand below each other that otherwise share a line. */
+    val largeText = context.resources.configuration.fontScale >= 1.3f
+
     fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
 
     fun word(id: Int): String = context.getString(id)

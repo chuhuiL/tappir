@@ -85,7 +85,7 @@ class PillView(private val look: Look) : FingerOnly(look.context) {
             gap = 6,
         )
         // One small button fits beside the words, except with large text.
-        val beside = face.buttons.size == 1 && look.context.resources.configuration.fontScale < 1.3f
+        val beside = face.buttons.size == 1 && !look.largeText
         val content = if (beside) look.row(words.wide(), buttons(face).single(), gap = 12)
         else look.column(words, look.buttons(*buttons(face).toTypedArray()), gap = 12)
         return content.apply {

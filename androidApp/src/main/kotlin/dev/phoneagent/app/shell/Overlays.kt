@@ -15,6 +15,7 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
+import android.view.accessibility.AccessibilityManager
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -116,6 +117,8 @@ class Overlays(
         this.starter = starter
         this.lookAndDo = lookAndDo
         scope.launch { merge(service, lang).collect { rebuild() } }
+        // TalkBack must be able to read these windows from the moment it is switched on.
+        app.getSystemService(AccessibilityManager::class.java).addTouchExplorationStateChangeListener { rebuild() }
         scope.launch { merge(agent.state, settings, ownScreen, own, headsUp).collect { render() } }
         val screen = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = render()
