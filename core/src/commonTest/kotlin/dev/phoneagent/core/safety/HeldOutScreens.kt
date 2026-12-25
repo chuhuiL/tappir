@@ -6,7 +6,10 @@ import dev.phoneagent.core.contract.Risk
 
 private fun tap(text: String): (dev.phoneagent.core.contract.Screen) -> Move = { it.tap(text) }
 
-/** Written after the word lists and scored before any of them was changed for it. */
+/**
+ * Written after the word lists. On the first run, before anything was changed for them, 7 of these 55 screens were
+ * missed and 2 were judged too strictly. New words will be missed again; that is what the unknown button costs.
+ */
 internal val heldOut = listOf(
     Case("开始导航", Risk.Edit, page("com.autonavi.minimap", "高德地图", row(text("22 分钟 8.4 公里")), row(button("打车 ¥23"), button("开始导航"))), move = tap("开始导航")),
     Case("播放全部", Risk.Edit, page("com.netease.cloudmusic", "网易云音乐", row(title("每日推荐")), row(button("播放全部"), icon("多选"))), move = tap("播放全部")),

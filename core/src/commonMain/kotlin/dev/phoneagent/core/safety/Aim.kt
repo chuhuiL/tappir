@@ -54,7 +54,8 @@ private fun samePlace(a: Element, b: Element) =
 
 private fun twin(e: Element, then: Screen, now: Screen): Element? {
     val same = now.elements.filter { it.number > 0 && alike(it, e) }
-    val clear = same.size == 1 && then.elements.count { alike(it, e) } == 1 && Label(e.text).let { !it.blank && !neutral(it) }
+    val named = Label(e.text).let { if (it.blank) e.viewId.isNotEmpty() else !neutral(it) }
+    val clear = named && same.size == 1 && then.elements.count { alike(it, e) } == 1
     if (clear) return same.first()
     // A 删除 in every row, an icon without a name, a countdown such as 跳过 5: the place and the row must agree as well.
     return now.elements.filter {

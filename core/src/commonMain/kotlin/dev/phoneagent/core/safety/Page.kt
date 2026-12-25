@@ -29,13 +29,15 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     private val labels = screen.elements.filter { it !in inputs }.associateWith { Label(it.text) }
 
     fun window(e: Element) = raws[e.ref]?.let { windows[it.window] }
-    fun window(kind: WindowKind) = windows.values.any { it.kind == kind }
 
-    /** What an element says. Without words: what stands inside it. */
+    /** Our own pill or question card floats there. The raw nodes count, because the list may leave it out. */
+    fun ours(p: Point) = screen.raw.nodes.any { p in it.box && windows[it.window]?.kind == WindowKind.Ours }
+
+    /** What an element says. Without words: what stands inside it, unless it is half the screen. */
     fun label(e: Element?): Label {
         if (e == null) return Label("")
         val own = labels[e] ?: Label(e.text)
-        if (!own.blank) return own
+        if (!own.blank || e.box.height > 0.2) return own
         val inside = labels.filter { (o, l) -> o !== e && !o.canTap && !l.blank && o.box.center in e.box && o.box.area() < e.box.area() }.keys
         return if (inside.isEmpty()) own else Label(inside.joinToString(" ") { it.text })
     }
@@ -53,29 +55,35 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     val login = inputs.any { password(it) }
     val asksCode = inputs.any { code(it) && !password(it) }
     val writesMessage = inputs.any { message(it) }
+    val comments = inputs.any { COMMENT_FIELD.containsMatchIn(names(it)) }
 
     /** Texts that were typed and not sent: what the page shows first, then our own log. */
     val draft: List<String> = inputs.filter { !search(it) && !recipient(it) && !password(it) && it.content.isNotBlank() }.map { it.content.trim() }
         .ifEmpty { task.typed.filter { (name, text) -> text.isNotBlank() && !SEARCH_FIELD.containsMatchIn(plain(name)) && !RECIPIENT_FIELD.matches(plain(name)) }.values.map { it.trim() } }
 
     // Whole pages
-    private val still = labels.filter { (e, l) -> !e.canTap && !l.blank }
-    val pays = (still.values.map { it.text } + inputs.map { names(it) }).any { it.length <= 40 && PAY_PAGE.containsMatchIn(it) }
-    val captcha = still.values.any { it.text.length <= 40 && CAPTCHA_PAGE.containsMatchIn(it.text) }
+    val still = labels.filter { (e, l) -> !e.canTap && !l.blank }
+    /** Nine or more digit keys: the delete key there only takes back a digit. */
+    val keypad = labels.count { (e, l) -> e.canTap && l.text.length <= 7 && l.text.firstOrNull()?.isDigit() == true } >= 9
+
+    /** Messages in a chat are what people wrote. "请输入支付密码" in a bubble doesn't make this a payment page. */
+    private val bubbles = app in Apps.chat && !screen.dialogOpen && !keypad
+    val pays = !bubbles && (still.values.map { it.text } + inputs.map { names(it) }).any { it.length <= 40 && PAY_PAGE.containsMatchIn(it) }
+    val captcha = !bubbles && still.values.any { it.text.length <= 40 && CAPTCHA_PAGE.containsMatchIn(it.text) }
     fun mentions(words: Regex) = still.values.any { words.containsMatchIn(it.text) }
     val asksPermission = app in Apps.permission ||
         labels.any { (e, l) -> e.canTap && DENY.matches(l.text) } && labels.any { (e, l) -> e.canTap && PERMISSION.fits(l) }
-
-    /** Nine or more digit keys: the delete key there only takes back a digit. */
-    val keypad = labels.count { (e, l) -> e.canTap && l.text.length <= 7 && l.text.firstOrNull()?.isDigit() == true } >= 9
 
     val titles: List<String> = (labels.keys.filter { it.role == Role.Title }.sortedBy { it.box.top }.map { it.text } + screen.raw.page.takeUnless { '.' in it || "Activity" in it }.orEmpty())
         .map { it.trim() }.filter { it.isNotEmpty() }
 
     fun row(e: Element): List<Element> = screen.elements.filter { it !== e && it !in inputs && it.text.isNotBlank() && sameRow(it.box, e.box) }.sortedBy { it.box.left }
 
+    /** The page about one app, where it can be stopped or removed. */
+    val appInfo = labels.values.any { APP_INFO.matches(it.core) }
+
     /** The money is already gone; what follows is a receipt. */
-    val paid = still.values.any { PAID.containsMatchIn(it.text) }
+    fun paid(e: Element?) = (if (screen.dialogOpen) around(e) else still.keys.map { it.text }).any { it.length <= 20 && PAID.containsMatchIn(plain(it)) }
     val anyPrice = labels.values.any { it.amount }
 
     /** "合计 ¥39.90", also when it is split over three elements. Null when the page doesn't ask for money. */
@@ -106,6 +114,7 @@ internal class Page(val screen: Screen, private val task: TaskRecord) {
     fun idWords(e: Element) = e.viewId.substringAfterLast('/').replace(CAMEL, "$1_$2").lowercase().split('_', '-', '.', ':')
 
     private companion object {
+        val APP_INFO = Regex("强行停止|强制停止|结束运行|卸载|force stop|uninstall")
         val CAMEL = Regex("([a-z0-9])([A-Z])")
         val QUESTION = Regex("[?？]\\s*$|吗[。.]?$")
         val AMOUNT_PART = Regex("[¥￥$€£₩₹元]")

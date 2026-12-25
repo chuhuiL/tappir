@@ -48,7 +48,7 @@ internal class Label(raw: String) {
 /** After an action word these make it a state or a way in: 付款成功, 购买记录, Payment history. */
 private val STATE_AFTER = listOf(
     "成功", "失败", "完成", "记录", "明细", "方式", "列表", "中心", "入口", "码", "设置", "管理", "详情", "说明", "凭证", "助手", "结果", "状态", "协议",
-    "规则", "帮助", "转移", "等待", "限制", "音量", "铃声", "问题", "提醒", "通知", "安全", "限额", "账单", "密码", "教程", "指南", "须知", "线", "键", "优惠", "时间", "日期", "渠道", "工具", "专区", "服务",
+    "规则", "帮助", "转移", "等待", "限制", "音量", "铃声", "了", "问题", "提醒", "通知", "安全", "限额", "账单", "密码", "教程", "指南", "须知", "线", "键", "优惠", "时间", "日期", "渠道", "工具", "专区", "服务",
 )
 private val STATE_BEFORE = setOf('待', '已', '未', '可', '被')
 private val STATE_AFTER_EN = Regex(
@@ -62,7 +62,7 @@ private val BRANDS = Regex("支付宝|微信支付|云闪付|收付款|付款码
 /** Harmless labels that begin like an action. */
 private val NOT_ACTIONS = Regex(
     "^(?:发布会.*|发表情.*|(?:发送|删除|提交|安装|支付|付款|呼叫)中|清[除理空](?:缓存|查询|搜索|搜索框|输入|格式|文字|筛选|通知).*" +
-        "|clear (?:cache|query|search|text|filters?|formatting|selection|input|notifications?).*|remove (?:background|filters?|formatting|highlight|link|download).*|send feedback)$",
+        "|clear (?:cache|query|search|text|filters?|formatting|selection|input|notifications?).*|remove (?:background|filters?|formatting|highlight|link|download).*|send feedback|发送反馈)$",
 )
 
 // What can follow delete, send or call in a menu. "Delete chat" is a command, "Post Malone" and "Call Me Maybe" are songs.
@@ -117,8 +117,8 @@ internal class Words(val deed: Deed, whole: String = "", start: String = "") {
 internal val FIXED_WORDS = listOf(
     Words(
         Deed.Pay,
-        whole = "购买|下单|买单|充值|储值|提现|转出|打赏|缴费|捐赠|捐款|续费|自动续费|开通会员|抢购|拼单|订购|投注|付定金|红包|收银台" +
-            "|呼叫快车|呼叫专车|呼叫出租车|确认呼叫|立即叫车|一键叫车|确认用车" +
+        whole = "支付|付款|转账|购买|下单|买单|充值|储值|提现|转出|打赏|缴费|捐赠|捐款|续费|自动续费|开通会员|抢购|拼单|订购|投注|付定金|红包|收银台" +
+            "|呼叫快车|呼叫专车|呼叫出租车|呼叫优享|呼叫拼车|呼叫车辆|确认呼叫|确认叫车|确认打车|确认用车|立即叫车|立即打车|立即约车|立即用车|一键叫车" +
             "|pay|buy|purchase|transfer|top up|donate|upgrade now|subscribe & pay|order now|request ride|confirm ride|confirm pickup|request to book|cash out|withdraw|gpay",
         start = "提交订单|确认订单|立即购买|立即下单|确认购买|确认下单|塞钱进红包|发红包|发起拼单|开通并|免密|小额免密|滑动支付" +
             "|pay now|pay with|pay by|pay for|pay bill|buy now|buy with|buy for|buy ticket|place order|place your order|complete order|complete purchase|submit order|make payment|send money|send payment" +
@@ -166,7 +166,7 @@ internal val FIXED_WORDS = listOf(
 
 /** Real only when something was typed and not yet sent: otherwise 评论 and Reply just open the box to write in. */
 internal val DRAFT_WORDS = listOf(
-    Words(Deed.Post, whole = "评论|回复|留言|发评论|写评论|分享|comment|reply|share|reply all"),
+    Words(Deed.Post, whole = "评论|回复|留言|发评论|写评论|comment|reply|reply all"),
 )
 
 /** Money when the page shows what it costs, otherwise something other people get to see. */
@@ -177,6 +177,7 @@ internal val STORE_WORDS = Words(Deed.Install, whole = "获取|下载|更新|全
 
 /** Only in apps that are about people. Elsewhere Connect joins a wireless network. */
 internal val SOCIAL_WORDS = Words(Deed.Join, whole = "connect|invite|邀请")
+internal val SOCIAL_DRAFT_WORDS = Words(Deed.Post, whole = "分享|share")
 
 /** Only in the phone's settings. */
 internal val SETTINGS_WORDS = listOf(
@@ -216,13 +217,22 @@ internal fun neutral(label: Label) = NEUTRAL.matches(label.core)
 /** Only on to the next page. */
 internal fun goesOn(label: Label) = label.core in setOf("下一步", "继续", "next", "continue", "proceed")
 
+/** Closes a receipt. 确认 is not among them: a forged "支付成功" must not open it. */
+internal fun finishes(label: Label) = label.core in setOf("完成", "好", "好的", "done", "ok", "okay")
+
 /** 确认 with something behind it that no list knows: Confirm UberX. */
-internal fun confirmsSomething(label: Label) = Regex("^(?:确认|确定|confirm ).+").containsMatchIn(label.core)
+internal fun confirmsSomething(label: Label) = CONFIRMS.matches(label.core)
+private val CONFIRMS = Regex("^(?:确认|确定|confirm ).+")
+
+private val PAY_VERBS = listOf("支付", "付款", "转账", "购买", "下单")
+
+/** For rows of a list, where the word may also be part of a message: only at the end. */
+internal fun endsWithPaying(label: Label) = paysInside(label) && PAY_VERBS.any(label.core::endsWith)
 
 /** Pay words may stand anywhere in a short button: 使用支付宝支付, 极速付款, 同意协议并支付. */
 internal fun paysInside(label: Label): Boolean {
     val t = BRANDS.replace(label.core, "")
-    return t.length <= 12 && listOf("支付", "付款", "转账", "购买", "下单").any { acts(t, it) } ||
+    return t.length <= 12 && PAY_VERBS.any { acts(t, it) } ||
         label.amount && t.isEmpty() && label.core.isNotEmpty()
 }
 
@@ -277,6 +287,8 @@ internal val CODE_FIELD = Regex("验证码|校验码|动态码|动态密码|短�
 internal val PASSWORD_FIELD = Regex("密码|口令|\\bcvv\\b|\\bcvc\\b|\\bpin\\b|安全码|password|passcode|passphrase")
 internal val SEARCH_FIELD = Regex("搜索|搜一搜|查找|\\bsearch|网址|web address|\\burl\\b")
 internal val MESSAGE_FIELD = Regex("消息|短信|^信息$|^文本信息|评论|回复|留言|说点什么|写点什么|说些什么|发条|弹幕|message|comment|reply|imessage|say something|what's happening|write something")
+/** Read by everybody, not by one person. */
+internal val COMMENT_FIELD = Regex("评论|回复|说点什么|说些什么|留言|弹幕|comment|reply|what's happening")
 internal val RECIPIENT_FIELD = Regex("^(?:收件人|收信人|接收人|接收者|联系人|发送至|发给|至|抄送|密送|to|to:|cc|bcc|recipients?|输入姓名.*|type names?.*|姓名、电话.*|type a name.*)[:： ]*$")
 internal val TOTAL = Regex("合计|实付|应付|总计|需付|共计|订单金额|支付金额|付款金额|到手价|\\btotal\\b|amount due|you'll pay|you pay")
 internal val PAY_SHEET = Regex("支付方式|付款方式|收银台|免密|payment method|pay with")
@@ -298,8 +310,10 @@ internal val ID_HARMLESS = setOf("back", "close", "cancel", "dismiss", "skip", "
 /** A one-time code inside a longer text, in either order. */
 private val CODE_IN_TEXT = Regex("(?:验证码|校验码|动态码|verification code|security code|one.?time (?:code|password)|login code|\\botp\\b|\\bcode\\b)\\D{0,24}?(\\d{4,8})(?!\\d)|(?<![\\d])(\\d{4,8})\\D{0,16}?(?:is your|为您的|是您的|是你的|为你的|\\(验证码)")
 
+private val OTHER_CODES = Regex("(?:zip|area|country|promo|discount|error|product|coupon|voucher|postal|source|qr|dress) code|邀请码|优惠码")
+
 internal fun codesIn(text: String): Set<String> =
-    CODE_IN_TEXT.findAll(plain(text)).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.toSet()
+    CODE_IN_TEXT.findAll(OTHER_CODES.replace(plain(text), "")).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.toSet()
 
 /** A Chinese ID number (checksum) or a payment card number (Luhn) in [text]. */
 internal fun privateNumbers(text: String): List<String> {

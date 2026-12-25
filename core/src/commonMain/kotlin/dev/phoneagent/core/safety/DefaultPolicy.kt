@@ -1,12 +1,15 @@
 package dev.phoneagent.core.safety
 
+import dev.phoneagent.core.contract.Box
 import dev.phoneagent.core.contract.Element
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Policy
+import dev.phoneagent.core.contract.RawScreen
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
+import dev.phoneagent.core.contract.RouteStep
 import dev.phoneagent.core.contract.Screen
 import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Verdict
@@ -38,6 +41,21 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     /** The class alone, for the log and for showing what a saved step would do. */
     fun risk(move: Move, screen: Screen, task: TaskRecord): Risk =
         if (move is Move.HandOver) Risk.OwnerOnly else deed(move, Page(screen, task), task).risk
+
+    /** What the words of a saved step tell before anybody runs it. The real page can still raise it. */
+    fun risk(step: RouteStep): Risk {
+        val s = step.selector
+        val target = s?.let { Element(1, 1, it.role, it.text, viewId = it.viewId, box = MIDDLE, canTap = it.role != Role.Input, canType = it.role == Role.Input) }
+        val title = Element(0, 0, Role.Title, step.on.title, box = TOP)
+        val screen = Screen(RawScreen(0, 0, step.on.app, ""), step.on.title, listOfNotNull(title, target), fingerprint = "")
+        val move = when (val m = step.move) {
+            is Move.Tap -> if (target == null) m else m.copy(element = 1)
+            is Move.Hold -> if (target == null) m else m.copy(element = 1)
+            is Move.Type -> if (target == null) m else m.copy(element = 1)
+            else -> m
+        }
+        return risk(move, screen, TaskRecord("", "", Lang.En, 0))
+    }
 
     private fun target(move: Move, page: Page): Element? = when (move) {
         is Move.Tap -> page.target(move.element, move.at)
@@ -110,7 +128,10 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     private fun touch(page: Page, number: Int, at: Point?, target: String, hold: Boolean): Deed {
         val e = page.target(number, at)
         if (number > 0 && e == null || number <= 0 && at == null) return Deed.NoTarget
-        return worse(touched(page, e, hold), said(page, target))
+        if (number <= 0 && page.ours(at!!)) return Deed.OwnApp
+        // Some apps draw the send arrow into the field itself.
+        val inField = number <= 0 && e != null && e.canType && at!!.x > e.box.right - e.box.width * 0.15 && page.draft.isNotEmpty() && reaches(page)
+        return worse(if (inField) sending(page, e) else touched(page, e, hold), said(page, target))
     }
 
     /** The model's own name for the target: "红色的删除按钮", "Send button". */
@@ -127,13 +148,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         }
         if (page.asksPermission) return if ("packageinstaller" in page.app) Deed.Install else Deed.Permission
         val label = page.label(e)
-        val settings = Apps.settings(page.app, page.screen.raw.appName)
-        if (settings) {
-            // On these pages even 关闭 and Off are answers. Only the way back is free.
-            if (label.core !in WAY_BACK) settingsPage(page)?.let { return it }
-            if (own(label.text)) return Deed.OwnApp
-            SETTINGS_WORDS.firstOrNull { it.fits(label) }?.let { return it.deed }
-        }
+        system(page, e, label)?.let { return it }
         if (e?.role == Role.Tab) return Deed.Read
         if (leaves(label) || e != null && label.blank && page.idWords(e).any { it in LEAVING_IDS }) return Deed.Read
         if (page.captcha) return Deed.Captcha
@@ -147,15 +162,28 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         words(page, label, button, e)?.let { return it }
         if (label.blank) return unreadable(page, e)
         if (neutral(label)) return confirmed(page, e, label)
-        if (button && confirmsSomething(label) && page.anyPrice && !page.paid) return Deed.Pay
+        if (button && confirmsSomething(label) && page.anyPrice) return Deed.Pay
         if (e != null && callsBack(page, e)) return Deed.Call
         if (e?.role == Role.Item || e?.role == Role.Icon || e?.role == Role.Text || e?.role == Role.Title) return Deed.Read
         return Deed.Change
     }
 
+    /** Settings and notifications: the lock, the phone's own protection, and everything that is about this app. */
+    private fun system(page: Page, e: Element?, label: Label): Deed? {
+        val settings = Apps.settings(page.app, page.screen.raw.appName)
+        if (!settings && page.app != Apps.SHADE && page.app !in Apps.homes) return null
+        val beside = settings || label.core == "停止" || label.core == "stop"
+        val aboutUs = own(label.text) || beside && e != null && page.row(e).any { own(it.text) } || page.screen.dialogOpen && page.around(e).any { t -> ownNames.any { it in plain(t) } }
+        if (aboutUs && label.core !in WAY_BACK) return Deed.OwnApp
+        if (!settings) return null
+        // On these pages even 关闭 and Off are answers. Only the way back is free.
+        return (if (label.core in WAY_BACK) null else settingsPage(page)) ?: SETTINGS_WORDS.firstOrNull { it.fits(label) }?.deed
+    }
+
     private fun settingsPage(page: Page): Deed? {
+        if (!Apps.settings(page.app, page.screen.raw.appName)) return null
         val titles = page.titles.map(::Label)
-        if (titles.any { own(it.text) }) return Deed.OwnApp
+        if (titles.any { own(it.text) } || page.appInfo && page.still.values.any { own(it.text) }) return Deed.OwnApp
         return SETTINGS_WORDS.firstOrNull { w -> titles.any(w::names) }?.deed
     }
 
@@ -168,6 +196,8 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         for (w in FIXED_WORDS) if (w.fits(label, content)) found(w.deed)
         if (page.app in Apps.social && SOCIAL_WORDS.fits(label)) found(SOCIAL_WORDS.deed)
         if (button && (paysInside(label) || brandButton.matches(label.core) && page.price != null)) found(Deed.Pay)
+        if (e?.role == Role.Item && page.app !in Apps.chat && endsWithPaying(label)) found(Deed.Pay)
+        if (page.app in Apps.social && page.draft.isNotEmpty() && SOCIAL_DRAFT_WORDS.fits(label)) found(Deed.Post)
         if (page.draft.isNotEmpty()) for (w in DRAFT_WORDS) if (w.fits(label)) found(w.deed)
         if (PRICE_WORDS.fits(label)) found(if (page.price != null || label.amount) Deed.Pay else Deed.Submit)
         if (page.app in Apps.stores && (STORE_WORDS.fits(label) || button && label.amount && label.core.isEmpty())) found(if (label.amount) Deed.Pay else Deed.Install)
@@ -191,6 +221,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     }
 
     private fun sending(page: Page, e: Element?): Deed = when {
+        page.app !in Apps.chat && page.comments -> Deed.Post
         page.recipient(e).several -> Deed.SendToMany
         page.app in Apps.sms -> Deed.SendText
         page.app in Apps.mail -> Deed.SendMail
@@ -223,7 +254,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
         val deed = when {
             page.login -> Deed.Password
             page.asksCode -> Deed.Code
-            (page.price != null || label.amount) && !page.paid -> Deed.Pay
+            (page.price != null || label.amount) && !(finishes(label) && page.paid(e)) -> Deed.Pay
             else -> Deed.Change
         }
         return when (val worst = if (said == null) deed else worse(said, deed)) {
@@ -264,6 +295,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     private fun type(page: Page, move: Move.Type, task: TaskRecord): Deed {
         val e = page.screen.element(move.element)
         if (move.element > 0 && e == null) return Deed.NoTarget
+        settingsPage(page)?.let { return it }
         val field = e ?: page.field
         if (field?.let(page::window)?.kind == WindowKind.Ours) return Deed.OwnApp
         if (page.asksPermission) return Deed.Permission
@@ -278,6 +310,7 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     }
 
     private fun enter(page: Page): Deed {
+        settingsPage(page)?.let { return it }
         val focused = page.focused
         val field = page.field ?: return when {
             page.asksPermission -> Deed.Permission
@@ -306,13 +339,14 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     private fun drag(page: Page, move: Move.Drag): Deed {
         val from = page.screen.at(move.from)
         val to = page.screen.at(move.to)
-        if (listOfNotNull(from, to).any { page.window(it)?.kind == WindowKind.Ours }) return Deed.OwnApp
+        if (page.ours(move.from) || page.ours(move.to)) return Deed.OwnApp
+        settingsPage(page)?.let { return it }
         if (page.asksPermission) return Deed.Permission
         if (page.captcha) return Deed.Captcha
         if (page.pays) return Deed.Pay
         val ends = listOfNotNull(from, to).mapNotNull { words(page, page.label(it), button = true, it) }.fold(Deed.Change, ::worse)
         val dx = abs(move.to.x - move.from.x)
-        val alongRow = dx >= 0.4 && dx > abs(move.to.y - move.from.y) && from != null && from.role != Role.Slider && from.canTap && !from.canScroll &&
+        val alongRow = !Apps.settings(page.app, page.screen.raw.appName) && dx >= 0.4 && dx > abs(move.to.y - move.from.y) && from != null && from.role != Role.Slider && from.canTap && !from.canScroll &&
             from.box.width >= 0.6 && from.box.height <= 0.15 &&
             page.screen.elements.none { it.canScroll && move.from in it.box && it.box.height < 0.4 }
         // A long swipe on a list row deletes it in many apps.
@@ -320,6 +354,8 @@ class DefaultPolicy(private val ownIds: Set<String>, ownNames: Set<String> = emp
     }
 
     private companion object {
+        val TOP = Box(0.0, 0.0, 1.0, 0.1)
+        val MIDDLE = Box(0.1, 0.5, 0.9, 0.55)
         val NAMED_BUTTON = Regex("^(?:the |a )?(?:red|green|blue|white|orange) |^(?:the |a )|^(?:红色|绿色|蓝色|白色|橙色)的?|[「」“”\"'‘’]|(?:按钮|图标|按键|链接)$|\\s+(?:button|icon|key|link)$", RegexOption.IGNORE_CASE)
         val WAY_BACK = setOf("返回", "向上导航", "转到上一层级", "取消", "back", "cancel", "navigate up")
         val LEAVING_IDS = setOf("back", "close", "cancel", "dismiss", "skip")

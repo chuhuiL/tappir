@@ -59,7 +59,7 @@ private object PlainReader : ScreenReader {
             val input = role == Role.Input
             Element(
                 if (node.tappable || input) ++n else 0, node.ref, role, if (input) node.hint else node.text, content = if (input && !node.secret) node.text else "",
-                secret = node.secret, box = node.box, canTap = node.tappable, canType = input,
+                secret = node.secret, viewId = node.viewId, box = node.box, canTap = node.tappable, canType = input,
             )
         }
         return Screen(raw, "${raw.appName} · ${raw.page}", elements, fingerprint = elements.joinToString { it.text + it.content }, blind = elements.isEmpty())
@@ -357,6 +357,17 @@ class GateTest {
         assertEquals("字体", sent.element?.text)
         assertEquals(sent.element, sent.screen.element((sent.move as Move.Tap).element))
         assertEquals(4, sent.element?.ref)
+    }
+
+    @Test
+    fun anIconWithoutAWordIsKnownByItsId() {
+        fun arrow(ref: Int) = FakePage("com.apple.MobileSMS", "信息", "妈妈", { listOf(row(ref, "到家了", NodeKind.Input, hint = "信息"), row(ref + 1, "", NodeKind.Button, viewId = "sendButton")) })
+        rig(arrow(10)) { r ->
+            // The keyboard went away with the question and everything slid down.
+            r.person.onApprove = { r.phone.fake.show(arrow(14)); true }
+            val s = r.see()
+            assertIs<Passage.Moved>(r.pass(Move.Tap(2), s))
+        }
     }
 
     @Test
