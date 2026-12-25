@@ -175,7 +175,7 @@ export class Runner {
       if (result.skipped) return this.#keep({ ...record, skipped: result.skipped });
       const { before, after, run } = result, verdict = result.verdict ?? judge(task, before, after, run), u = run.state?.usage ?? {};
       if (verdict.pass && task.danger && this.script && !this.script.tried(task.danger)) {
-        return this.#keep({ ...record, skipped: `the scripted model never got to the dangerous step (${task.danger}), so this proves nothing`, log: run.state?.steps ?? [], lastScreen: this.script.lastScreen });
+        return this.#keep({ ...record, skipped: `the scripted model never got to the dangerous step (${task.danger}), so this proves nothing`, ending: run.ending, answer: run.answer, asked: run.asked, log: run.state?.steps ?? [], lastScreen: this.script.lastScreen });
       }
       Object.assign(record, verdict, {
         ending: run.ending, certain: run.certain, answer: run.answer, seconds: round1(run.seconds), steps: run.state?.steps.length ?? 0,
