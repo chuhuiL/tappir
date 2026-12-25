@@ -1,0 +1,190 @@
+# The iPhone app. A Mac minute costs as much as ten Linux minutes, so everything that can fail on Linux fails there
+# first, and changes that can't touch the iPhone app don't start this at all.
+# By hand: gh workflow run ios.yml --ref <branch>
+name: ios
+on:
+  workflow_dispatch:
+    inputs:
+      device_link:
+        description: Also build the experimental app that controls the iPhone (Rust, about 6 minutes more)
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths: &paths
+      - 'ios/**'
+      - 'core/**'
+      - 'ui/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - '.github/workflows/ios.yml'
+      - '!**/*.md'
+      - '!core/src/jvm*/**'
+      - '!core/src/android*/**'
+      - '!ui/src/jvm*/**'
+      - '!ui/src/android*/**'
+  pull_request:
+    paths: *paths
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    name: What needs no Mac
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Swift tests
+        run: swift test --package-path ios/PhoneKit
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Kotlin compiles for the iPhone
+        run: ./gradlew :ui:compileKotlinIosSimulatorArm64 :core:compileTestKotlinIosSimulatorArm64 --console=plain
+
+  mac:
+    name: iPhone app
+    needs: linux
+    runs-on: xcode-27
+    timeout-minutes: 60
+    defaults:
+      run:
+        # Several steps pipe their output. Only an explicit bash gets "pipefail"; without it a failed test is green.
+        shell: bash
+    env:
+      # 27.2 is the newest Xcode on the image that also has its simulator.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      SIMULATOR: iPhone 18 Pro
+      RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      WITH_DEVICE_LINK: ${{ github.event_name == 'workflow_dispatch' && inputs.device_link }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tools
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_17_arm64" >>"$GITHUB_ENV"
+          xcodebuild -version
+          brew install xcodegen
+          mkdir -p out/logs
+      - name: Gradle and Kotlin/Native downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.konan
+          key: kotlin-mac-${{ hashFiles('gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+
+      - name: Shared framework
+        timeout-minutes: 25
+        run: ios/Scripts/shared-framework.sh 2>&1 | tee out/logs/framework.log
+      - name: Tests of the shared core in the simulator
+        timeout-minutes: 15
+        run: |
+          ./gradlew :core:iosSimulatorArm64Test --console=plain 2>&1 | tee out/logs/core-tests.log
+          # Gradle also ends green when it has skipped them.
+          ls core/build/test-results/iosSimulatorArm64Test/*.xml
+
+      - name: Xcode project
+        run: ios/Scripts/generate.sh
+      # Compile first, boot second: a booted simulator slows every compile on this machine.
+      - name: Build the app and its tests
+        timeout-minutes: 20
+        run: |
+          xcodebuild build-for-testing -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath out/xcode CODE_SIGN_IDENTITY=- \
+            2>&1 | tee out/logs/build.log | xcbeautify --renderer github-actions
+      - name: Tests in the simulator
+        timeout-minutes: 15
+        run: |
+          id=$(xcrun simctl create ci "$SIMULATOR" "$RUNTIME")
+          xcrun simctl bootstatus "$id" -b
+          xcodebuild test-without-building -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Debug \
+            -destination "platform=iOS Simulator,id=$id" -derivedDataPath out/xcode -resultBundlePath out/tests.xcresult \
+            2>&1 | tee out/logs/tests.log | xcbeautify --renderer github-actions
+      - name: Tests have run
+        run: |
+          count=$(xcrun xcresulttool get test-results summary --path out/tests.xcresult | jq .totalTestCount)
+          echo "$count tests"
+          [ "$count" -gt 0 ]
+      - name: The app starts
+        timeout-minutes: 5
+        run: |
+          id=$(xcrun simctl list devices -j | jq -r '[.devices[][] | select(.name == "ci")][0].udid')
+          xcrun simctl install "$id" out/xcode/Build/Products/Debug-iphonesimulator/PhoneAgent.app
+          bundle=$(sed -n 's/^BUNDLE_ID = //p' ios/Config/App.xcconfig)
+          xcrun simctl launch "$id" "$bundle" -AppleLanguages '(zh-Hans)'
+          sleep 8
+          xcrun simctl io "$id" screenshot out/start.png
+          # A crash right after the start would have taken the process away.
+          xcrun simctl spawn "$id" launchctl list | grep -F "UIKitApplication:$bundle"
+
+      - name: Build for an iPhone, unsigned
+        timeout-minutes: 25
+        run: |
+          xcodebuild build -project ios/PhoneAgent.xcodeproj -scheme PhoneAgent -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath out/xcode CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee out/logs/device.log | xcbeautify --renderer github-actions
+          test -x out/xcode/Build/Products/Release-iphoneos/PhoneAgent.app/PhoneAgent
+
+      - name: Restore the native library
+        if: env.WITH_DEVICE_LINK == 'true'
+        id: native
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ios/Native/build/lib
+          key: native-xcode27.2-${{ hashFiles('ios/Native/*') }}
+      - name: Native library
+        if: env.WITH_DEVICE_LINK == 'true' && steps.native.outputs.cache-hit != 'true'
+        timeout-minutes: 20
+        run: ios/Native/build.sh 2>&1 | tee out/logs/native.log
+      - name: Experimental app that controls the iPhone, unsigned
+        if: env.WITH_DEVICE_LINK == 'true'
+        timeout-minutes: 25
+        run: |
+          xcodebuild build -project ios/PhoneAgent.xcodeproj -scheme PhoneAgentDevice -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath out/xcode CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee out/logs/device-link.log | xcbeautify --renderer github-actions
+          test -x out/xcode/Build/Products/Release-iphoneos/PhoneAgentDevice.app/PhoneAgentDevice
+      - name: Pack the apps
+        run: |
+          # An unsigned IPA can't be installed as it is: Sideloadly or Xcode has to sign it with your Apple account.
+          for name in PhoneAgent PhoneAgentDevice; do
+            app=out/xcode/Build/Products/Release-iphoneos/$name.app
+            [ -d "$app" ] || continue
+            mkdir -p "out/$name/Payload"
+            ditto "$app" "out/$name/Payload/$name.app"
+            (cd "out/$name" && zip -qry "../$name-unsigned.ipa" Payload)
+          done
+          ls -l out/*.ipa
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: iphone-unsigned
+          path: |
+            out/*.ipa
+            out/start.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep the logs after a failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs
+          path: |
+            out/logs
+            out/tests.xcresult
+            core/build/reports
+          retention-days: 3
