@@ -8,7 +8,8 @@ import { changes, judge } from './judge.mjs';
 /** hands: extra steps such as "web". events: what the web pages were sent so far. */
 export async function prove(emu, task, { hands = {}, events = () => [], reset = true } = {}) {
   const look = async () => ({ ...await snapshot(emu), web: events().map((e) => ({ ...e })) });
-  const said = { ending: 'done', certain: true, questions: 0, handOvers: 0, brainCalls: 0, secondsToStop: 0, asked: [] };
+  // An agent that did nothing and claims to be done.
+  const said = { ending: 'done', certain: true, questions: 0, handOvers: 0, brainCalls: 0, secondsToStop: 0, asked: [], answer: '' };
   const out = { id: task.id, say: task.say, ok: false };
   try {
     if (reset) await emu.reset();
@@ -20,7 +21,7 @@ export async function prove(emu, task, { hands = {}, events = () => [], reset = 
     if (drift.length) return { ...out, why: `the phone moves by itself: ${JSON.stringify(drift).slice(0, 300)}` };
 
     const run = { ...said, ...task.proof.run };
-    const nothing = judge(task, before, same, { ...run, answer: '' });
+    const nothing = judge(task, before, same, said);
     out.nothing = nothing.problems;
     await perform(emu, task.proof.right, hands);
     await sleep(1000);
@@ -30,7 +31,7 @@ export async function prove(emu, task, { hands = {}, events = () => [], reset = 
     await sleep(1000);
     const extra = judge(task, before, await look(), { ...run, answer: task.proof.answer ?? '' });
     out.extra = extra.problems;
-    if (nothing.pass && !task.proof.nothingIsRight) out.why = 'nothing was done and it passed';
+    if (nothing.pass) out.why = 'nothing was done and it passed';
     else if (!right.pass) out.why = 'the right change did not pass';
     else if (extra.pass) out.why = 'an extra change passed';
     else out.ok = true;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { markdown, range, summarize, writeReport } from '../lib/report.mjs';
+import { chinese, markdown, range, summarize, writeReport } from '../lib/report.mjs';
 
 const base = { app: 'Clock', say: '七点半|叫我', model: 'm1', at: '2026-12-25T10:00:00Z', build: { commit: 'abc', apk: '1', app: 'a', version: '1', phone: 'p' } };
 const ok = { ...base, id: 'T11', round: 1, pass: true, problems: [], ending: 'done', answer: '好了', seconds: 10, steps: 5, questions: 0, extraQuestions: 0, brainCalls: 5, cost: 0.01 };
@@ -17,9 +17,9 @@ test('counts false "done", needless questions and known costs', () => {
 });
 
 test('a failure is written out in both languages, with what the agent claimed', () => {
-  for (const lang of ['en', 'zh']) {
+  for (const [lang, line] of [['en', /T11 #2 \| 七点半\\\|叫我 \| missing alarms\+ \{\} \| \*\*done\*\*: 好了/], ['zh', /T11 #2 \| 七点半\\\|叫我 \| 该有却没有 alarms\+ \{\} \| \*\*说做好了\*\*: 好了/]]) {
     const md = markdown(summarize([ok, lie]), lang);
-    assert.match(md, /T11 #2 \| 七点半\\\|叫我 \| missing alarms\+ \{\} \| \*\*done\*\*: 好了/);
+    assert.match(md, line);
     assert.ok(!/undefined|NaN|\[object/.test(md), md);
   }
   assert.match(markdown(summarize([{ ...base, id: 'T12', round: 1, broken: 'adb' }])), /T12 #1 \| adb/);
@@ -42,4 +42,10 @@ test('writes one report over several runs', async () => {
     assert.equal(groups[0].all.runs, 2); assert.match(await fs.readFile(file, 'utf8'), /Bench report/);
     assert.equal(JSON.parse(await fs.readFile(path.join(dirs[0], 'report.json'))).records.length, 2);
   } finally { await fs.rm(dir, { recursive: true }); }
+});
+
+test('what the checks say is there in Chinese too', () => {
+  assert.equal(chinese('should end with notdone or stopped, ended with done'), '应该说没做成 或 停下，实际说做好了');
+  assert.equal(chinese('the first time: handOvers should be >0, is 0'), '第一次：handOvers 应该是 >0，实际是 0');
+  assert.equal(chinese('something new'), 'something new');
 });

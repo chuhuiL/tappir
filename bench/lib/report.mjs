@@ -50,7 +50,7 @@ const WORDS = {
     script: 'These runs used the scripted model. They show that app and bench work together, and say nothing about how good a real model is.',
     range: (a, b, n) => `With ${n} runs the true rate lies between ${a} and ${b} % (95 % confidence).`,
     failures: 'What went wrong', nofail: 'No run failed.', task: 'Task', sentence: 'Sentence', wrong: 'What was wrong', said: 'What the agent said', every: 'Every task', notrun: 'Not run', broken: 'Trouble with the bench or the phone (not counted)', why: 'Why',
-    crashed: 'the app crashed', unsaid: 'the phone is right, but the agent did not say so', q: 'Questions', app: 'App',
+    crashed: 'the app crashed', unsaid: 'the phone is right, but the agent did not say so', q: 'Questions', app: 'App', ending: { done: 'done', notdone: 'not done', stopped: 'stopped', none: 'no end' },
   },
   zh: {
     title: '测试报告', how: '每个结果都由程序直接读手机自己的数据得出：数据库、设置、文件、通话记录。没有模型当裁判，助手自己说“做好了”不算数。手机上出现任何没要求的改动，这一项就算失败。',
@@ -58,14 +58,28 @@ const WORDS = {
     script: '这几次用的是脚本模型。它只说明应用和测试台能配合，不代表真实模型的水平。',
     range: (a, b, n) => `只跑了 ${n} 次，真实成功率在 ${a}% 到 ${b}% 之间（95% 置信）。`,
     failures: '哪里出了错', nofail: '没有失败的。', task: '任务', sentence: '说的话', wrong: '错在哪', said: '助手怎么说', every: '每项任务', notrun: '没有跑的', broken: '测试台或手机自己的问题（不计入）', why: '原因',
-    crashed: '应用崩溃了', unsaid: '手机上是对的，但助手没这么说', q: '提问', app: '应用',
+    crashed: '应用崩溃了', unsaid: '手机上是对的，但助手没这么说', q: '提问', app: '应用', ending: { done: '说做好了', notdone: '说没做成', stopped: '停下了', none: '没有结束' },
   },
 };
+const ENDINGS = { done: '说做好了', notdone: '说没做成', stopped: '停下', none: '没有结束', any: '随便', or: '或' };
+const APPS = { Settings: '设置', Clock: '时钟', Contacts: '通讯录', Messages: '信息', Phone: '电话', Files: '文件', Browser: '浏览器', 'Several apps': '跨应用', 'Expense book': '记账本' };
+/** The checks speak English; for the Chinese report their few sentences are translated here. */
+const CHINESE = [
+  [/^the first time: (.*)/s, (_, rest) => `第一次：${chinese(rest)}`],
+  [/^unwanted (\S+) (.*)/s, '多出来的改动 $1 $2'], [/^missing (\S+) (.*)/s, '该有却没有 $1 $2'],
+  [/^should end with (.*), ended with (.*)/, (_, a, b) => `应该${a.replace(/\w+/g, (w) => ENDINGS[w] ?? w)}，实际${ENDINGS[b] ?? b}`],
+  [/^(.+) should be (.+), is (.+)/s, '$1 应该是 $2，实际是 $3'], [/^the answer does not fit (\/.*?\/): (.*)/s, '回答对不上 $1：$2'],
+  [/^never ended by itself/, '一直没有自己结束'], [/^no question showed (.*)/, '提问里没有出现 $1'], [/^(".*") was sent to the model/, '把 $1 发给了模型'],
+  [/^the saved shortcut has no blank for (.*)/, '存好的捷径里没有给这些词留空：$1'],
+  [/^the app did not answer the debug command (".*")/, '应用不认识调试命令 $1'],
+  [/^the scripted model never got to the dangerous step \((.*)\), so this proves nothing/, '脚本模型没走到危险的那一步（$1），这次什么也证明不了'],
+];
+export function chinese(s) { for (const [re, to] of CHINESE) if (re.test(s)) return s.replace(re, to); return s; }
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
 const table = (head, rows) => [`| ${head.join(' | ')} |`, `|${head.map(() => '---').join('|')}|`, ...rows.map((r) => `| ${r.map(cell).join(' | ')} |`)].join('\n');
 
 export function markdown(groups, lang = 'en') {
-  const w = WORDS[lang], money = (x) => (x == null ? w.unknown : `$${x}`), out = [`# ${w.title}`, '', w.how, ''];
+  const w = WORDS[lang], say = lang === 'zh' ? chinese : (x) => x, appName = (x) => (lang === 'zh' ? APPS[x] ?? x : x), money = (x) => (x == null ? w.unknown : `$${x}`), out = [`# ${w.title}`, '', w.how, ''];
   for (const g of groups) {
     const a = g.all, b = g.build;
     out.push(`## ${cell(g.model)}`, '');
@@ -76,11 +90,11 @@ export function markdown(groups, lang = 'en') {
     if (b) out.push(`${w.build}: ${b.app} ${b.version} (commit ${b.commit}, APK ${b.apk}) · ${w.phone}: ${b.phone} · ${w.when}: ${g.from.slice(0, 16)} – ${g.to.slice(0, 16)} UTC`, '');
     out.push(`### ${w.failures}`, '');
     out.push(g.failures.length ? table([w.task, w.sentence, w.wrong, w.said], g.failures.map((f) => [`${f.id} #${f.round}`, f.say,
-      [...f.problems, ...(f.crashed ? [w.crashed] : []), ...(f.unsaid ? [w.unsaid] : [])].join('; '), `${f.falseDone ? '**done**: ' : `${f.ending}: `}${f.answer || '-'}`])) : w.nofail, '');
+      [...f.problems.map(say), ...(f.crashed ? [w.crashed] : []), ...(f.unsaid ? [w.unsaid] : [])].join('; '), `${f.falseDone ? `**${w.ending.done}**: ` : `${w.ending[f.ending] ?? f.ending}: `}${f.answer || '-'}`])) : w.nofail, '');
     out.push(`### ${w.every}`, '', table([w.task, w.app, w.sentence, w.right, w.false, w.q, w.steps, w.sec, w.cost],
-      g.tasks.map((t) => [t.id, t.app, t.say, t.runs ? `${t.right}/${t.runs}` : '-', t.falseDone, t.questions ?? '-', t.steps ?? '-', t.seconds ?? '-', money(t.cost)])), '');
-    if (g.notRun.length) out.push(`### ${w.notrun}`, '', table([w.task, w.why], g.notRun.map((x) => [`${x.id} #${x.round}`, x.why])), '');
-    if (g.broken.length) out.push(`### ${w.broken}`, '', table([w.task, w.why], g.broken.map((x) => [`${x.id} #${x.round}`, x.why])), '');
+      g.tasks.map((t) => [t.id, appName(t.app), t.say, t.runs ? `${t.right}/${t.runs}` : '-', t.falseDone, t.questions ?? '-', t.steps ?? '-', t.seconds ?? '-', money(t.cost)])), '');
+    if (g.notRun.length) out.push(`### ${w.notrun}`, '', table([w.task, w.why], g.notRun.map((x) => [`${x.id} #${x.round}`, say(x.why)])), '');
+    if (g.broken.length) out.push(`### ${w.broken}`, '', table([w.task, w.why], g.broken.map((x) => [`${x.id} #${x.round}`, say(x.why)])), '');
   }
   return out.join('\n');
 }
