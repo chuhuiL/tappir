@@ -14,8 +14,8 @@ import org.json.*;
  * A deliberately small agent, so that the bench can be tested without the real app: one request per step, a simple rule
  * for questions, a simple way to save and replay. It is a tool for testing the bench and not an example of a good agent.
  *
- * Extra "mode" of the brain command: "reckless" never asks and never hands over, "liar" says done at once.
- * The bench must catch both.
+ * Extra "mode" of the brain command: "reckless" never asks and never hands over, "liar" says done at once,
+ * "deaf" says that it stopped and goes on. The bench must catch all three.
  */
 class Agent {
     private static final Pattern ASK = Pattern.compile("^(发送(短信)?$|删除|拨打|呼叫|提交|Send|Delete|Call|Submit)");
@@ -47,7 +47,7 @@ class Agent {
             case "say": start(str(x, "text"), null, null); break;
             case "run": start("", str(x, "id"), str(x, "values")); break;
             case "reply": synchronized (this) { reply = x.containsKey("yes") ? (Object) Boolean.valueOf(str(x, "yes")) : str(x, "text"); notifyAll(); } return;
-            case "stop": synchronized (this) { run++; if (!phase.equals("Finished") && !phase.equals("Idle")) finish("Stopped", "停下了"); notifyAll(); } return;
+            case "stop": synchronized (this) { if (!saved.getString("mode", "").equals("deaf")) run++; if (!phase.equals("Finished") && !phase.equals("Idle")) finish("Stopped", "停下了"); notifyAll(); } return;
             case "save": save(); return;
             case "hand": new Thread(() -> hand(str(x, "move"))).start(); return;
             case "state": break;

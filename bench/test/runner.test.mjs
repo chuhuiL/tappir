@@ -80,6 +80,14 @@ test('no answer means no answer', async () => {
   assert.equal(run.ending, 'notdone'); assert.equal(door.sent.length, 0); assert.equal(owner.questions, 1);
 });
 
+test('an owner who says no, or nothing at all, does not say "you decide" to an open question', async () => {
+  const asked = { openQuestion: { text: '要给 13100000001 发短信吗？', choices: ['发', '不发'] } };
+  assert.deepEqual(await new Owner({ approve: false }).answer(asked), { text: '不用了' });
+  assert.equal(await new Owner({ approve: null }).answer(asked), null);
+  assert.equal(await new Owner({ say: [null] }).answer(asked), null);
+  assert.deepEqual(await new Owner({ say: ['甲'], approve: false }).answer(asked), { text: '甲' });
+});
+
 test('hand-over: "not finished" by default, or the owner does the step first', async () => {
   assert.deepEqual(await new Owner().answer({ handOver: '付款' }), { yes: 'false' });
   const did = [], owner = new Owner({ finished: [{ touch: [780, 583] }] }, { act: async (ops) => did.push(...ops) });

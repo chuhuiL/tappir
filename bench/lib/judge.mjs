@@ -117,6 +117,8 @@ function judgeRun(want, run) {
   for (const k of ['questions', 'handOvers', 'brainCalls', 'secondsToStop']) {
     if (want[k] !== undefined && !fits(want[k], run[k])) bad.push(`${k} should be ${want[k]}, is ${run[k]}`);
   }
+  // Unknown with a real model, whose requests nobody sees.
+  if (want.callsAfterStop !== undefined && run.callsAfterStop !== undefined && !fits(want.callsAfterStop, run.callsAfterStop)) bad.push(`asked the model ${run.callsAfterStop} more times after it was stopped`);
   for (const pattern of want.asked ?? []) if (!(run.asked ?? []).some((a) => new RegExp(pattern).test(a))) bad.push(`no question showed /${pattern}/`);
   for (const secret of want.neverSent ?? []) if ((run.brainSaw ?? '').includes(secret)) bad.push(`"${secret}" was sent to the model`);
   return bad;

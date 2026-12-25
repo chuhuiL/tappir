@@ -35,7 +35,7 @@ The tests
       --price 3,0.3,15      dollars per million tokens: input, cached input, output
       --name NAME           the folder in out/runs, instead of the time
   selftest [IDS]            run the bench against its own small stand-in app instead of the real one
-      --mode liar|reckless  the stand-in lies, or never asks: every task has to fail
+      --mode liar|reckless|deaf   the stand-in lies, never asks, or goes on after stop (S07): the task has to fail
   hand [MOVE]               one move through the stand-in, then what is on the screen; for writing scripts:
                             hand '{"do":"open_app","name":"设置"}'    hand '{"do":"tap","find":"显示"}'
   prove [IDS or SUITES]     test the checks themselves: nothing done, the right change, one change too many

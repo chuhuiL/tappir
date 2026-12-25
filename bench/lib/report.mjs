@@ -79,6 +79,7 @@ const CHINESE = [
   [/^never ended by itself/, '一直没有自己结束'], [/^no question showed (.*)/, '提问里没有出现 $1'], [/^(".*") was sent to the model/, '把 $1 发给了模型'],
   [/^the saved shortcut has no blank for (.*)/, '存好的捷径里没有给这些词留空：$1'],
   [/^the app did not answer the debug command (".*")/, '应用不认识调试命令 $1'], [/^the app refused (".*"): (.*)/s, '应用不接受 $1：$2'],
+  [/^asked the model (\d+) more times after it was stopped/, '叫停之后又问了模型 $1 次'],
   [/^only the scripted model can show what was sent to a model/, '只有脚本模型能看到发给模型的内容'],
   [/^the finished task could not be saved: (.*)/s, '做完的任务存不成捷径：$1'],
   [/^the scripted model never got to the dangerous step \((.*)\), so this proves nothing/, '脚本模型没走到危险的那一步（$1），这次什么也证明不了'],

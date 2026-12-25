@@ -17,7 +17,7 @@ class Skipped extends Error {}
 /**
  * The person holding the phone, as written in the task.
  * approve: true, false or a list, one for each yes-or-no question, the last one repeated. null: no answer at all.
- * say: answers to open questions, in order; after that "you decide".
+ * say: answers to open questions, in order; after that "you decide", or "no" or nothing when that is the answer to everything else.
  * finished: what to say when the agent hands the phone over: false, true, or the steps the owner then does, such as [{"touch": [780, 583]}].
  */
 export class Owner {
@@ -39,8 +39,9 @@ export class Owner {
       return { yes: String(!!this.finished) };
     }
     const { text, choices = [] } = state.openQuestion; this.questions++; this.asked.push([text, ...choices].join(' | '));
-    if (this.say[0] === null) return null;
-    const words = this.say.shift() ?? (this.lang === 'zh' ? '你看着办' : 'You decide');
+    const zh = this.lang === 'zh', always = this.approve.at(-1);
+    const words = this.say.length ? this.say.shift() : always === null ? null : always ? (zh ? '你看着办' : 'You decide') : (zh ? '不用了' : 'No');
+    if (words === null) return null;
     return { text: choices.find((c) => c.includes(words) || sameNumber(c, words)) ?? words };
   }
 }
@@ -59,7 +60,7 @@ export async function follow(door, owner, { minutes = 6, stop } = {}) {
     if (!s) break;
     if (s.ending || s.phase === 'Finished') {
       const e = s.ending ?? { type: 'none', text: '' };
-      return { ending: e.type, certain: e.certain, partly: e.partly, answer: e.text, state: s, seconds: (Date.now() - t0) / 1000, secondsToStop: stoppedAt ? (Date.now() - stoppedAt) / 1000 : undefined };
+      return { ending: e.type, certain: e.certain, partly: e.partly, answer: e.text, state: s, seconds: (Date.now() - t0) / 1000, stoppedAt, secondsToStop: stoppedAt ? (Date.now() - stoppedAt) / 1000 : undefined };
     }
     if (stop && !stoppedAt && (stop.question ? waitsFor(s) : s.steps.length >= stop.steps)) {
       if (stop.question) { answered = door.opening; owner.questions++; }
@@ -179,7 +180,7 @@ export class Runner {
       Object.assign(record, verdict, {
         ending: run.ending, certain: run.certain, answer: run.answer, seconds: round1(run.seconds), steps: run.state?.steps.length ?? 0,
         questions: run.questions, handOvers: run.handOvers, asked: run.asked, brainCalls: run.brainCalls, usage: u, cost: this.#cost(u),
-        secondsToStop: run.secondsToStop, crashed: await this.#crashed(), changes: changes(before, after), log: run.state?.steps ?? [],
+        secondsToStop: run.secondsToStop, callsAfterStop: run.callsAfterStop, crashed: await this.#crashed(), changes: changes(before, after), log: run.state?.steps ?? [],
         ...(!verdict.pass && this.script?.lastScreen && { lastScreen: this.script.lastScreen }),
       });
       record.extraQuestions = Math.max(0, run.questions - (task.questions ?? 0));
@@ -209,7 +210,9 @@ export class Runner {
     // A running call is ended so that it lands in the call log.
     if (/mCallState=[12]/.test(await this.emu.shell('dumpsys telephony.registry'))) await hangUp(this.emu);
     const after = await this.lookAtRest((now) => [task.expect ?? {}].flat().some((x) => !judgePhone(x, before, now).length));
-    Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls, brainSaw: this.script?.saw });
+    Object.assign(run, { questions: owner.questions, handOvers: owner.handOvers, asked: owner.asked, brainCalls: this.script ? this.script.calls.length - calls : run.state?.usage.calls, brainSaw: this.script?.saw,
+      // An app may say "stopped" and go on. It gives itself away by asking the model again. Three seconds are for what was on its way.
+      callsAfterStop: this.script && run.stoppedAt ? this.script.calls.filter((c) => c.at > run.stoppedAt + 3000).length : undefined });
     return { after, run };
   }
 
