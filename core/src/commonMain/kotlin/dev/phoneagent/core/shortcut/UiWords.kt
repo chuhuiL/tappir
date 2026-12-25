@@ -72,7 +72,7 @@ internal object UiWords {
         电话 拨号 拨打 拨打电话 呼叫 通话 通话记录 最近 最近通话 未接 接听 挂断 免提 扬声器 联系人 通讯录 新建联系人 姓名 姓氏 名字 号码 电话号码 手机号 公司 邮箱 电子邮件 邮件 写邮件 地址 群组
         浏览器 网页 网址 搜索或输入网址 书签 历史 历史记录 无痕 地图 路线 驾车 步行 公交 骑行 前往 出发 目的地 音乐 歌曲 歌手 专辑 歌单 播放列表 随机播放 循环 下一首 上一首 天气 计算器 文件 文件管理 文档 文件夹 最近使用 笔记 备忘录 便签 应用商店 健康 钱包 查找设备 指南针 录音机
         朋友圈 扫码 付款码 收款码 收付款 乘车码 小程序 公众号 订单 我的订单 全部订单 购物车 优惠券 签到 打卡 动态 热搜 热榜 推荐 关注 粉丝 评论 点赞 会员 物流 快递 查快递 外卖 打车 我的
-        已 给 到 在 是 把 从 了 已经 发给 写给 收到 已发送 已添加 已保存 已设置 成功 没有 变成 设为 调到 调成 调大 调小 定在 定好 存好 打开了 关掉 关掉了 打开着
+        已 给 到 在 是 把 从 了 已经 发给 写给 收到 已发送 已添加 已保存 已设置 成功 没有 变成 设为 调到 调成 调大 调小 定在 定好 存好 打开了 关掉 关掉了 打开着 开的 关的 开着 关着 最低 最高 一半 以上 以下 左右 一个 有一个 没有变 变化 最短 最长 正在走 正在给 打电话 已经发出 发出 就是
         5g 4g 3g wlan wi-fi wifi nfc sim gps usb app
     """.trimIndent().split(Regex("\\s+")).toSet()
 
@@ -92,7 +92,7 @@ internal object UiWords {
         message messages messaging sms mms chat chats conversation conversations recipient recipients inbox outbox sent send draft drafts subject body attachment attachments emoji voice video photo photos picture pictures gallery album albums screenshot screenshots camera front rear flash flashlight torch group groups
         phone dial dialer dialpad keypad recents recent missed answer hang speaker contact contacts first last number numbers company email mail compose address addresses
         browser web website url bookmark bookmarks history incognito map maps route directions drive walk transit bike destination music song songs artist artists playlist playlists shuffle weather calculator file files folder folders document documents health wallet compass recorder
-        set make sure has have been was were its don't row
+        set make sure has have been was were its don't row there an running least most half lowest highest loudest around changed ready shown
     """.trimIndent().split(Regex("\\s+")).toSet()
 
     private val LONGEST_WORD = chinese.maxOf { it.length }

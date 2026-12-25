@@ -14,7 +14,7 @@
 | [夜里看书](zh/read-at-night.json) | 深色、护眼、暗一点 |
 | [打给一个人](zh/call-someone.json) | 放一个在爸妈的桌面上 |
 
-这些文件都没有带步骤：第一次由模型来做，做成以后你的手机会记住怎么走，之后就不用模型了。
+这些文件都没有带步骤：第一次由模型来做，做成以后你的手机会记住怎么走，之后自己照着走。要看了页面才能回答的（前两个），最后一步每次还是要用模型。
 
 ### 分享你自己的
 
@@ -64,7 +64,7 @@ Each file is one shortcut: one sentence, plus what it looks like when it is done
 | [Reading in bed](en/read-at-night.json) | Dark, warm, dim |
 | [Call one person](en/call-someone.json) | One for the home screen of a parent's phone |
 
-These files come without steps. The model does the task the first time, your phone remembers the way, and after that it needs no model.
+These files come without steps. The model does the task the first time, your phone remembers the way and walks it by itself from then on. Where the point is an answer (the first two), the model still reads the last page every time.
 
 ### Share your own
 

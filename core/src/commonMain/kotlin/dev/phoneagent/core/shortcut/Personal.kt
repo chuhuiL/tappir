@@ -24,6 +24,7 @@ internal object Personal {
     private val messageEn = Regex("(?:\\b|(?=\\u0000))(?:saying|that says|say|with the text|write|\\u0000\\s+that)[:,]?\\s+[“\"]?([^”\"\\u0000]{2,})[”\"]?$", RegexOption.IGNORE_CASE)
     private val messageContextEn = Regex("\\b(?:text|message|msg|email|mail|tell|reply|post|comment)\\b", RegexOption.IGNORE_CASE)
     private val notNames = "me us it him her them everyone someone somebody one some the a an my this that all new now please up back about if to when".split(' ').toSet()
+    private val secret = Regex("(?:密码|口令|验证码|取件码|\\b(?:pin|password|passcode|code))[^0-9A-Za-z\\u0000]{0,3}(?:是|为|is )?\\s?([0-9A-Za-z-]*[0-9][0-9A-Za-z-]*)", RegexOption.IGNORE_CASE)
     private val quoted = Regex("[「“\"《]([^」”\"》\\u0000]{1,200})[」”\"》]")
     private val email = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+")
     private val link = Regex("(?:https?://|www\\.)[^\\s，。「」“”\"\\u0000]+", RegexOption.IGNORE_CASE)
@@ -35,6 +36,7 @@ internal object Personal {
         email.find(s)?.let { return Find(it.value, BlankKind.Text, What.Email) }
         link.find(s)?.let { return Find(it.value, BlankKind.Text, What.Link) }
         digits.find(s)?.let { return Find(it.value.trim(), BlankKind.Number, What.Digits) }
+        secret.find(s)?.let { return Find(it.groupValues[1], BlankKind.Text, What.Digits) }
         quoted.findAll(s).map { it.groupValues[1] }.firstOrNull { !UiWords.only(it) }?.let { return Find(it, BlankKind.Text, What.Message) }
         names(s).firstOrNull()?.let { return Find(it, BlankKind.Person, What.Who) }
         val message = (if (messageContext.containsMatchIn(s)) messageZh.find(s) else null) ?: if (messageContextEn.containsMatchIn(s)) messageEn.find(s) else null

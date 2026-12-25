@@ -26,7 +26,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class SharedShortcutFilesTest {
-    private val files = SharedShortcutFiles { "fresh" }
+    private val files = SharedShortcutFiles(newId = { "fresh" })
     private fun ok(text: String, lang: Lang = Lang.Zh): ImportCheck.Ok = assertIs<ImportCheck.Ok>(files.check(text, lang), (files.check(text, lang) as? ImportCheck.Bad)?.why)
     private fun bad(text: String, lang: Lang = Lang.Zh): String = assertIs<ImportCheck.Bad>(files.check(text, lang), text.take(200)).why
 
@@ -71,6 +71,8 @@ class SharedShortcutFilesTest {
         assertEquals("打开和{谁}的聊天", sentence("打开和张建国的聊天"))
         assertEquals("发邮件到{邮箱}", sentence("发邮件到lina@example.com"))
         assertEquals("打开{网址}", sentence("打开https://example.com/u/8848?token=abc"))
+        assertEquals("记下门锁密码{号码}", sentence("记下门锁密码0852"))
+        assertEquals("note that the door code is {number}", sentence("note that the door code is 85-2A", Lang.En))
         assertEquals("记一条备忘录「{内容}」", sentence("记一条备忘录「门锁密码在鞋柜里」"))
         assertEquals("Text {who} saying {text}", sentence("Text Anna Lee saying I'm downstairs", Lang.En))
         assertEquals("call {who}", sentence("call mom", Lang.En))
@@ -112,7 +114,9 @@ class SharedShortcutFilesTest {
         val text = files.export(s)
         for (secret in listOf("k3j4h5", "7:30", "李娜", "王强", "1790000000000", "misses", "triggers", "usual")) assertFalse(secret in text, secret)
         assertContains(text, "\"format\": 1")
-        assertEquals(listOf("关掉闹钟"), ok(text).shortcut.goals.filter { "关掉" in it })
+        // One goal names somebody. Two of three would look complete, so none is sent.
+        assertEquals(emptyList(), ok(text).shortcut.goals)
+        assertEquals(listOf("{几点}的闹钟是开的"), ok(files.export(s.copy(goals = s.goals.take(1)))).shortcut.goals)
     }
 
     @Test
@@ -132,6 +136,8 @@ class SharedShortcutFilesTest {
             assertEquals(s.sentence, back.sentence)
             assertEquals(s.name, back.name)
             assertEquals(s.blanks.map { it.name }, back.blanks.map { it.name })
+            assertEquals(s.risk, back.risk, s.name)
+            assertTrue(back.goals == s.goals || back.goals.isEmpty(), "${back.goals}")
         }
     }
 
@@ -148,7 +154,7 @@ class SharedShortcutFilesTest {
         assertEquals(listOf("打开「信息」", "点「发送」，每次都会先问你"), check.steps)
         assertEquals(Risk.ReachOut, check.shortcut.risk)
         assertTrue(check.warnings.any { "先问你" in it })
-        assertEquals(listOf("Opened “信息”", "Tapped “发送” (asks you every time)"), ok(send, Lang.En).steps)
+        assertEquals(listOf("Open “信息”", "Tap “发送” (asks you every time)"), ok(send, Lang.En).steps)
     }
 
     @Test
@@ -246,6 +252,25 @@ class SharedShortcutFilesTest {
             }
         }
         assertTrue(fine in 1..19_000, "$fine")
+    }
+
+    @Test
+    fun thePolicyCanSeeMoreInAStep() {
+        val strict = SharedShortcutFiles({ if (it.selector?.text == "一键三连") Risk.ReachOut else Risk.Look })
+        val file = send.replace("发送", "一键三连").replace("ReachOut", "Look")
+        assertIs<ImportCheck.Ok>(files.check(file, Lang.Zh))
+        assertContains((strict.check(file, Lang.Zh) as ImportCheck.Bad).why, "一键三连")
+        // What goes out names the higher class, so that the next phone doesn't refuse it.
+        assertEquals(Risk.ReachOut, ok(strict.export(ok(file).shortcut.copy(sentence = "点赞投币", risk = Risk.Look))).shortcut.risk)
+    }
+
+    @Test
+    fun aSliderTravelsToo() {
+        val s = Shortcut(id = "a", name = "调亮", sentence = "把屏幕亮度调到最高", risk = Risk.Edit, routes = listOf(Route(Platform.Android, "settings", steps = listOf(
+            RouteStep(page("settings", "显示"), Sliders.move(100), Selector(Role.Slider, "屏幕亮度"), page("settings", "显示"))))))
+        val check = ok(files.export(s))
+        assertEquals(listOf("把「屏幕亮度」调到 100%"), check.steps)
+        assertEquals(s.routes, check.shortcut.routes)
     }
 
     @Test

@@ -26,8 +26,8 @@ internal class Words(task: TaskRecord, private val say: Say) {
     var seenSoFar = ""
 
     init {
-        if (fixed) for ((name, value) in task.blanks) {
-            slots += Slot(name, sortOf(name, value), value, places(said, value).map { it until it + value.length })
+        if (fixed) for ((name, value) in task.blanks.entries.sortedByDescending { it.value.length }) {
+            slots += Slot(name, sortOf(name, value), value, places(said, value).map { it until it + value.length }.filter(::isFree))
         }
     }
 

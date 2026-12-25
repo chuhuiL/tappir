@@ -4,6 +4,7 @@ import dev.phoneagent.core.contract.LogLine
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.MoveKind
 import dev.phoneagent.core.contract.PageMark
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.kind
@@ -69,9 +70,13 @@ internal object Detours {
         return steps.take(keep) + steps.drop(start)
     }
 
-    /** Typing replaces the whole field, so only the last text counts. */
+    /** Typing replaces the whole field and a slider stays where it was left, so only the last time counts. */
     private fun typedTwice(steps: List<LogLine>): List<LogLine> = steps.filterIndexed { i, line ->
-        line.move !is Move.Type || steps.drop(i + 1).takeWhile { it.move is Move.Type }.none { sameThing(line, it) }
+        when (line.move) {
+            is Move.Type -> steps.drop(i + 1).takeWhile { it.move is Move.Type }.none { sameThing(line, it) }
+            is Move.Drag -> Sliders.wanted(line)?.first.let { name -> name == null || steps.drop(i + 1).takeWhile { it.move is Move.Drag }.none { Sliders.wanted(it)?.first == name } }
+            else -> true
+        }
     }
 
     /** On and off again right away: a slip. */
@@ -133,4 +138,28 @@ internal object Switches {
     }
 
     private fun isOn(word: String) = word == "开" || word.equals("on", ignoreCase = true)
+}
+
+/**
+ * A slider is saved as its name and the percentage it ended at, taken from the result that code wrote. The way of the
+ * finger is worth nothing on another phone; the walker drags, reads the value and corrects.
+ */
+internal object Sliders {
+    private val moved = Regex("([^；;:：]*)[:：] ?[0-9]{1,3} ?% ?(?:→|->) ?([0-9]{1,3}) ?%")
+    private val already = Regex("[「“](.*)[」”](?:已经是| was already at) ?([0-9]{1,3})%")
+    private val percent = Regex("([0-9]{1,3}) ?%")
+
+    fun wanted(line: LogLine): Pair<String, Int>? {
+        if (line.move !is Move.Drag) return null
+        val m = already.find(line.result) ?: moved.findAll(line.result).singleOrNull() ?: return null
+        val name = m.groupValues[1].substringAfterLast(". ").trim()
+        return (name to m.groupValues[2].toInt()).takeIf { name.isNotEmpty() && it.second <= 100 }
+    }
+
+    fun move(percent: Int) = Move.Drag(Point(0.0, 0.0), Point(percent / 100.0, 0.0), "$percent%")
+
+    /** The percentage of a saved step, or null when the step is no slider. */
+    fun percent(move: Move): Int? = (move as? Move.Drag)?.let { percent(it.target) }?.takeIf { move == move(it) }
+
+    fun percent(text: String): Int? = percent.matchEntire(text.trim())?.groupValues?.get(1)?.toInt()?.takeIf { it <= 100 }
 }

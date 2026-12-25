@@ -95,7 +95,8 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
         var done = convert(lines)
         // Words that were read in another app: the model has to begin there, not where they were typed.
         done.stoppedAt?.let(::readBefore)?.let { earlier -> convert(earlier).let { done = Converted(it.steps, done.stop, null) } }
-        val stop = done.stop ?: if (asked) say.whyReads() else null
+        // "…, then tell me the battery level" wants an answer too, after all the switches.
+        val stop = done.stop ?: if (asked || wantsAnswer.containsMatchIn(plainText(words.sentence()))) say.whyReads() else null
         val steps = linked(startSomewhere(done.steps)) + if (stop == null) emptyList() else listOf(RouteStep(PageMark(""), Move.ReadList))
         return Made(steps, dropped = task.log.count(Detours::isPhoneMove) - lines.count(Detours::isPhoneMove), stop = stop)
     }
@@ -154,6 +155,7 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
         if (line.trace == null) return Step(null, say.whyNoTrace())
         when (move) {
             Move.Back, Move.Enter -> return Step(RouteStep(on, move))
+            is Move.Drag -> return Sliders.wanted(line)?.let { (name, percent) -> Step(RouteStep(on, Sliders.move(percent), Selector(Role.Slider, name))) } ?: Step(null, say.whyNoTrace())
             is Move.Scroll -> return Step(RouteStep(on, Move.Scroll(move.direction), line.trace.selector?.let(::where)))
             else -> Unit
         }
@@ -220,6 +222,7 @@ private class RouteBuilder(private val task: TaskRecord, private val ending: End
     private companion object {
         val launcher = Regex("launcher|springboard|miui\\.home|trebuchet", RegexOption.IGNORE_CASE)
         val askZh = Regex("[？?]|吗|呢$|多少|几(?:点|个|条|号|天|次|度)|什么|哪|谁|怎么|是否|有没有|是不是|看看|看一下|查|读|念|告诉我|总结")
+        val wantsAnswer = Regex("告诉我|跟我说|念给我|读给我|[？?]|\\b(?:tell me|let me know)\\b", RegexOption.IGNORE_CASE)
         val askEn = Regex("\\?|^(?:what|when|where|who|which|how|is|are|do|does|did|has|have)\\b|\\b(?:tell me|check|read|look up|find out|summari[sz]e)\\b", RegexOption.IGNORE_CASE)
     }
 }

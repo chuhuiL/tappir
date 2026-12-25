@@ -13,6 +13,7 @@ import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Route
 import dev.phoneagent.core.contract.RouteStep
 import dev.phoneagent.core.contract.Screen
+import dev.phoneagent.core.contract.Selector
 import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Touch
 import dev.phoneagent.core.contract.Walk
@@ -276,11 +277,20 @@ class SavedRouteWalkerTest {
         p.gate.answers["发送"] = { Passage.HandedBack(finished = false) }
         assertIs<Walk.Ended>(p.walk(route, wang))
         p.goHome()
-        p.gate.answers["发送"] = { Passage.Refused("不能动这个") }
+        var asked = 0
+        p.gate.answers["发送"] = { asked++; Passage.Refused("不能动这个") }
         val refused = p.walk(route, wang)
         assertIs<Walk.Lost>(refused)
         assertEquals("不能动这个", refused.why)
+        assertEquals(2, asked)
+        assertFalse(refused.task.log.last().worked)
         assertEquals(emptyList(), p.sent)
+        // The gate said no once because the page had moved: nothing was touched, so the second try counts.
+        p.goHome()
+        var first = true
+        p.gate.answers["发送"] = { if (first) { first = false; Passage.Refused("屏幕已经变了") } else null }
+        assertIs<Walk.Finished>(p.walk(route, wang))
+        assertEquals(1, p.sent.size)
     }
 
     @Test
@@ -298,6 +308,52 @@ class SavedRouteWalkerTest {
         val error = SavedRouteWalker(clock.reader).walk(clock.route, clock.task(), clock.gate) { _, _ -> }
         assertIs<Walk.Lost>(error)
         assertEquals(2, error.atStep)
+    }
+
+    @Test
+    fun aSliderIsDraggedUntilItSaysTheRightNumber() = runTest {
+        var value = 40
+        // The knob travels less than the width of the slider, and it moves in steps of five.
+        var travel = 0.8
+        lateinit var phone: FakePhone
+        phone = FakePhone(FakePage("settings", "设置", "声音", {
+            listOf(row(1, "媒体音量", NodeKind.Slider).copy(state = if (value < 0) "" else "$value%"), row(2, "铃声音量", NodeKind.Slider).copy(state = "10%"))
+        }) { m, _ ->
+            if (m is Move.Drag) {
+                val share = ((m.to.x - 0.05) / 0.9 - (1 - travel) / 2) / travel
+                value = ((share * 20).toInt() * 5).coerceIn(0, 100)
+            }
+        })
+        val gate = TestGate(phone)
+        val walker = SavedRouteWalker(TestReader { TestState() })
+        suspend fun walk(percent: Int) = walker.walk(
+            Route(Platform.Android, "settings", steps = listOf(RouteStep(page("settings", "声音"), Sliders.move(percent), Selector(Role.Slider, "媒体音量"), page("settings", "声音")))),
+            TaskRecord("w", "", Lang.Zh, 0), gate,
+        ) { _, _ -> }
+        for (percent in listOf(100, 0, 50, 75)) {
+            assertIs<Walk.Finished>(walk(percent), "$percent")
+            assertTrue(value in percent - 2..percent + 2, "$value instead of $percent")
+        }
+        // Already there: nothing is touched, and the log can still be made into a route.
+        val moves = phone.moves.size
+        val same = walk(75)
+        assertEquals(moves, phone.moves.size)
+        assertEquals("媒体音量" to 75, Sliders.wanted(same.task.log.single()))
+        // The value disappears after the first drag: that drag is on record.
+        value = 50
+        val hides = walker.walk(
+            Route(Platform.Android, "settings", steps = listOf(RouteStep(page("settings", "声音"), Sliders.move(0), Selector(Role.Slider, "媒体音量")))),
+            TaskRecord("w", "", Lang.Zh, 0), gate.also { g -> val at = g.looks + 2; g.onLook = { n -> if (n == at) value = -1 } },
+        ) { _, _ -> }
+        assertIs<Walk.Lost>(hides)
+        assertFalse(hides.task.log.single().sure)
+        gate.onLook = {}
+        // A slider that doesn't move, and one that doesn't say where it is.
+        travel = 1000.0
+        value = 50
+        assertIs<Walk.Lost>(walk(100))
+        value = -1
+        assertIs<Walk.Lost>(walk(100))
     }
 
     @Test

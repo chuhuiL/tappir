@@ -35,17 +35,19 @@ internal class Say(private val lang: Lang) {
         }
     }
 
-    /** A saved step for the list that the owner reads before saving a shared shortcut. */
-    fun step(step: RouteStep, risk: Risk): String {
+    /** A saved step for the list that the owner reads before saving a shared shortcut: "Tap “Send” (asks you every time)". */
+    fun step(saved: RouteStep, risk: Risk): String {
+        val step = saved.mapTemplates { t -> rebuild(pieces(t).map { if (it is Piece.Hole) Piece.Hole(it.name) else it }) }
         val s = step.selector
         val name = s?.text?.ifBlank { null } ?: s?.let { t(it.role.zh, it.role.en) }.orEmpty()
         val near = s?.near.orEmpty()
         val state = (step.move as? Move.Tap)?.target
         val what = when {
             step.move == Move.ReadList -> t("从这里起由模型接着做", "From here on, the model takes over")
+            step.move is Move.Drag -> t("把${quote(short(name))}调到 ${step.move.target}", "Set ${quote(short(name))} to ${step.move.target}")
             state == ON -> t("把${quote(short(name))}打开", "Turn on ${quote(short(name))}")
             state == OFF -> t("把${quote(short(name))}关掉", "Turn off ${quote(short(name))}")
-            else -> did(step.move, name)
+            else -> did(step.move, name).let { if (lang == Lang.Zh) it else changeVerb(it, order) }
         }
         return what + (if (near.isBlank()) "" else t("（在${quote(short(near))}旁边）", " (next to ${quote(short(near))})")) + when (risk) {
             Risk.Look, Risk.Edit -> ""
@@ -57,8 +59,12 @@ internal class Say(private val lang: Lang) {
     /** The same words while it is still going on: "正在点「保存」", "Tapping “Save”". */
     fun doing(did: String): String {
         if (lang == Lang.Zh) return "正在$did"
+        return changeVerb(did, ing)
+    }
+
+    private fun changeVerb(did: String, to: Map<String, String>): String {
         val verb = did.substringBefore(' ')
-        return (ing[verb] ?: return did) + did.removePrefix(verb)
+        return (to[verb] ?: return did) + did.removePrefix(verb)
     }
     fun nowOn(title: String) = t("现在是 $title", "Now on $title")
     fun holds(text: String) = t("输入框里现在是${quote(short(text))}，和要写的不一样", "The field now says ${quote(short(text))}, which is not what should be there")
@@ -66,6 +72,10 @@ internal class Say(private val lang: Lang) {
     fun checked(name: String) = t("看了${quote(name)}", "Checked ${quote(name)}")
     fun saidNo() = t("你没有同意", "You said no")
     fun alreadySo(name: String, on: Boolean) = if (on) t("${quote(name)}已经是开的", "${quote(name)} was already on") else t("${quote(name)}已经是关的", "${quote(name)} was already off")
+    fun set(name: String, percent: Int) = t("把${quote(name)}调到 $percent%", "Set ${quote(name)} to $percent%")
+    fun moved(name: String, from: Int, to: Int) = if (from == to) t("${quote(name)}已经是 $to%", "${quote(name)} was already at $to%") else "$name: $from% → $to%"
+    fun noValue(name: String) = t("看不到${quote(name)}现在是多少", "${quote(name)} doesn't show its value")
+    fun stuckAt(name: String, percent: Int) = t("${quote(name)}停在 $percent%，调不到要的位置", "${quote(name)} stays at $percent% and won't go where it should")
     fun ownerDidIt() = t("你自己完成了这一步", "You did this step yourself")
     fun lookedFor(name: String) = t("往下翻，找${quote(name)}", "Scrolled down to find ${quote(name)}")
     fun lookedForTwins(name: String) = t("往下看有没有另一个${quote(name)}", "Looked further down for another ${quote(name)}")
@@ -156,7 +166,12 @@ internal class Say(private val lang: Lang) {
         private val ing = mapOf(
             "Tapped" to "Tapping", "Held" to "Holding", "Typed" to "Typing", "Scrolled" to "Scrolling", "Dragged" to "Dragging",
             "Opened" to "Opening", "Went" to "Going", "Pressed" to "Pressing", "Waited" to "Waiting", "Read" to "Reading",
-            "Checked" to "Checking", "Closed" to "Closing", "Looked" to "Looking",
+            "Checked" to "Checking", "Set" to "Setting", "Closed" to "Closing", "Looked" to "Looking",
+        )
+
+        private val order = mapOf(
+            "Tapped" to "Tap", "Held" to "Hold", "Typed" to "Type", "Scrolled" to "Scroll", "Opened" to "Open", "Went" to "Go",
+            "Pressed" to "Press", "Waited" to "Wait",
         )
 
         fun short(s: String) = s.replace('\n', ' ').let { if (it.length > 40) it.take(39) + "…" else it }

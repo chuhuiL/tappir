@@ -9,6 +9,7 @@ import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.MoveGate
 import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.Passage
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Route
@@ -23,6 +24,7 @@ import dev.phoneagent.core.contract.Touch
 import dev.phoneagent.core.contract.Trace
 import dev.phoneagent.core.contract.Walk
 import kotlinx.coroutines.delay
+import kotlin.math.abs
 
 /**
  * Walks a saved route. The page must be the one from last time and exactly one element must fit. If not, it waits
@@ -57,7 +59,8 @@ class SavedRouteWalker(
 
     private sealed interface Done {
         data object Yes : Done
-        class Missed(val what: String) : Done
+        /** Nothing was touched, so it may be tried again, but not more than [most] times. */
+        class Missed(val why: String, val most: Int, val line: LogLine? = null) : Done
         class Over(val walk: Walk) : Done
     }
 
@@ -89,7 +92,10 @@ class SavedRouteWalker(
                 if (Detours.fromAnywhere(steps[i].move)) doubt = null else settleDoubt(at.screen)
                 when (val done = perform(at)) {
                     Done.Yes -> { missed = 0; steps[i++].then?.let { awaitEnd(it, i) }?.let { return it } }
-                    is Done.Missed -> if (++missed > MOST_MISSES) return lost(i, say.missed(done.what))
+                    is Done.Missed -> if (++missed > done.most) {
+                        done.line?.let(::log)
+                        return lost(i, done.why)
+                    }
                     is Done.Over -> return done.walk
                 }
             }
@@ -167,7 +173,7 @@ class SavedRouteWalker(
         fun fit(screen: Screen, step: RouteStep): Fit {
             if (Detours.fromAnywhere(step.move)) return Fit.Yes(null)
             if (screen.blind || !isPage(screen, step.on)) return Fit.No(say.otherPage(filled(step.on.title), screen.title))
-            if (step.move !is Move.Tap && step.move !is Move.Hold && step.move !is Move.Type) return Fit.Yes(null)
+            if (step.move !is Move.Tap && step.move !is Move.Hold && step.move !is Move.Type && step.move !is Move.Drag) return Fit.Yes(null)
             val saved = step.selector ?: return Fit.No(say.readFirst())
             val s = saved.copy(text = filled(saved.text), near = filled(saved.near))
             val name = s.text.ifEmpty { s.near.ifEmpty { Say.role(s.role, task.lang) } }
@@ -269,6 +275,7 @@ class SavedRouteWalker(
         suspend fun perform(at: Arrival.At): Done {
             val step = steps[at.index]
             val e = at.element
+            if (step.move is Move.Drag) return slide(at)
             val move = when (val m = step.move) {
                 is Move.Tap -> Move.Tap(e!!.number, target = e.text)
                 is Move.Hold -> Move.Hold(e!!.number, target = e.text)
@@ -292,28 +299,81 @@ class SavedRouteWalker(
             onStep(task.copy(log = task.log + pending), say.doing(did))
             return when (val p = gate.pass(move, at.screen, task, task.lang)) {
                 is Passage.Moved -> when (p.touch) {
-                    Touch.Missed -> Done.Missed(did)
+                    Touch.Missed -> Done.Missed(say.missed(did), most = 2)
                     Touch.Refused -> Done.Over(lost(at.index, say.refused(did)))
                     Touch.Sent, Touch.Unsure -> settle(at, move, pending.copy(risk = p.risk), p.touch)
                 }
+                else -> stoppedBy(p, at, pending)
+            }
+        }
+
+        /** The gate didn't let it through. */
+        suspend fun stoppedBy(p: Passage, at: Arrival.At, pending: LogLine): Done {
+            val did = pending.did
+            return when (p) {
+                is Passage.Moved -> Done.Yes
                 is Passage.Declined -> {
                     log(pending.copy(result = say.saidNo(), sure = true, worked = false, risk = p.question.risk))
                     Done.Over(Walk.Ended(task, Ending.NotDone(say.declined(did), partly = didSomething())))
                 }
                 is Passage.HandedBack -> if (p.finished) {
                     val after = see()
-                    log(pending.copy(did = say.ownerDidIt(), result = say.nowOn(after.title), sure = true, risk = Risk.OwnerOnly, trace = trace.copy(after = reader.mark(after))))
+                    log(pending.copy(did = say.ownerDidIt(), result = say.nowOn(after.title), sure = true, risk = Risk.OwnerOnly, trace = pending.trace?.copy(after = reader.mark(after))))
                     Done.Yes
                 } else Done.Over(Walk.Ended(task, Ending.NotDone(say.yours(did), partly = didSomething())))
-                is Passage.Refused -> {
-                    log(pending.copy(result = p.why, sure = true, worked = false))
-                    Done.Over(lost(at.index, p.why))
-                }
+                // Often the page only moved a little since the last look. Once more, but not a third question.
+                is Passage.Refused -> Done.Missed(p.why, most = 1, pending.copy(result = p.why, sure = true, worked = false))
                 Passage.Interrupted -> {
                     log(pending)
                     Done.Over(Walk.Ended(task, Ending.Stopped(say.stopped())))
                 }
             }
+        }
+
+        /** Drags, reads the value and corrects. This may be done again: a slider has a place, not a number of times. */
+        suspend fun slide(at: Arrival.At): Done {
+            val step = steps[at.index]
+            val wanted = Sliders.percent(step.move) ?: return Done.Over(lost(at.index, say.readFirst()))
+            var screen = at.screen
+            var slider = at.element!!
+            val name = slider.text
+            val before = Sliders.percent(slider.content) ?: return Done.Over(lost(at.index, say.noValue(name)))
+            var now = before
+            var goal = wanted / 100.0
+            var reach = 1.0
+            var risk = Risk.Look
+            for (turn in 0 until MOST_DRAGS) {
+                if (abs(now - wanted) <= CLOSE) break
+                val move = Move.Drag(spot(slider, now / 100.0), spot(slider, goal), name)
+                val pending = line(move, say.set(name, wanted), "", screen, Trace(reader.mark(screen), step.selector)).copy(sure = false)
+                onStep(task.copy(log = task.log + pending), say.doing(pending.did))
+                val p = gate.pass(move, screen, task, task.lang)
+                if (p !is Passage.Moved) return stoppedBy(p, at, pending)
+                risk = p.risk
+                screen = see()
+                val moved = (fit(screen, step) as? Fit.Yes)?.element
+                val value = moved?.let { Sliders.percent(it.content) }
+                if (value == null) {
+                    val why = if (moved == null) say.gone(name) else say.noValue(name)
+                    log(pending.copy(result = why, risk = risk))
+                    return Done.Over(lost(at.index, why))
+                }
+                slider = moved
+                val was = now
+                now = value
+                // The knob doesn't travel the whole width, so a try may land beside the mark. Past it: smaller steps.
+                if (turn > 0 && (was < wanted) != (now < wanted)) reach /= 2
+                goal = (goal + reach * (wanted - now) / 100.0).coerceIn(0.0, 1.0)
+            }
+            val there = abs(now - wanted) <= CLOSE
+            log(line(Sliders.move(wanted), say.set(name, wanted), say.moved(name, before, now), screen, Trace(reader.mark(at.screen), step.selector, reader.mark(screen)))
+                .copy(risk = risk, worked = there || now != before))
+            return if (there) Done.Yes else Done.Over(lost(at.index, say.stuckAt(name, now)))
+        }
+
+        private fun spot(slider: Element, share: Double): Point {
+            val b = slider.box
+            return if (b.height > b.width) Point(b.center.x, b.bottom - b.height * share) else Point(b.left + b.width * share, b.center.y)
         }
 
         /** Looks at what the move did. It is never sent again, whatever the answer. */
@@ -331,8 +391,10 @@ class SavedRouteWalker(
             val quiet = move is Move.Scroll || move is Move.Wait || Detours.fromAnywhere(move)
             val serious = pending.risk >= Risk.ReachOut && touch == Touch.Unsure && change.submitted == null && !change.pageChanged
             val sure = !serious && (seen || (quiet && touch == Touch.Sent))
-            keepTyped(at, move, change, pending.step)
-            val held = (move as? Move.Type)?.let { t -> after.elements.firstOrNull { it.role == Role.Input && it.text == at.element?.text && it.viewId == at.element.viewId }?.content?.takeIf { isOther(it, t.text) } }
+            val held = (move as? Move.Type)?.let { t ->
+                after.elements.firstOrNull { it.role == Role.Input && it.text == at.element?.text && it.viewId == at.element.viewId }?.content?.takeIf { isOther(it, t.text) }
+            }
+            keepTyped(at, move, held, change, pending.step)
             log(pending.copy(
                 app = if (Detours.fromAnywhere(move)) after.app else pending.app,
                 result = held?.let(say::holds) ?: change.line.ifBlank { if (seen) say.nowOn(after.title) else say.noChange() },
@@ -348,11 +410,11 @@ class SavedRouteWalker(
         }
 
         /** What was typed and what became of it, so that the model knows it when it takes over. */
-        fun keepTyped(at: Arrival.At, move: Move, change: Change, step: Int) {
+        fun keepTyped(at: Arrival.At, move: Move, held: String?, change: Change, step: Int) {
             val field = at.element?.let { it.text.ifBlank { it.hint } }.orEmpty()
             val sent = change.submitted
             task = when {
-                move is Move.Type && !Fields.isSearch("$field ${at.element!!.viewId}") -> task.copy(typed = task.typed + (field to move.text))
+                move is Move.Type && !Fields.isSearch("$field ${at.element!!.viewId}") -> task.copy(typed = task.typed + (field to (held ?: move.text)))
                 sent != null -> task.copy(submitted = task.submitted + Submitted(step, at.screen.app, sent), typed = task.typed - sent.keys)
                 // A name that found its person is done with. A message that is out of sight is not.
                 change.pageChanged -> task.copy(typed = task.typed.filterKeys { !Fields.isRecipient(it) })
@@ -383,9 +445,11 @@ class SavedRouteWalker(
         private const val REST_LIMIT_MS = 2_500L
         private const val PAUSE_MS = 400L
         private const val MOST_POP_UPS = 3
-        private const val MOST_MISSES = 2
         private const val MOST_SCROLLS = 8
         private const val MOST_LOOKS = 3
+        private const val MOST_DRAGS = 8
+        /** Two percent beside the mark is as good as a finger gets. */
+        private const val CLOSE = 2
         private const val TWIN_SCREENS = 3
         /** How the reader marks a page that has a dialog open. */
         private const val DIALOG = "dialog"

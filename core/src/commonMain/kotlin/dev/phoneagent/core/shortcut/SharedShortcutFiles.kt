@@ -34,10 +34,16 @@ import kotlin.math.roundToInt
  * sentence. Everything else is replaced by a blank or left out; a route that can't live without it is left out whole.
  * In: whatever is not understood is refused, not skipped.
  */
-class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMaker::freshId) : ShortcutFiles {
+class SharedShortcutFiles(
+    /** What the policy says about a saved step. The words known here count as well; the higher class wins. */
+    private val policyRisk: (RouteStep) -> Risk = { Risk.Look },
+    private val newId: () -> String = RecordedShortcutMaker::freshId,
+) : ShortcutFiles {
 
     override fun export(shortcut: Shortcut): String {
-        val clean = Cleaner(shortcut).clean()
+        val cleaned = Cleaner(shortcut).clean()
+        // The route may have stayed at home, but what the shortcut does is the same.
+        val clean = cleaned.copy(risk = (shortcut.routes + cleaned.routes).flatMap { r -> r.steps.indices.map { riskOf(r.steps, it) } }.fold(shortcut.risk) { a, b -> maxOf(a, b) })
         val body = json.encodeToJsonElement(Shortcut.serializer(), clean).jsonObject
         return json.encodeToString(JsonObject.serializer(), JsonObject(linkedMapOf<String, JsonElement>("format" to JsonPrimitive(FORMAT)) + body))
     }
@@ -73,7 +79,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
         )
         val many = read.routes.size > 1
         val steps = read.goals.map(say::goal) + read.routes.flatMap { r ->
-            r.steps.indices.map { i -> (if (many) "${platformName(r.platform)}: " else "") + say.step(r.steps[i], StepRisk.of(r.steps, i)) }
+            r.steps.indices.map { i -> (if (many) "${platformName(r.platform)}: " else "") + say.step(r.steps[i], riskOf(r.steps, i)) }
         }
         return ImportCheck.Ok(shortcut, steps, listOfNotNull(
             say.riskIs(risk),
@@ -84,6 +90,8 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
             say.firstRun(),
         ))
     }
+
+    private fun riskOf(steps: List<RouteStep>, index: Int): Risk = maxOf(StepRisk.of(steps, index), policyRisk(steps[index]))
 
     /** The first thing that is wrong, in the owner's words, or null. */
     private fun problem(s: Shortcut, say: Say): String? {
@@ -108,7 +116,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
             if (r.steps.isEmpty() || r.steps.size > MOST_STEPS || !(noApp || isAppId(r.app))) return bad("routes")
             r.steps.forEachIndexed { i, step ->
                 stepProblem(step)?.let { return bad("$it, ${platformName(r.platform)} ${i + 1}") }
-                val needed = StepRisk.of(r.steps, i)
+                val needed = riskOf(r.steps, i)
                 if (needed == Risk.Never) return say.forbidden(say.step(step, needed))
                 if (needed > s.risk) return say.riskTooLow(say.step(step, Risk.Look), s.risk, needed)
             }
@@ -123,7 +131,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
         val texts = step.templates() + m.target
         return when {
             // Known moves, but not for a saved route: it can't ask, give up or say that it is done.
-            m is Move.Ask || m is Move.HandOver || m is Move.Done || m is Move.GiveUp || m is Move.Drag -> m.kind.wire
+            m is Move.Ask || m is Move.HandOver || m is Move.Done || m is Move.GiveUp -> m.kind.wire
             texts.any { it.length > 300 } -> "text"
             (step.on.landmarks.size + (step.then?.landmarks?.size ?: 0)) > 40 -> "landmarks"
             !(anywhere || m == Move.ReadList) && !isAppId(step.on.app) -> "on"
@@ -132,6 +140,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
             m is Move.OpenPage && (m.name.isBlank() || m.name.length > 60 || m.values.size > 10) -> "open_page"
             m is Move.Wait && m.ms !in 0..10_000 -> "wait"
             m is Move.Scroll && m.element != 0 -> "element"
+            m is Move.Drag -> m.kind.wire.takeIf { Sliders.percent(m) == null || s?.role != Role.Slider || s.text.isBlank() }
             m is Move.Tap || m is Move.Hold || m is Move.Type -> when {
                 elementOf(m) != 0 || pointOf(m) != null -> "element"
                 s == null || (s.text.isBlank() && s.viewId.isBlank()) || s.nth !in 0..100 -> "selector"
@@ -258,9 +267,10 @@ private class Cleaner(private val from: Shortcut) {
         return Shortcut(
             id = "shared", name = name, icon = s.icon, sentence = s.sentence, lang = s.lang,
             blanks = shown.filter { b -> used(routes).any { it == b.name } },
-            goals = s.goals.filter { UiWords.only(it, s.sentence) },
+            // All or none: half a list would tell the model that the rest doesn't matter. Without one it writes its own.
+            goals = s.goals.takeIf { all -> all.all(::isPublic) }.orEmpty(),
             routes = routes,
-            risk = maxOf(s.risk, routes.maxOfOrNull(StepRisk::of) ?: Risk.Look),
+            risk = s.risk,
             about = s.about.takeIf { !Personal.hasLongNumber(it) }.orEmpty(),
             author = s.author,
         )

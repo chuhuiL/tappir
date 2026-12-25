@@ -15,7 +15,7 @@ import dev.phoneagent.core.contract.Shortcut
 /**
  * What is there on the first day: useful to anyone, no account, nothing private. Switches and menus differ from phone to
  * phone, so a route only opens the right page at once and leaves the rest to the model. The way the model went is saved
- * like any other, and from the second run on it needs no model.
+ * like any other, so the next run can do without it.
  */
 object BuiltInShortcuts {
     /** Names and values from the table of direct pages. A phone that doesn't have one simply starts with the model. */
@@ -52,8 +52,8 @@ object BuiltInShortcuts {
             "散会或者起床以后用。",
             startingAt(Pages.DO_NOT_DISTURB)),
         built("going-out", "出门", "🚪", Lang.Zh,
-            "关掉勿扰，把铃声调到最大，打开蓝牙和定位，再告诉我还剩多少电",
-            listOf("勿扰是关的", "铃声是最大", "蓝牙是开的", "定位是开的", "说出了剩余电量"),
+            "关掉勿扰，把铃声调到最大，打开蓝牙和定位",
+            listOf("勿扰是关的", "铃声是最大", "蓝牙是开的", "定位是开的"),
             "路上听得见电话，耳机和地图都能用。",
             startingAt(Pages.DO_NOT_DISTURB)),
         built("save-battery", "省电", "🔋", Lang.Zh,
@@ -98,8 +98,8 @@ object BuiltInShortcuts {
             "For after the meeting, or the morning.",
             startingAt(Pages.DO_NOT_DISTURB)),
         built("going-out", "Heading out", "🚪", Lang.En,
-            "Turn off Do Not Disturb, set the ringtone to the loudest, turn on Bluetooth and location, and tell me how much battery is left",
-            listOf("Do Not Disturb is off", "Ringtone volume is at its loudest", "Bluetooth is on", "Location is on", "The remaining battery was reported"),
+            "Turn off Do Not Disturb, set the ringtone to the loudest, and turn on Bluetooth and location",
+            listOf("Do Not Disturb is off", "Ringtone volume is at its loudest", "Bluetooth is on", "Location is on"),
             "You hear calls on the street, and headphones and maps work.",
             startingAt(Pages.DO_NOT_DISTURB)),
         built("save-battery", "Save battery", "🔋", Lang.En,

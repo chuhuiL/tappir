@@ -44,9 +44,6 @@ object Blanks {
     fun missing(blanks: List<Blank>, given: Map<String, String> = emptyMap()): List<Blank> =
         values(blanks, given).let { have -> blanks.filter { it.name !in have } }
 
-    /** What to show before a run: blanks that want an answer each time, and those that have no value. */
-    fun toAsk(shortcut: Shortcut): List<Blank> = missing(shortcut.blanks).let { none -> shortcut.blanks.filter { it.ask || it in none } }
-
     /** Turns a blank back into the words it came from, everywhere in the shortcut. */
     fun undo(shortcut: Shortcut, name: String): Shortcut {
         val value = shortcut.blanks.firstOrNull { it.name == name }?.usual?.takeIf { it.isNotBlank() } ?: return shortcut

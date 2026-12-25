@@ -3,7 +3,6 @@ package dev.phoneagent.core.shortcut
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
-import dev.phoneagent.core.contract.Route
 import dev.phoneagent.core.contract.RouteStep
 
 /**
@@ -29,15 +28,15 @@ internal object StepRisk {
         Words(Risk.OwnerOnly, "允许 始终允许 仅在使用中允许 仅在使用该应用时允许 安装 登录 立即登录", "allow allow_all_the_time while_using_the_app only_while_using_the_app install log_in login sign_in"),
         Words(Risk.Serious, "同意 我同意 接受 同意并继续", "agree i_agree accept accept_all agree_and_continue"),
     )
+    /** "Text Anna" writes to somebody, "set text to the largest" doesn't. */
+    private val writes = Regex("(?:发|写|回).{0,3}(?:短信|消息|信息|微信|邮件|朋友圈)|(?:^|\\b(?:and|then|to|please) )(?:text|message|email) ", RegexOption.IGNORE_CASE)
     private val notPaying = listOf("支付宝", "支付方式", "微信支付分")
 
     /** [text] is a sentence or a goal. It only raises what is shown, so a wrong guess does no harm. */
     fun ofWords(text: String): Risk {
         val t = notPaying.fold(plainText(text)) { s, w -> s.replace(w, "") }
-        return inside.firstOrNull { it.isIn(t) }?.risk ?: if ("短信" in t || "发消息" in t || places(t, "text").isNotEmpty() || places(t, "message").isNotEmpty()) Risk.ReachOut else Risk.Look
+        return inside.firstOrNull { it.isIn(t) }?.risk ?: if (writes.containsMatchIn(t)) Risk.ReachOut else Risk.Look
     }
-
-    fun of(route: Route): Risk = route.steps.indices.maxOfOrNull { of(route.steps, it) } ?: Risk.Look
 
     fun of(steps: List<RouteStep>, index: Int): Risk {
         val step = steps[index]

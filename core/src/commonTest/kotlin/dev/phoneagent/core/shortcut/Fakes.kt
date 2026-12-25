@@ -32,12 +32,12 @@ class TestReader(private val phone: () -> TestState) : ScreenReader {
             val role = role(node.kind)
             Element(
                 number = if (node.tappable || node.editable) ++n else 0, ref = node.ref, role = role,
-                text = if (node.editable) node.hint else node.text.ifEmpty { node.description }, content = if (node.editable) node.text else "",
+                text = if (node.editable) node.hint else node.text.ifEmpty { node.description }, content = if (node.editable) node.text else if (role == Role.Slider) node.state else "",
                 on = node.checked, viewId = node.viewId, box = node.box, canTap = node.tappable, canType = node.editable,
             )
         }
         return Screen(raw, raw.page, elements, dialogOpen = state.dialogOpen, moreBelow = state.moreBelow,
-            fingerprint = raw.app + raw.page + raw.nodes.joinToString { "${it.text}${it.checked}" })
+            fingerprint = raw.app + raw.page + raw.nodes.joinToString { "${it.text}${it.checked}${it.state}" })
     }
 
     override fun compare(before: Screen, after: Screen, move: Move, typed: Map<String, String>, lang: Lang): Change {
@@ -73,6 +73,7 @@ class TestReader(private val phone: () -> TestState) : ScreenReader {
         NodeKind.Tab -> Role.Tab
         NodeKind.Radio -> Role.Radio
         NodeKind.Image -> Role.Icon
+        NodeKind.Slider -> Role.Slider
         else -> Role.Text
     }
 }

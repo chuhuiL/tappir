@@ -111,6 +111,13 @@ class StoreAndRepairTest {
         )!!.shortcut.routes.map { r -> r.steps.map { (it.move as? Move.OpenPage)?.values } }
         assertEquals(listOf(listOf(mapOf("时" to "{几点:h}", "分" to "{几点:mm}"))), route("八点叫我", mapOf("几点" to "八点"), "时" to "8", "分" to "00"))
         assertEquals(listOf(listOf(mapOf("分钟" to "{多久:min}"))), route("倒计时半小时", mapOf("多久" to "半小时"), "分钟" to "30"))
+        // One value stands inside the other.
+        val nested = SmsPhone.maker.draft(
+            taskOf("给李娜发短信说李娜你好", did(Move.OpenPage("信息/写短信", mapOf("text" to "李娜你好")), home, page("sms", "李娜"))).copy(shortcutId = "x", blanks = mapOf("谁" to "李娜", "内容" to "李娜你好")),
+            Ending.Done("好"), Platform.Android, "1",
+        )!!.shortcut
+        assertEquals("给{谁}发短信说{内容}", nested.sentence)
+        assertEquals("{谁}", nested.routes.single().steps.single().then!!.title)
         // The model used a time that nobody said. That is not a way to repeat.
         assertEquals(emptyList(), route("早点叫我", mapOf("谁" to "李娜"), "时" to "6"))
     }

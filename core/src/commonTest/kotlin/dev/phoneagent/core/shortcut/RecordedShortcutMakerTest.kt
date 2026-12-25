@@ -5,6 +5,7 @@ import dev.phoneagent.core.contract.Ending
 import dev.phoneagent.core.contract.Lang
 import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.PageMark
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.SaveDraft
@@ -105,6 +106,18 @@ class RecordedShortcutMakerTest {
         assertEquals(listOf(Move.OpenApp("设置"), Move.Tap(), Move.Tap(target = "on")), moves(d))
         assertEquals("显示", d.shortcut.routes.single().steps[1].selector!!.text)
         assertEquals(9, d.droppedSteps)
+    }
+
+    @Test
+    fun aSliderIsSavedByItsValue() {
+        fun drag(result: String) = did(Move.Drag(Point(0.2, 0.3), Point(0.7, 0.3)), display, result = result, risk = Risk.Edit)
+        val d = draft(taskOf("把屏幕亮度调到最高", did(Move.OpenPage("设置/显示"), home, display), drag("亮度: 40% → 85%"), drag("亮度: 85% → 100%")))!!
+        val step = d.shortcut.routes.single().steps[1]
+        assertEquals(Move.Drag(Point(0.0, 0.0), Point(1.0, 0.0), "100%"), step.move)
+        assertEquals(Selector(Role.Slider, "亮度"), step.selector)
+        assertEquals(1, d.droppedSteps)
+        // A map or a wheel that was dragged says nothing that could be found again.
+        assertEquals(Move.ReadList, moves(draft(taskOf("看看地图", did(Move.OpenApp("地图"), home, display), drag("内容的位置动了")))).last())
     }
 
     @Test
@@ -225,6 +238,14 @@ class RecordedShortcutMakerTest {
     }
 
     @Test
+    fun aQuestionAfterTheSwitchesIsStillAQuestion() {
+        val on = did(Move.Tap(4), display, on = switch("深色主题"), result = "深色主题: 关 → 开", risk = Risk.Edit)
+        fun last(said: String) = moves(draft(taskOf(said, did(Move.OpenPage("设置/显示"), home, display), on))).last()
+        assertEquals(Move.ReadList, last("打开深色主题，再告诉我还剩多少电"))
+        assertEquals(Move.Tap(target = "on"), last("打开深色主题"))
+    }
+
+    @Test
     fun wordsOfTheOwnerBecomeBlanksAndNamesOfAppsDoNot() {
         val shop = page("music", "搜索", "搜索")
         val s = draft(taskOf("打开网易云音乐放一首晴天",
@@ -262,7 +283,7 @@ class RecordedShortcutMakerTest {
     fun aTapByPositionCannotBeRepeated() {
         val d = draft(taskOf("打开深色主题",
             did(Move.OpenApp("设置"), home, settings),
-            did(Move.Tap(at = dev.phoneagent.core.contract.Point(0.5, 0.5)), settings, display),
+            did(Move.Tap(at = Point(0.5, 0.5)), settings, display),
         ))
         assertEquals(listOf(Move.OpenApp("设置"), Move.ReadList), moves(d))
     }
@@ -285,7 +306,7 @@ class RecordedShortcutMakerTest {
     fun aRowWithoutItsOwnWordsIsNotGuessedByItsPlace() {
         val s = draft(taskOf("给王伟打电话",
             did(Move.OpenApp("电话"), home, page("dialer", "联系人")),
-            did(Move.Tap(3), page("dialer", "联系人"), page("dialer", "王伟", "通话"), Selector(Role.Item, "王伟", nth = 1, at = dev.phoneagent.core.contract.Point(0.5, 0.4))),
+            did(Move.Tap(3), page("dialer", "联系人"), page("dialer", "王伟", "通话"), Selector(Role.Item, "王伟", nth = 1, at = Point(0.5, 0.4))),
         ))!!.shortcut
         val saved = s.routes.single().steps[1].selector!!
         assertEquals(0, saved.nth)
