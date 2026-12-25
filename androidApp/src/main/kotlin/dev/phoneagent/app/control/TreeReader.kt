@@ -30,6 +30,7 @@ internal class Display(val area: Area, val panes: List<Pane>, val front: Pane?) 
 
     val ours: List<Area> get() = panes.filter { it.raw.kind == WindowKind.Ours && it.info.type == OVERLAY }.flatMap { it.touched }
     val app: String get() = front?.raw?.app.orEmpty()
+    val hasWholePage: Boolean get() = panes.any { it.raw.kind == WindowKind.App }
 
     /**
      * A page that shows nothing to services like this one, not even whose it is. Android's own permission questions are
@@ -103,11 +104,15 @@ internal class TreeReader(private val service: AccessibilityService) {
 
         /**
          * A web page hands over everything down to its end, which can be thousands of lines. They come in reading order,
-         * so after a good number of invisible ones behind the visible ones the rest is below the screen.
+         * so after a good number of invisible ones behind the visible ones the rest is below the screen. Only the last
+         * few are still worth a look: a bar that stays at the bottom, with the button to buy or send, comes at the end.
          */
         fun note(child: Seen) {
             if (child.raw.visible) hidden = 0 else if (hidden >= 0) hidden++
-            if (inWeb && hidden > 15) next = children
+            if (inWeb && hidden > 15) {
+                next = maxOf(next, children - 40)
+                hidden = -1
+            }
         }
     }
 
@@ -150,7 +155,7 @@ internal class TreeReader(private val service: AccessibilityService) {
         val viewId = n.viewIdResourceName.orEmpty()
         val shownText = n.text?.toString().orEmpty()
         val hint = n.hintText?.toString() ?: if (n.isShowingHintText) shownText else ""
-        val secret = from?.secret == true || isSecret(n.isPassword, n.inputType, viewId, hint, description)
+        val secret = from?.secret == true || isSecret(n.isPassword, n.inputType, n.isEditable, viewId, hint, description)
         val text = if (secret || n.isShowingHintText) "" else shownText
         val rows = n.collectionInfo
         val raw = RawNode(

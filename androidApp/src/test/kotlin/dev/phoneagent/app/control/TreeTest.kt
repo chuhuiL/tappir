@@ -58,11 +58,13 @@ class TreeTest {
     }
 
     @Test fun `list and picture belong together when only numbers have changed`() {
-        fun page(text: String, area: Area = row, checked: Boolean = false) = Tree(listOf(root(), node(1, area, text = text, checked = checked)))
+        fun page(text: String, area: Area = row, checked: Boolean = false, visible: Boolean = true) =
+            Tree(listOf(root(), node(1, area, text = text, checked = checked, visible = visible)))
         assertTrue(page("9 分钟 57 秒").sameAs(page("9 分钟 56 秒")))
         assertFalse(page("9 分钟").sameAs(page("到点了")))
         assertFalse(page("9 分钟").sameAs(page("9 分钟", Area(0, 420, 1000, 520))))
         assertFalse(page("9 分钟").sameAs(page("9 分钟", checked = true)))
+        assertFalse(page("9 分钟").sameAs(page("9 分钟", visible = false)), "the keyboard has come up in between")
     }
 
     @Test fun `the same button in a row that now belongs to something else is not the same button`() {
@@ -160,6 +162,16 @@ class TreeTest {
         assertEquals(Stroke(80, 1000, 580, 1000), Stroke(0, 1000, 500, 1000).offEdges(screen, inner))
         assertEquals(Stroke(500, 1899, 500, 1099), Stroke(500, 1990, 500, 1190).offEdges(screen, inner))
         assertEquals(Stroke(500, 1000, 500, 400), Stroke(500, 1000, 500, 400).offEdges(screen, inner))
+    }
+
+    @Test fun `a dialog lies inside the border that its shadow needs`() {
+        val dialog = Area(28, 980, 1052, 1493)
+        assertEquals(Area(84, 84, 1108, 597), dialog.inPicture(1192, 681, isKeyboard = false))
+        assertEquals(Area(0, 0, 1080, 2400), Area(0, 0, 1080, 2400).inPicture(1080, 2400, isKeyboard = false))
+        val keyboard = Area(0, 1500, 1080, 2400)
+        assertEquals(Area(0, 1000, 1080, 1900), keyboard.inPicture(1080, 1900, isKeyboard = true))
+        assertNull(keyboard.inPicture(1080, 1900, isKeyboard = false), "no telling where it is")
+        assertNull(keyboard.inPicture(1000, 900, isKeyboard = true))
     }
 
     @Test fun `boxes are fractions of the display`() {

@@ -12,8 +12,11 @@ import dev.phoneagent.core.contract.AppInfo
 import java.text.Normalizer
 import java.util.Locale
 
-/** An installed app and the everyday names of what it is the phone's own choice for: the camera, the clock. */
-internal class NamedApp(val info: AppInfo, val jobs: Set<String> = emptySet())
+/**
+ * An installed app and the everyday names of what it is the phone's own choice for: the camera, the clock. [icons] has
+ * the class behind each name if the app has several icons, as on phones where 电话 and 联系人 are one app.
+ */
+internal class NamedApp(val info: AppInfo, val jobs: Set<String> = emptySet(), val icons: Map<String, String> = emptyMap())
 
 /** Every app with an icon, by all the names a person might use for it. */
 internal class InstalledApps(private val context: Context) {
@@ -22,6 +25,13 @@ internal class InstalledApps(private val context: Context) {
     fun all(): List<AppInfo> = apps().map { it.info }
 
     fun find(name: String): AppInfo? = findApp(name, apps())
+
+    /** Starts [app] with the icon that is called [name], or else with its first one. */
+    fun open(app: AppInfo, name: String): Intent? {
+        val icon = apps().firstOrNull { it.info.id == app.id }?.icons?.get(plainName(name))
+            ?: return context.packageManager.getLaunchIntentForPackage(app.id)
+        return Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(app.id, icon)
+    }
 
     fun name(id: String): String = known?.firstOrNull { it.info.id == id }?.info?.name ?: try {
         val pm = context.packageManager
@@ -37,17 +47,21 @@ internal class InstalledApps(private val context: Context) {
         val pm = context.packageManager
         val jobs = jobs(pm)
         return pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .distinctBy { it.activityInfo.packageName }
             .filter { it.activityInfo.packageName != context.packageName }
-            .map { found ->
-                val id = found.activityInfo.packageName
-                val name = found.loadLabel(pm).toString().trim()
-                val label = found.activityInfo.labelRes.takeIf { it != 0 } ?: found.activityInfo.applicationInfo.labelRes
+            .groupBy { it.activityInfo.packageName }
+            .map { (id, icons) ->
+                val named = icons.map { icon ->
+                    val label = icon.activityInfo.labelRes.takeIf { it != 0 } ?: icon.activityInfo.applicationInfo.labelRes
+                    icon.activityInfo.name to listOf(icon.loadLabel(pm).toString().trim()) +
+                        listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).mapNotNull { nameIn(it, id, label) }
+                }
+                val name = named.first().second.first()
                 val own = jobs[id].orEmpty()
-                val others = (listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).mapNotNull { nameIn(it, id, label) } +
-                    own + otherAppNames[id].orEmpty())
+                val others = (named.flatMap { it.second } + own + otherAppNames[id].orEmpty())
                     .filter { plainName(it) != plainName(name) }.distinctBy { plainName(it) }
-                NamedApp(AppInfo(id, name, others), own)
+                val classes = if (icons.size < 2) emptyMap()
+                else named.asReversed().flatMap { (c, names) -> names.map { plainName(it) to c } }.toMap()
+                NamedApp(AppInfo(id, name, others), own, classes)
             }
             .sortedBy { it.info.name }
             .also { known = it }

@@ -105,6 +105,23 @@ class OutlineTest {
         assertTrue(page(0).sameAround(page(0) { x, y -> x == 45 && y in 98..102 }, 0.5, 0.5))
     }
 
+    /** Rows of 12 cells with a name on the left and nothing in the middle. [names] tells which cells of a name are dark. */
+    private fun list(shift: Int = 0, badge: Boolean = false, names: (Int) -> Int) = Outline(
+        90, 200, ByteArray(90 * 200) { i ->
+            val (x, y) = i % 90 to i / 90 + shift
+            val dark = y % 12 in 4..7 && x in 4..24 && (names(y / 12) shr (x / 4 + y % 2)) % 2 == 1
+            (if (dark || badge && x in 80..82 && i / 90 in 99..101) 120 else 255).toByte()
+        },
+    )
+
+    @Test fun `in the empty middle of a row its name decides`() {
+        val before = list { it * 37 }
+        assertTrue(list { it * 37 }.sameAround(before, 0.5, 0.5))
+        assertTrue(list(badge = true) { 63 }.sameAround(list { 63 }, 0.5, 0.5), "a badge has come up at the end of the row")
+        assertFalse(list(shift = 6) { it * 37 }.sameAround(before, 0.5, 0.5), "moved by half a row")
+        assertFalse(list { (it + 1) * 37 }.sameAround(before, 0.5, 0.5), "another chat has taken this place")
+    }
+
     @Test fun `nothing but black proves nothing`() {
         val forbidden = Outline(90, 200, ByteArray(90 * 200) { i -> (if (i / 90 < 10) 200 else 0).toByte() })
         assertTrue(forbidden.black)
@@ -156,6 +173,16 @@ class PageValuesTest {
         assertNull(PageValues.end("16:30", null, shanghai))
     }
 
+    @Test fun `an end after midnight is on the next day, one before the start is refused`() {
+        val late = at("2026-12-31T23:00")
+        assertEquals(LocalDateTime.of(2027, 1, 1, 1, 0), PageValues.end("01:00", late, shanghai)?.at)
+        assertEquals(LocalDateTime.of(2027, 1, 1, 1, 0), PageValues.end("2027-01-01T01:00", late, shanghai)?.at)
+        assertNull(PageValues.end("2026-12-31T22:00", late, shanghai))
+        assertNull(PageValues.end("2026-12-30", late, shanghai))
+        assertNotNull(PageValues.end("2026-12-31", late, shanghai), "only the day again: nothing wrong with that")
+        assertNull(PageValues.end("2026-12-31T22:00", null, shanghai), "an end alone can't be filled in")
+    }
+
     @Test fun `days of the week`() {
         val work = DayOfWeek.entries.take(5).toSet()
         for (s in listOf("1,2,3,4,5", "1-5", "周一到周五", "工作日", "Mon-Fri", "weekdays")) assertEquals(work, PageValues.days(s), s)
@@ -177,6 +204,11 @@ class PageValuesTest {
         for (s in listOf("", "javascript:alert(1)", "file:///sdcard/x", "intent://x#Intent;end", "tel:110", "content://a.b/c", "天气", "https://", "a b.com", "weixin://dl", "https://user@evil")) {
             assertNull(PageValues.webAddress(s), s)
         }
+        for (s in listOf("https://bank.com@evil.com", "bank.com@evil.com/login", "https://bank.com:pw@evil.com", "https://bank.com\\@evil.com", "https://localhost@evil.com")) {
+            assertNull(PageValues.webAddress(s), "$s looks like the bank and is not")
+        }
+        assertEquals("https://example.com/@someone?mail=a@b.c", PageValues.webAddress("https://example.com/@someone?mail=a@b.c"))
+        assertEquals("http://localhost:8080/x", PageValues.webAddress("http://localhost:8080/x"))
     }
 }
 
@@ -236,12 +268,14 @@ class NodeKindsTest {
 
     @Test fun `passwords stay secret, also while the app shows them`() {
         val text = 1
-        assertTrue(isSecret(true, 0))
-        assertTrue(isSecret(false, text or 0x80))
-        assertTrue(isSecret(false, text or 0xe0))
-        assertTrue(isSecret(false, 2 or 0x10))
-        assertTrue(isSecret(false, text or 0x90, "", "请输入密码"))
-        assertFalse(isSecret(false, text or 0x90, "com.x:id/search", "搜索"), "many search fields use this type to switch off suggestions")
-        assertFalse(isSecret(false, text, "收件人"))
+        assertTrue(isSecret(true, 0, false))
+        assertTrue(isSecret(false, text or 0x80, true))
+        assertTrue(isSecret(false, text or 0xe0, true))
+        assertTrue(isSecret(false, 2 or 0x10, true))
+        assertTrue(isSecret(false, text or 0x90, true, "", "请输入密码"))
+        assertTrue(isSecret(false, text, true, "password", ""), "a web page turns the field into an ordinary one to show it")
+        assertFalse(isSecret(false, text or 0x90, true, "com.x:id/search", "搜索"), "many search fields use this type to switch off suggestions")
+        assertFalse(isSecret(false, text, true, "收件人"))
+        assertFalse(isSecret(false, 0, false, "com.x:id/forgot_password", "忘记密码"), "a button is not a field")
     }
 }

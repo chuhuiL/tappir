@@ -23,27 +23,39 @@ internal class Typist(private val service: AccessibilityService) {
     suspend fun type(field: AccessibilityNodeInfo?, app: String, text: String, open: suspend () -> Boolean, go: () -> Boolean): Touch {
         if (field != null) {
             if (secret(field)) return Touch.Refused
+            val elsewhere = if (field.isFocused) null else Elsewhere(cursor(app).takeIf { it != field }, editor())
             val before = content(field)
             if (!go()) return Touch.Refused
             if (!field.isFocused) field.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
             if (setText(field, text)) when (readBack(text, before) { content(field) }) {
                 Landed.Yes -> return Touch.Sent
                 // Cut short or rewritten: typing it again won't help. Gone: a new page took its place, with its own field.
-                Landed.Changed -> return if (field.refresh()) Touch.Unsure else typeAtCursor(app, text, go)
+                Landed.Changed -> return if (field.refresh()) Touch.Unsure else typeAtCursor(app, text, elsewhere, go)
                 Landed.No -> Unit
             }
             if (!go()) return Touch.Refused
             if (!open()) return Touch.Unsure
+            return typeAtCursor(app, text, elsewhere, go)
         }
-        return typeAtCursor(app, text, go)
+        return typeAtCursor(app, text, null, go)
     }
 
-    private suspend fun typeAtCursor(app: String, text: String, go: () -> Boolean): Touch {
+    /**
+     * The field that had the cursor before another one was asked for, and the keyboard's connection to it. As long as
+     * the cursor or the connection is still there, typing would replace what is in the wrong field.
+     */
+    private class Elsewhere(val field: AccessibilityNodeInfo?, val editor: EditorInfo?)
+
+    private suspend fun typeAtCursor(app: String, text: String, not: Elsewhere?, go: () -> Boolean): Touch {
         val end = SystemClock.uptimeMillis() + 1200
         while (SystemClock.uptimeMillis() < end) {
             val field = cursor(app)
+            if (field != null && not != null && field == not.field) {
+                delay(60)
+                continue
+            }
             if (field != null && secret(field)) return Touch.Refused
-            val line = line(app)
+            val line = if (not?.editor != null && editor() === not.editor) null else line(app)
             if (line != null) {
                 if (line.secret) return Touch.Refused
                 val before = line.read()
@@ -109,11 +121,13 @@ internal class Typist(private val service: AccessibilityService) {
     }
 
     private fun secret(n: AccessibilityNodeInfo) = isSecret(
-        n.isPassword, n.inputType, n.viewIdResourceName.orEmpty(), n.hintText?.toString().orEmpty(), n.contentDescription?.toString().orEmpty(),
+        n.isPassword, n.inputType, n.isEditable, n.viewIdResourceName.orEmpty(), n.hintText?.toString().orEmpty(), n.contentDescription?.toString().orEmpty(),
     )
 
     private fun cursor(app: String): AccessibilityNodeInfo? =
         service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.refresh() && it.packageName?.toString() == app && it.isEditable }
+
+    private fun editor(): EditorInfo? = if (Build.VERSION.SDK_INT < 33) null else service.inputMethod?.currentInputEditorInfo
 
     /** The connection a keyboard has to the field with the cursor, if that is in [app]. Services get one since Android 13. */
     private fun line(app: String): Line? {
@@ -127,7 +141,7 @@ internal class Typist(private val service: AccessibilityService) {
 
     @TargetApi(33)
     private class Line(private val to: InputMethod.AccessibilityInputConnection, private val about: EditorInfo) {
-        val secret = isSecret(false, about.inputType, about.hintText?.toString().orEmpty(), about.label?.toString().orEmpty())
+        val secret = isSecret(false, about.inputType, true, about.hintText?.toString().orEmpty(), about.label?.toString().orEmpty())
 
         fun read(): String? = to.getSurroundingText(MOST, MOST, 0)?.text?.toString()
 

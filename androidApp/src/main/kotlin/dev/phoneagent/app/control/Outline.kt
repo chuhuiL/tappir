@@ -27,7 +27,25 @@ internal class Outline(val width: Int, val height: Int, private val grey: ByteAr
             }
         }
         // A blinking cursor or a badge may change, a moved row may not.
-        return lit > 0 && changed * 8 <= cells
+        return lit > 0 && changed * 8 <= cells && sameLine(other, cy)
+    }
+
+    /**
+     * The middle of a list row is often empty and looks the same in every row. What tells the rows apart, a picture and
+     * a name, is further left or right. So most of what stands out in the whole line must still be there.
+     */
+    private fun sameLine(other: Outline, cy: Int): Boolean {
+        val line = maxOf(0, cy - REACH) * width until (minOf(height - 1, cy + REACH) + 1) * width
+        val background = line.map { other.grey[it].toInt() and 255 }.sorted().let { it[it.size / 2] }
+        var words = 0
+        var changed = 0
+        for (i in line) {
+            val now = grey[i].toInt() and 255
+            val before = other.grey[i].toInt() and 255
+            if (abs(now - background) > STEP || abs(before - background) > STEP) words++
+            if (abs(now - before) > STEP) changed++
+        }
+        return changed <= 6 || changed * 5 <= words * 2
     }
 
     companion object {

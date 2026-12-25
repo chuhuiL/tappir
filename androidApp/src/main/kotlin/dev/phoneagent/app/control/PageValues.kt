@@ -33,9 +33,12 @@ internal object PageValues {
         }
     }
 
-    /** An end is often just "16:00", on the day of the start. */
-    fun end(text: String, start: Moment?, zone: ZoneId): Moment? = moment(text, zone) ?: start?.let {
-        moment("${it.at.toLocalDate()} ${text.trim()}", zone)
+    /** Often just "16:00", on the day of the start, or "01:00" on the day after. An end before the start is a mistake. */
+    fun end(text: String, start: Moment?, zone: ZoneId): Moment? {
+        val from = start?.at ?: return null
+        moment(text, zone)?.let { return it.takeIf { end -> end.at >= from || end.allDay && end.at.toLocalDate() == from.toLocalDate() } }
+        val sameDay = moment("${from.toLocalDate()} ${text.trim()}", zone) ?: return null
+        return if (sameDay.at < from) sameDay.copy(at = sameDay.at.plusDays(1)) else sameDay
     }
 
     private val OFFSET = Regex("""(Z|[+-]\d{2}:\d{2})$""")
@@ -90,5 +93,6 @@ internal object PageValues {
 
     /** "example.com:8080" has a colon too, but no scheme. */
     private val SCHEME = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*:(?!\d)""")
-    private val HOST = Regex("""^https?://[^/?#@\s]+\.[^/?#@\s]+|^https?://localhost""", RegexOption.IGNORE_CASE)
+    /** Nothing before an @: "https://bank.com@evil.com" leads to evil.com and looks like the bank. */
+    private val HOST = Regex("""^https?://(?:[^/?#@\\\s]+\.[^/?#@\\\s]+|localhost(?::\d+)?)(?:[/?#]|$)""", RegexOption.IGNORE_CASE)
 }
