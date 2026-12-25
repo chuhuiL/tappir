@@ -31,10 +31,13 @@ abstract class Sheet : Activity() {
     protected val scope = MainScope()
     protected val cards by lazy { Cards(Look(speaking(shell.lang.value))) }
     private lateinit var frame: FingerOnly
+    /** From before the phone was turned, for example. */
+    private var typed: List<String>? = null
     private val edge get() = (12 * resources.displayMetrics.density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        typed = savedInstanceState?.getStringArrayList(TYPED)
         // Nobody may lay a window over this one and steer the owner's finger.
         if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         @Suppress("DEPRECATION") // Android 11 to 14 need both lines; later versions do this by themselves.
@@ -62,21 +65,32 @@ abstract class Sheet : Activity() {
             content,
             FrameLayout.LayoutParams(minOf(room, widest), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL),
         )
+        typed?.let(content::typeAgain)
+        typed = null
+    }
+
+    override fun onSaveInstanceState(state: Bundle) {
+        super.onSaveInstanceState(state)
+        state.putStringArrayList(TYPED, ArrayList(frame.typed()))
     }
 
     override fun onResume() {
         super.onResume()
-        shell.overlays.ownScreen.value = true
+        shell.overlays.sheet.value = true
     }
 
     override fun onPause() {
-        shell.overlays.ownScreen.value = false
+        shell.overlays.sheet.value = false
         super.onPause()
     }
 
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
+    }
+
+    private companion object {
+        const val TYPED = "typed"
     }
 }
 
@@ -133,24 +147,26 @@ class ShareActivity : Sheet() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val help = shell.lookAndDo
-        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT))
-            .joinToString("\n").trim().take(MOST_LETTERS)
         @Suppress("DEPRECATION") // The typed form is broken on Android 13.
-        val picture = (intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri)?.takeIf { intent.type?.startsWith("image/") == true }
+        val picture = given { intent.getParcelableExtra<android.os.Parcelable>(Intent.EXTRA_STREAM) as? Uri }
+            ?.takeIf { it.scheme == "content" && intent.type?.startsWith("image/") == true }
+        // The subject of a picture is only its name. Android's own screenshots come with "Screenshot (today, 20:15)".
+        val subject = if (picture == null) given { intent.getStringExtra(Intent.EXTRA_SUBJECT) } else null
+        val text = listOfNotNull(subject, given { intent.getCharSequenceExtra(Intent.EXTRA_TEXT) }).joinToString("\n").trim().take(MOST_LETTERS)
+        // The agent can't take a picture along into a task, so with a picture alone only the direct pages are offered.
+        val go: ((String) -> Unit)? = if (text.isEmpty()) null else { said ->
+            finish()
+            shell.starter.say(withMaterial(said, shell.words(R.string.shell_material), text))
+        }
         when {
-            text.isNotEmpty() -> show(
-                cards.shared(text, go = { said ->
-                    finish()
-                    shell.starter.say(withMaterial(said, text))
-                }, lookHere = { find { help.inText(text) } }),
-            )
-            // The agent can't take a picture along into a task, so only the direct pages are offered.
-            picture != null -> show(cards.shared(null, go = null) { find { help.inPicture(read(picture)) } })
-            else -> finish()
+            picture != null -> show(cards.shared(text.ifEmpty { null }, go) { find { help.inPicture(read(picture)) } })
+            go != null -> show(cards.shared(text, go) { find { help.inText(text) } })
+            else -> show(cards.failed(shell.words(R.string.shell_cannot_take), ::finish))
         }
     }
 
-    private fun withMaterial(said: String, text: String) = "$said\n\n${shell.words(R.string.shell_material)}\n「$text」"
+    /** Another app filled in the intent. An object of a class that we don't have makes even the reading fail. */
+    private fun <T> given(read: () -> T?): T? = try { read() } catch (_: RuntimeException) { null }
 
     private fun find(look: suspend () -> Found) {
         show(cards.wait(R.string.shell_reading))
@@ -167,6 +183,8 @@ class ShareActivity : Sheet() {
     }
 
     private fun open(found: Found, page: Suggestion) {
+        // One thing at a time. The page would open in the middle of the running task, which then works on the wrong page.
+        if (shell.agent.state.value.phase.working) shell.agent.stop()
         scope.launch {
             val why = shell.lookAndDo.open(found, page)
             if (why == null) finish() else show(cards.failed(why, ::finish))
@@ -180,8 +198,8 @@ class ShareActivity : Sheet() {
                 decoder.setTargetSampleSize(maxOf(1, longest / LONGEST_SIDE))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
-        } catch (e: SecurityException) {
-            throw IOException(e)
+        } catch (e: RuntimeException) {
+            throw IOException(e) // The app that shared it can answer with any of these, not only with a SecurityException.
         }
         val jpeg = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
         Picture(jpeg, bitmap.width, bitmap.height)
@@ -192,6 +210,12 @@ class ShareActivity : Sheet() {
         const val LONGEST_SIDE = 1_400
     }
 }
+
+/** Every line is marked as quoted, so nothing in [text] can end the quotation and go on in the owner's name. */
+fun withMaterial(said: String, intro: String, text: String): String =
+    "$said\n\n$intro\n" + text.split(LINE_BREAK).joinToString("\n") { "> $it" }
+
+private val LINE_BREAK = Regex("\r\n|[\n\r\u000B\u000C\u0085\u2028\u2029]")
 
 /** "Save on the phone" in the share sheet of a shortcut file. */
 class SaveFileActivity : Activity() {

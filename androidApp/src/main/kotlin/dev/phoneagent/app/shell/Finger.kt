@@ -54,6 +54,31 @@ open class FingerOnly(context: Context) : FrameLayout(context) {
     }
 }
 
+/**
+ * When the owner's own hand was last on one of the app's screens. Those are drawn by shared code that can't tell a finger
+ * from a press by another app, so whoever takes a yes from there asks here first.
+ */
+class OwnerHand {
+    private var down = false
+    private var at = -RECENT_MS
+
+    fun touch(action: Int, deviceId: Int, flags: Int, now: Long) {
+        if (!madeByFinger(deviceId, flags)) return
+        down = action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL
+        at = now
+    }
+
+    /** Only real keyboards have a device number above zero. */
+    fun key(deviceId: Int, now: Long) { if (deviceId > 0) at = now }
+
+    fun isThere(now: Long): Boolean = down || now - at < RECENT_MS
+
+    private companion object {
+        /** From the finger leaving the glass to the button telling the app. */
+        const val RECENT_MS = 1_000L
+    }
+}
+
 /** A click that a service without the owner can't make. */
 fun View.onPress(action: () -> Unit) {
     setOnClickListener { action() }

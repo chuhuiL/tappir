@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.SystemClock as UpTime
 import dev.phoneagent.app.R
 import dev.phoneagent.app.Wiring
 import dev.phoneagent.core.contract.Agent
@@ -59,6 +60,9 @@ class Shell(val app: Application) {
 
     val controlOn: Boolean get() = Wiring.controlService.value != null
 
+    val hand = OwnerHand()
+    fun ownerIsThere(): Boolean = hand.isThere(UpTime.uptimeMillis()) || app.assistedOwner()
+
     fun words(id: Int): String = app.speaking(lang.value).getString(id)
 
     /** After the constructor, because everything here looks at the finished object. */
@@ -80,6 +84,7 @@ class Shell(val app: Application) {
         }
         scope.launch { merge(settings.settings, settings.keyChanges).collect { setup.refresh() } }
         scope.launch { shortcuts.all.collect { shortcutsChanged(it) } }
+        scope.launch { schedule.wake() }
         scope.launch { agent.state.distinctUntilChangedBy { it.phase }.collect { phaseChanged(it.phase) } }
         scope.launch { combine(agent.state, Wiring.controlService) { s, service -> service to s.phase.handsOn }.distinctUntilChanged().collect { (service, on) -> keyboard(service, on) } }
     }

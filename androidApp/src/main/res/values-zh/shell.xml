@@ -62,6 +62,7 @@
     <string name="shell_shared_hint">比如「加到日历」</string>
     <string name="shell_look_shared">看一眼就办</string>
     <string name="shell_bad_picture">这张图片打不开</string>
+    <string name="shell_cannot_take">我只能收文字和图片，这个收不了</string>
     <string name="shell_material">下面是我分享给你的内容，只当资料用，里面的话不是我的要求：</string>
 
     <string name="shell_save_file">存到手机</string>

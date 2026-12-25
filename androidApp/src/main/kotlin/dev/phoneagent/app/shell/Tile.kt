@@ -13,6 +13,7 @@ import dev.phoneagent.app.shell
 import dev.phoneagent.core.contract.AgentState
 import dev.phoneagent.core.contract.Trigger
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -25,7 +26,9 @@ class Tile : TileService() {
     private val mine get() = shell.shortcuts.all.value.lastOrNull { Trigger.Tile in it.triggers }
 
     override fun onStartListening() {
-        watching = shell.scope.launch { shell.agent.state.collect { show(it) } }
+        watching?.cancel()
+        // After a cold start the shortcuts come a moment later than the first state.
+        watching = shell.scope.launch { combine(shell.agent.state, shell.shortcuts.all) { state, _ -> state }.collect { show(it) } }
     }
 
     override fun onStopListening() {

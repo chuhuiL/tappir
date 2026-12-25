@@ -13,10 +13,12 @@ import android.os.Build
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.view.accessibility.AccessibilityManager
+import android.widget.EditText
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -58,8 +60,10 @@ class Overlays(
     private val settings: StateFlow<Settings>,
     private val scope: CoroutineScope,
 ) {
-    /** True while one of our own screens is in front. It shows the same things itself. */
+    /** True while the app itself is in front. It shows the same things itself. */
     val ownScreen = MutableStateFlow(false)
+    /** True while a [Sheet] is in front. It knows nothing of a running task, and any app can open the one for sharing. */
+    val sheet = MutableStateFlow(false)
 
     private lateinit var agent: Agent
     private lateinit var starter: Starter
@@ -117,7 +121,7 @@ class Overlays(
         scope.launch { merge(service, lang).collect { rebuild() } }
         // TalkBack must be able to read these windows from the moment it is switched on.
         app.getSystemService(AccessibilityManager::class.java).addTouchExplorationStateChangeListener { rebuild() }
-        scope.launch { merge(agent.state, settings, ownScreen, own, headsUp).collect { render() } }
+        scope.launch { merge(agent.state, settings, ownScreen, sheet, own, headsUp).collect { render() } }
         val screen = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = render()
         }
@@ -131,7 +135,10 @@ class Overlays(
 
     val locked: Boolean get() = app.getSystemService(KeyguardManager::class.java).isKeyguardLocked
 
-    fun openAsk() { if (!ownScreen.value) own.value = Card.Ask }
+    /** The owner has a card open and may be typing. Nothing planned may start now. */
+    val ownerIsBusy: Boolean get() = sheet.value || own.value != null
+
+    fun openAsk() { if (!ownScreen.value && !sheet.value) own.value = Card.Ask }
 
     /** Says what is about to start and gives the owner a few seconds to stop it. False when they did. */
     suspend fun announce(name: String): Boolean {
@@ -152,8 +159,11 @@ class Overlays(
 
     /** For a new language, colour scheme, text size or display. */
     fun rebuild() {
+        val typed = card?.root?.typed()
+        val of = shownCard
         close()
         render()
+        if (typed != null && shownCard == of) card?.root?.typeAgain(typed)
     }
 
     private fun close() {
@@ -168,11 +178,13 @@ class Overlays(
     private fun render() {
         val host = service.value
         val state = agent.state.value
-        if (state.phase.working || ownScreen.value) own.value = null
+        if (state.phase.working || ownScreen.value || sheet.value) own.value = null
         // What the owner has seen in the app is not told a second time outside.
         if (ownScreen.value && state.phase == Phase.Finished) read = state
         // These windows would also be drawn over the lock screen.
-        if (host == null || ownScreen.value || locked) return close()
+        if (host == null || locked) return close()
+        // While a task runs, Stop and its questions stay on top of a sheet.
+        if (ownScreen.value || (sheet.value && !state.phase.working)) return close()
         showCard(host, state)
         showPill(host, state)
     }
@@ -508,13 +520,24 @@ class Overlays(
 
 /** Puts the cursor into the first text field and opens the keyboard. */
 fun View.typeNow() {
-    val field = findFocusable(this) ?: return
+    val field = fields().firstOrNull() ?: return
     field.requestFocus()
     field.post { field.windowInsetsController?.show(WindowInsets.Type.ime()) }
 }
 
-private fun findFocusable(view: View): View? = when (view) {
-    is android.widget.EditText -> view
-    is android.view.ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findFocusable(view.getChildAt(it)) }
-    else -> null
+/** What the owner has typed so far, field by field. */
+fun View.typed(): List<String> = fields().map { it.text.toString() }
+
+/** The same card was built again, for dark mode or because the phone was turned. */
+fun View.typeAgain(typed: List<String>) {
+    fields().zip(typed).forEach { (field, text) ->
+        field.setText(text)
+        field.setSelection(field.length())
+    }
+}
+
+private fun View.fields(): List<EditText> = when (this) {
+    is EditText -> listOf(this)
+    is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).fields() }
+    else -> emptyList()
 }

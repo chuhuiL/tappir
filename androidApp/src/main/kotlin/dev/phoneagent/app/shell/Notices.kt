@@ -49,7 +49,7 @@ class Notices(private val app: Context, private val lang: () -> Lang) {
             QUESTION,
             base(c, QUESTIONS, R.string.shell_channel_questions, NotificationManager.IMPORTANCE_HIGH)
                 .setContentTitle(statusLine(state, c::getString))
-                .setContentText(asks)
+                .setContentText(plain(asks))
                 .setContentIntent(openApp())
                 .setAutoCancel(true)
                 .build(),
