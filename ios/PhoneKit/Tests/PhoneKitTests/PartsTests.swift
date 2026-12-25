@@ -15,19 +15,36 @@ import Testing
 }
 
 @Test func addressesAreFilledInAndNothingElseGetsThrough() {
-    #expect(DirectPages.url("短信/新建", ["号码": "138 0013 8000", "内容": "晚点到&别等?"])?.absoluteString
-        == "sms:13800138000&body=%E6%99%9A%E7%82%B9%E5%88%B0%26%E5%88%AB%E7%AD%89%3F")
-    #expect(DirectPages.url("电话/拨号", ["号码": "+86 (21) 1234-5678"])?.absoluteString == "tel:+862112345678")
-    #expect(DirectPages.url("电话/拨号", ["号码": "*#06#"]) == nil)
-    #expect(DirectPages.url("电话/拨号", [:]) == nil)
-    #expect(DirectPages.url("网页/打开", ["网址": "example.com/a?b=1"])?.absoluteString == "https://example.com/a?b=1")
-    for bad in ["javascript:alert(1)", "shortcuts://run-shortcut?name=x", "file:///etc/passwd", "https://user:pw@example.com", "", "localhost"] {
-        #expect(DirectPages.url("网页/打开", ["网址": bad]) == nil, "\(bad)")
+    func address(_ name: String, _ values: [String: String]) -> String? {
+        guard case .open(let url)? = DirectPages.action(name, values) else { return nil }
+        return url.absoluteString
     }
-    #expect(DirectPages.url("邮件/新建", ["收件人": "a@b.cn", "主题": "你好"])?.absoluteString.hasPrefix("mailto:a@b.cn?subject=%E4%BD%A0") == true)
-    #expect(DirectPages.all.allSatisfy { page in
-        DirectPages.url(page.name, ["号码": "10086", "收件人": "a@b.cn", "地点": "x", "网址": "a.cn"]) != nil
-    }, "every page in the list can be opened")
+    #expect(address("信息/写短信", ["number": "138 0013 8000", "text": "晚点到&别等?"])
+        == "sms:13800138000&body=%E6%99%9A%E7%82%B9%E5%88%B0%26%E5%88%AB%E7%AD%89%3F")
+    #expect(address("电话/拨号", ["number": "+86 (21) 1234-5678"]) == "tel:+862112345678")
+    #expect(address("电话/拨号", ["number": "*#06#"]) == nil)
+    #expect(address("电话/拨号", [:]) == nil)
+    #expect(address("浏览器/打开", ["url": "example.com/a?b=1"]) == "https://example.com/a?b=1")
+    for bad in ["javascript:alert(1)", "shortcuts://run-shortcut?name=x", "file:///etc/passwd", "https://user:pw@example.com", "", "localhost"] {
+        #expect(address("浏览器/打开", ["url": bad]) == nil, "\(bad)")
+    }
+    #expect(DirectPages.action("剪贴板/复制", ["text": " a "]) == .copy(" a "))
+    let sample = ["title": "x", "number": "10086", "text": "x", "query": "x", "url": "a.cn"]
+    #expect(DirectPages.all.allSatisfy { DirectPages.action($0.name, sample) != nil }, "every page in the list can be opened")
+}
+
+@Test func anEventKeepsItsTimes() throws {
+    func event(_ values: [String: String]) -> DirectPages.Event? {
+        guard case .event(let event)? = DirectPages.action("日历/新建", values) else { return nil }
+        return event
+    }
+    let concert = try #require(event(["title": "音乐会", "start": "2026-12-31T19:30", "end": "2026-12-31T22:00", "place": "大剧院"]))
+    #expect(concert.start?.hour == 19 && concert.start?.minute == 30 && concert.end?.hour == 22 && !concert.allDay && concert.place == "大剧院")
+    #expect(event(["title": "放假", "start": "2027-01-01"])?.allDay == true)
+    #expect(event(["title": "x", "start": "2027-02-30"]) == nil)
+    #expect(event(["title": "x", "start": "明天"]) == nil)
+    #expect(event(["title": "x", "end": "2027-01-01"]) == nil, "an end without a start")
+    #expect(event([:]) == nil)
 }
 
 @Test func blanksAreReadFromOneText() {

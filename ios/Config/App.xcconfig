@@ -1,0 +1,10 @@
+// The one place for the bundle id. The widgets, the tunnel and every identifier in the code are derived from it.
+BUNDLE_ID = dev.phoneagent.app
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+
+// APP_NAME, taken from the app_name string of the shared screens by Scripts/generate.sh
+#include "Name.xcconfig"
+
+// Your own settings, not in git. To run on an iPhone: DEVELOPMENT_TEAM = ABCDE12345, and a BUNDLE_ID of your own.
+#include? "Local.xcconfig"

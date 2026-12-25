@@ -8,10 +8,10 @@ struct Practice {
     let link: DemoLink
     let hand: Hand
 
-    init(_ language: DemoPhone.Language = .zh, open: @escaping @Sendable (URL) async -> Bool = { _ in false }) async throws {
+    init(_ language: DemoPhone.Language = .zh, show: @escaping @Sendable (DirectPages.Action) async -> Bool = { _ in false }) async throws {
         link = DemoLink(phone: DemoPhone(language: language), motion: .milliseconds(30))
         try await link.connect()
-        hand = Hand(link: link, open: open)
+        hand = Hand(link: link, show: show)
     }
 
     func node(_ text: String) async throws -> Target {
@@ -155,10 +155,11 @@ struct Practice {
 }
 
 @Test func directPagesAreOpenedByAddress() async throws {
-    let opened = Mutex([String]())
-    let p = try await Practice(open: { url in opened.withLock { $0.append(url.absoluteString) }; return true })
-    #expect(await p.hand.carryOut(.openPage("地图/搜索", ["地点": "上海虹桥站"]), generation: 1) == .sent)
-    #expect(opened.withLock { $0 } == ["https://maps.apple.com/?q=%E4%B8%8A%E6%B5%B7%E8%99%B9%E6%A1%A5%E7%AB%99"])
+    let shown = Mutex([DirectPages.Action]())
+    let p = try await Practice(show: { action in shown.withLock { $0.append(action) }; return true })
+    #expect(await p.hand.carryOut(.openPage("地图/搜索", ["query": "上海虹桥站"]), generation: 1) == .sent)
+    #expect(await p.hand.carryOut(.openPage("地图/搜索", [:]), generation: 1) == .refused)
+    #expect(shown.withLock { $0 } == [.open(URL(string: "https://maps.apple.com/?q=%E4%B8%8A%E6%B5%B7%E8%99%B9%E6%A1%A5%E7%AB%99")!)])
 }
 
 @Test func theOwnersFingerIsReported() async throws {

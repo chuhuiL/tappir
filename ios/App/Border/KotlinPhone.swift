@@ -12,13 +12,16 @@ final class KotlinPhone: NSObject, PhoneDriver, @unchecked Sendable {
 
     private let link: any PhoneLink
     private let hand: Hand
+    private let direct: [DirectPages.Page]
     private let lock = NSLock()
     private var looks: Int64 = 0
     private var listener: (any PhoneListener)?
 
-    init(link: any PhoneLink, open: @escaping @Sendable (URL) async -> Bool = { _ in false }) {
+    /// `pages` are offered to the agent; `show` opens one and says whether iOS did.
+    init(link: any PhoneLink, pages: [DirectPages.Page] = [], show: @escaping @Sendable (DirectPages.Action) async -> Bool = { _ in false }) {
         self.link = link
-        hand = Hand(link: link, open: open)
+        direct = pages
+        hand = Hand(link: link, show: show)
         super.init()
         link.listen { [weak self] in self?.report($0) }
     }
@@ -55,13 +58,8 @@ final class KotlinPhone: NSObject, PhoneDriver, @unchecked Sendable {
     }
 
     func pages() -> [PageInfo] {
-        DirectPages.all.map { page in
-            let risk: Risk = switch page.care {
-            case .look: .look
-            case .edit: .edit
-            case .reachOut: .reachout
-            }
-            return PageInfo(name: page.name, values: page.values, risk: risk)
+        direct.map { page in
+            PageInfo(name: page.name, values: page.values, risk: page.care == .look ? .look : .edit)
         }
     }
 

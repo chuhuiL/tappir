@@ -33,13 +33,13 @@ public final class Hand: Sendable {
     private struct Gate { var newest: Int64 = .min; var lowest: Int64 = .min }
 
     private let link: any PhoneLink
-    private let open: @Sendable (URL) async -> Bool
+    private let show: @Sendable (DirectPages.Action) async -> Bool
     private let gate = Mutex(Gate())
 
-    /// `open` shows a page by its address and says whether the phone did.
-    public init(link: any PhoneLink, open: @escaping @Sendable (URL) async -> Bool = { _ in false }) {
+    /// `show` opens a page directly and says whether the phone did.
+    public init(link: any PhoneLink, show: @escaping @Sendable (DirectPages.Action) async -> Bool = { _ in false }) {
         self.link = link
-        self.open = open
+        self.show = show
     }
 
     /// Everything approved so far is void. Safe from any thread.
@@ -81,8 +81,8 @@ public final class Hand: Sendable {
             guard let app = AppNames.find(name, in: link.apps()) else { return .refused }
             return await send(.open(appID: app.id), generation)
         case .openPage(let name, let values):
-            guard let url = DirectPages.url(name, values), current(generation) else { return .refused }
-            return await open(url) ? .sent : .refused
+            guard let action = DirectPages.action(name, values), current(generation) else { return .refused }
+            return await show(action) ? .sent : .refused
         case .back:
             return await back(generation)
         case .home:

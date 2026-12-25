@@ -11,8 +11,8 @@ import Testing
 
     private func agent(_ brain: any Brain) async throws -> any Agent {
         try await link.connect()
-        return try #require(SharedParts.loop(driver: KotlinPhone(link: link), brain: brain, files: files),
-                            "SharedParts.loop has to return the loop of the shared core")
+        return try #require(SharedLoop.make(driver: KotlinPhone(link: link), brain: brain, files: files),
+                            "SharedLoop.make has to return the loop of the shared core")
     }
 
     @Test(.timeLimit(.minutes(1))) func aTaskIsDoneEvenWhenTheBrainFailsOnce() async throws {

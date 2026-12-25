@@ -1,0 +1,1 @@
+NSLocalNetworkUsageDescription = "用来让 App 和这台 iPhone 配对，并连接它自己的控制服务。不会有数据从这里传出手机。";

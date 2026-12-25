@@ -83,7 +83,8 @@ struct BorderTests {
 
     @Test func appsAndPagesAreListed() {
         #expect(phone.apps().map(\.name) == ["设置", "备忘录", "信息", "时钟"])
-        #expect(phone.pages().first { $0.name == "电话/拨号" }?.risk == Risk.reachout)
+        #expect(phone.pages().isEmpty, "the practice phone opens nothing")
+        #expect(KotlinPhone(link: link, pages: DirectPages.all).pages().first { $0.name == "电话/拨号" }?.risk == Risk.edit)
         #expect(phone.platform == Platform.iphone)
     }
 
