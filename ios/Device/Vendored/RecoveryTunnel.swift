@@ -48,7 +48,9 @@ import Foundation
         }
         shared=false
         // Ask this first: without a paid Apple account the calls below fail, and another app's loop is the only way.
-        if LoopbackProbe.hasVPN(), await LoopbackProbe.returns() {
+        // Not when the loop is our own, left on by an interrupted run: nobody would renew or close it.
+        let own=(try? await Self.existing())?.connection
+        if own.map(Self.idle) ?? true, LoopbackProbe.hasVPN(), await LoopbackProbe.returns() {
             shared=true
             return
         }
