@@ -51,8 +51,10 @@ private val DISPLAY = Box(0.0, 0.0, 1.0, 1.0)
 internal fun link(nodes: List<RawNode>): List<Node> {
     val all = nodes.mapIndexed { i, n -> Node(n, i) }
     val byRef = all.associateBy { it.raw.ref }
+    // Some phones report a flat list. There, whatever lies in a row belongs to it.
+    val rows = if (nodes.any { it.parent >= 0 }) emptyList() else all.filter { it.raw.kind == NodeKind.Item && it.raw.tappable && it.raw.box.area < 0.5 }
     for (n in all) {
-        val p = byRef[n.raw.parent] ?: continue
+        val p = byRef[n.raw.parent] ?: rows.filter { it !== n && it.raw.box.area > n.raw.box.area && it.raw.box.covers(n.raw.box) }.minByOrNull { it.raw.box.area } ?: continue
         if (p === n || p.raw.window != n.raw.window || p.isInside(n)) continue
         n.parent = p
         p.kids += n

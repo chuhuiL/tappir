@@ -279,6 +279,23 @@ class ReadTest {
     }
 
     @Test
+    fun aFlatListFromAnIPhoneGetsItsRowsBack() {
+        fun b(l: Int, t: Int, r: Int, b: Int) = Box(l / 1000.0, t / 1000.0, r / 1000.0, b / 1000.0)
+        fun page(signal: String) = reader.read(RawScreen(1, 0, "com.apple.Preferences", "设置", nodes = listOf(
+            RawNode(1, kind = NodeKind.Title, text = "无线局域网", box = b(350, 50, 650, 90)),
+            RawNode(2, kind = NodeKind.Item, text = "无线局域网", box = b(40, 120, 960, 170), tappable = true),
+            RawNode(3, kind = NodeKind.Text, text = "无线局域网", box = b(80, 130, 400, 160)),
+            RawNode(4, kind = NodeKind.Toggle, state = "1", box = b(800, 125, 940, 165), tappable = true),
+            RawNode(5, kind = NodeKind.Item, text = "Home-5G, 安全网络, 信号强度 $signal 格", box = b(40, 200, 960, 250), tappable = true),
+            RawNode(6, kind = NodeKind.Text, text = "Home-5G", box = b(80, 210, 400, 240)),
+            RawNode(7, kind = NodeKind.Button, text = "更多信息", box = b(860, 205, 940, 245), tappable = true),
+        )), Lang.Zh)
+        val s = page("3")
+        assertEquals(listOf("- [标题] 无线局域网", "1 [条目] 无线局域网", "2 [开关 开] 无线局域网", "3 [条目] Home-5G · 安全网络, 信号强度 3 格", "4 [按钮] 更多信息"), rendered(s))
+        assertEquals(3, reader.find(page("1"), reader.selector(s, s.element(3)!!))?.number)
+    }
+
+    @Test
     fun theFakePhoneOfTheOtherTestsReadsAsMeant() {
         val nodes = listOf(
             row(0, "新建", NodeKind.Title), row(1, "深色主题", checked = false), row(2, "", NodeKind.Input, hint = "短信"),

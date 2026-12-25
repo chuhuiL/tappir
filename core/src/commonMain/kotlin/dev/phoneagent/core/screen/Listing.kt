@@ -57,8 +57,9 @@ internal class Listing(raw: RawScreen) {
         val own = c.text
         val all = when {
             own.isEmpty() -> seen
-            // iPhone rows repeat their texts in one long label.
-            seen.all { it in own } -> if (seen.sumOf { it.length } > own.length * 0.6) seen else listOf(own)
+            // iPhone rows repeat their texts in one long label. The first one is the name.
+            seen.isNotEmpty() && seen.all { it in own } ->
+                if (seen.sumOf { it.length } > own.length * 0.6 || !own.startsWith(seen[0])) seen else listOf(seen[0], own.removePrefix(seen[0]).trim(' ', ',', '，', '、'))
             else -> listOf(own) + seen
         }
         val spoken = all.ifEmpty { listOf(c.description) + inner.map { it.description } }
