@@ -43,7 +43,7 @@ internal object Detours {
         when {
             !closesPopUp(line) || label(line) in said -> kept + line
             last?.trace == null || line.trace?.after == null -> kept
-            else -> kept.dropLast(1) + last.copy(trace = last.trace!!.copy(after = line.trace!!.after))
+            else -> kept.dropLast(1) + last.copy(trace = last.trace.copy(after = line.trace.after))
         }
     }
 
@@ -90,7 +90,7 @@ internal object Detours {
             is Move.Drag -> true
             // A tap that left the page as it is may have chosen something on it.
             is Move.Tap, is Move.Hold -> role == Role.Toggle || role == Role.Radio || role == Role.Slider ||
-                (role != Role.Input && (line.trace?.after == null || samePage(line.trace?.before, line.trace?.after)))
+                (role != Role.Input && (line.trace?.after == null || samePage(line.trace.before, line.trace.after)))
             else -> false
         }
     }
@@ -102,7 +102,7 @@ internal object Detours {
     private fun sameThing(a: LogLine, b: LogLine): Boolean {
         val x = a.trace?.selector ?: return false
         val y = b.trace?.selector ?: return false
-        return x.role == y.role && x.text == y.text && x.viewId == y.viewId && x.near == y.near && x.nth == y.nth && samePage(a.trace?.before, b.trace?.before)
+        return x.role == y.role && x.text == y.text && x.viewId == y.viewId && x.near == y.near && x.nth == y.nth && samePage(a.trace.before, b.trace.before)
     }
 
     fun fromAnywhere(move: Move) = move is Move.OpenApp || move is Move.OpenPage || move == Move.Home

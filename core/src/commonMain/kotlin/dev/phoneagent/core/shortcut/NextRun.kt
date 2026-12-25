@@ -3,7 +3,9 @@ package dev.phoneagent.core.shortcut
 import dev.phoneagent.core.contract.Shortcut
 import dev.phoneagent.core.contract.Trigger
 import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.ExperimentalTransitionHandlerApi
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.atTime
 import kotlinx.datetime.isoDayNumber
 import kotlinx.datetime.plus
@@ -23,6 +25,7 @@ object NextRun {
      * The first time after [afterMs], or null when it is switched off or makes no sense. A time that the clock jumps
      * over in spring comes as much later as the clock jumped; a time that exists twice in autumn fires once.
      */
+    @OptIn(ExperimentalTransitionHandlerApi::class)
     fun of(trigger: Trigger.AtTime, afterMs: Long, zone: TimeZone): Long? {
         if (!trigger.on || !isValid(trigger)) return null
         val today = Instant.fromEpochMilliseconds(afterMs).toLocalDateTime(zone).date
@@ -30,7 +33,7 @@ object NextRun {
         for (days in 0..14) {
             val date = today.plus(days, DateTimeUnit.DAY)
             if (trigger.days.isNotEmpty() && date.dayOfWeek.isoDayNumber !in trigger.days) continue
-            val at = date.atTime(trigger.hour, trigger.minute).toInstant(zone)
+            val at = date.atTime(trigger.hour, trigger.minute).toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE)
             if (at.toLocalDateTime(zone).date == date && at.toEpochMilliseconds() > afterMs) return at.toEpochMilliseconds()
         }
         return null

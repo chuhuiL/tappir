@@ -30,6 +30,8 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
     var sendIsDead = false
     /** This many looks show an empty page before the real one comes. */
     var slow = 0
+    /** A keyboard that corrects what it is given. */
+    var correct: (String) -> String = { it }
 
     private var to = ""
     private var text = ""
@@ -56,7 +58,7 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
     }
     private val chatPage: FakePage get() = FakePage("sms", "信息", chat.substringBefore('，'), ::chatNodes) { m, node ->
         when {
-            m is Move.Type -> text = m.text
+            m is Move.Type -> text = correct(m.text)
             node?.text == sendLabel && !sendIsDead -> { sent += chat to text; text = "" }
             m == Move.Back -> show(list)
             else -> open(m)
@@ -78,7 +80,7 @@ class SmsPhone(private val contacts: List<String> = listOf("李娜，138 0013 80
     /** Does what a model would do and logs it the way the loop does. */
     suspend fun work(said: String, vararg moves: Pair<Role?, Move>, lang: Lang = Lang.Zh): TaskRecord {
         val say = Say(lang)
-        var task = TaskRecord("t", said, lang, 0, goals = listOf(Goal(1, "短信已经发出")))
+        var task = TaskRecord("t", said, lang, 0, goals = listOf(Goal(1, "$said，已经发出")))
         for ((role, move) in moves) {
             val before = reader.read(phone.look(false), lang)
             val e = role?.let { r -> before.elements.first { it.role == r && it.text.startsWith(move.target) } }

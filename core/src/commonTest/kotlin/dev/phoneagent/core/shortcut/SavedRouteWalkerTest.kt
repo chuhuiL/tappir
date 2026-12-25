@@ -138,6 +138,21 @@ class SavedRouteWalkerTest {
     }
 
     @Test
+    fun aTextTheKeyboardChangedIsNotSent() = runTest {
+        val p = SmsPhone()
+        val route = p.recorded()
+        p.correct = { "$it  " }
+        assertIs<Walk.Finished>(p.walk(route, wang))
+        p.goHome(); p.sent.clear()
+        p.correct = { "玩点到" }
+        val walk = p.walk(route, wang)
+        assertIs<Walk.Lost>(walk)
+        assertEquals(4, walk.atStep)
+        assertContains(walk.why, "玩点到")
+        assertEquals(emptyList(), p.sent)
+    }
+
+    @Test
     fun everyStepIsWrittenDownBeforeThePhoneIsTouched() = runTest {
         val p = SmsPhone()
         val route = p.recorded()
@@ -283,6 +298,44 @@ class SavedRouteWalkerTest {
         val error = SavedRouteWalker(clock.reader).walk(clock.route, clock.task(), clock.gate) { _, _ -> }
         assertIs<Walk.Lost>(error)
         assertEquals(2, error.atStep)
+    }
+
+    @Test
+    fun aPageThatIsOnlyFilledInIsNotDone() = runTest {
+        val home = FakePage("com.launcher", "桌面", "桌面", { emptyList() }) { _, _ -> }
+        val reader = TestReader { TestState() }
+        suspend fun walk(move: Move): Walk {
+            lateinit var phone: FakePhone
+            phone = FakePhone(FakePage(home.app, home.appName, home.title, home.nodes) { _, _ -> phone.show(FakePage("clock", "时钟", "计时器", { listOf(row(1, "开始", NodeKind.Button)) })) })
+            return SavedRouteWalker(reader).walk(Route(Platform.Android, "", steps = listOf(RouteStep(PageMark(""), move))), TaskRecord("w", "", Lang.Zh, 0), TestGate(phone)) { _, _ -> }
+        }
+        assertIs<Walk.Finished>(walk(Move.OpenPage("设置/省电")))
+        val filled = walk(Move.OpenPage("时钟/计时器", mapOf("seconds" to "300")))
+        assertIs<Walk.Lost>(filled)
+        assertEquals(1, filled.atStep)
+    }
+
+    @Test
+    fun goingBackIsLeftOutWhenThePageIsThereAlready() = runTest {
+        val clock = ClockPhone()
+        fun with(page: String) = clock.route.copy(steps = listOf(clock.route.steps[0], RouteStep(PageMark("clock", page), Move.Back), clock.route.steps[1]))
+        assertIs<Walk.Finished>(SavedRouteWalker(clock.reader).walk(with("计时器"), clock.task(), clock.gate) { _, _ -> })
+        assertEquals(0, clock.phone.moves.count { it == Move.Back })
+        assertTrue(clock.on)
+        // Both pages have the same title: it can't know, so it doesn't skip.
+        clock.reset()
+        SavedRouteWalker(clock.reader).walk(with("闹钟"), clock.task(), clock.gate) { _, _ -> }
+        assertEquals(1, clock.phone.moves.count { it == Move.Back })
+    }
+
+    @Test
+    fun aDamagedStepIsLostAndDoesNotCrash() = runTest {
+        val clock = ClockPhone()
+        val broken = clock.route.copy(steps = listOf(clock.route.steps[0], clock.route.steps[1].copy(selector = null)))
+        val walk = SavedRouteWalker(clock.reader).walk(broken, clock.task(), clock.gate) { _, _ -> }
+        assertIs<Walk.Lost>(walk)
+        assertEquals(1, walk.atStep)
+        assertIs<Walk.Lost>(SavedRouteWalker(clock.reader).walk(broken.copy(steps = emptyList()), clock.task(), clock.gate) { _, _ -> })
     }
 
     @Test

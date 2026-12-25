@@ -10,12 +10,12 @@ import dev.phoneagent.core.contract.Shortcut
  * Texts with blanks: "给{谁}发短信说{内容}".
  *
  * `{{` and `}}` stand for one brace that means nothing. A blank can also give just a part of its value, because
- * people say "七点半" and a clock wants 7 and 30: `{几点:h}` is 7, `{几点:hh:mm}` is 07:30, `{多久:min}` is minutes,
- * `{多少:n}` is a number in digits.
+ * people say "七点半" and a clock wants 7 and 30: `{几点:h}` is 7, `{几点:hh:mm}` is 07:30, `{多久:min}` and
+ * `{多久:sec}` are minutes and seconds, `{多少:n}` is a number in digits.
  */
 object Blanks {
     const val LONGEST_NAME = 20
-    val parts = setOf("h", "hh", "m", "mm", "h:mm", "hh:mm", "min", "n")
+    val parts = setOf("h", "hh", "m", "mm", "h:mm", "hh:mm", "min", "sec", "n")
 
     /** Null when a value is missing or can't be read as the part that is needed. Values are never filled again. */
     fun fill(template: String, values: Map<String, String>): String? = buildString {
@@ -64,6 +64,7 @@ object Blanks {
     private fun part(value: String, part: String?): String? {
         if (part == null) return value
         if (part == "min") return Spoken.minutes(value)?.toString()
+        if (part == "sec") return Spoken.seconds(value)?.toString()
         if (part == "n") return Spoken.number(value)?.toString()
         return Spoken.time(value)?.show(part)
     }

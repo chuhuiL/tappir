@@ -61,6 +61,7 @@ internal class Say(private val lang: Lang) {
         return (ing[verb] ?: return did) + did.removePrefix(verb)
     }
     fun nowOn(title: String) = t("现在是 $title", "Now on $title")
+    fun holds(text: String) = t("输入框里现在是${quote(short(text))}，和要写的不一样", "The field now says ${quote(short(text))}, which is not what should be there")
     fun noChange() = t("页面没有变化", "Nothing changed on the screen")
     fun checked(name: String) = t("看了${quote(name)}", "Checked ${quote(name)}")
     fun saidNo() = t("你没有同意", "You said no")
@@ -107,7 +108,7 @@ internal class Say(private val lang: Lang) {
     // Names for blanks and shortcuts.
     val who = t("谁", "who")
     val time = t("几点", "time")
-    val minutes = t("多久", "how long")
+    val howLong = t("多久", "how long")
     val number = t("多少", "how many")
     val digits = t("号码", "number")
     val words = t("内容", "text")

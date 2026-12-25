@@ -6,6 +6,7 @@ internal object Fields {
     private val recipient = Regex("收件人|收信人|抄送|联系人|姓名|recipient|contact|^to\\b|\\bto:", RegexOption.IGNORE_CASE)
     private val body = Regex("内容|正文|消息|短信|body|text|message", RegexOption.IGNORE_CASE)
     private val label = Regex("标签|备注|label|note", RegexOption.IGNORE_CASE)
+    private val repeat = Regex("^days$|重复|repeat", RegexOption.IGNORE_CASE)
     private val secret = Regex("密码|口令|password|passcode|\\bpin\\b", RegexOption.IGNORE_CASE)
 
     fun isSearch(field: String) = search.containsMatchIn(field)
@@ -14,5 +15,6 @@ internal object Fields {
     fun isMessage(field: String) = !isSearch(field) && !isRecipient(field)
     fun isBody(key: String) = body.containsMatchIn(key)
     fun isLabel(key: String) = label.containsMatchIn(key)
+    fun isRepeat(key: String) = repeat.containsMatchIn(key)
     fun isSecret(field: String) = secret.containsMatchIn(field)
 }

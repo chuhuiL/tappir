@@ -44,7 +44,7 @@ class RecordedShortcutMaker(private val newId: () -> String = ::freshId) : Short
                 sentence = sentence,
                 lang = task.lang,
                 blanks = words.blanks,
-                goals = task.goals.map { words.hide(it.text) }.filter { it.isNotBlank() },
+                goals = task.goals.mapNotNull { words.goal(it.text) },
                 routes = listOfNotNull(route),
                 risk = risk,
             ),
@@ -71,7 +71,7 @@ class RecordedShortcutMaker(private val newId: () -> String = ::freshId) : Short
 
     companion object {
         internal fun riskOf(task: TaskRecord, steps: List<RouteStep>): Risk {
-            val logged = task.log.filter { it.worked }.maxOfOrNull { if (it.move is Move.HandOver) Risk.OwnerOnly else it.risk } ?: Risk.Look
+            val logged = task.log.filter { it.worked }.maxOfOrNull { maxOf(it.risk, if (it.move is Move.HandOver) Risk.OwnerOnly else Risk.Look) } ?: Risk.Look
             return maxOf(logged, steps.indices.maxOfOrNull { StepRisk.of(steps, it) } ?: Risk.Look)
         }
 

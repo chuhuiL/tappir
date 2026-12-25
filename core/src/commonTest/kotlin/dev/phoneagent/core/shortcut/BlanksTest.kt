@@ -67,6 +67,8 @@ class BlanksTest {
         assertNull(minutes("30秒"))
         assertNull(minutes("半分钟"))
         assertNull(minutes("一会儿"))
+        fun seconds(s: String) = Blanks.fill("{多久:sec}", mapOf("多久" to s))
+        assertEquals(listOf("300", "300", "1800", "90", "45", "30", null), listOf("5分钟", "5", "半小时", "1.5 minutes", "四十五秒", "半分钟", "半秒").map(::seconds))
     }
 
     @Test

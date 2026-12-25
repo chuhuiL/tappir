@@ -25,7 +25,7 @@ internal object Spoken {
     )
     private val englishTime = Regex("([0-9]{1,2})(?:[:.]([0-5][0-9]))?\\s?([ap])\\.?m\\b\\.?|([0-9]{1,2}):([0-5][0-9])", RegexOption.IGNORE_CASE)
     private val length = Regex(
-        "(半|[0-9]{1,4}(?:\\.5)?|[$CN]{1,3})\\s?个?(半)?(小时|钟头|分钟|分|hours?|hrs?|h|minutes?|mins?)(?![a-z点])",
+        "(半|[0-9]{1,4}(?:\\.5)?|[$CN]{1,3})\\s?个?(半)?(小时|钟头|分钟|分|秒钟?|hours?|hrs?|h|minutes?|mins?|seconds?|secs?|s)(?![a-z点])",
         RegexOption.IGNORE_CASE,
     )
 
@@ -60,17 +60,22 @@ internal object Spoken {
         }.sortedBy { it.at }
     }
 
-    /** In minutes. "半小时" is 30, "一个半小时" is 90. */
-    fun minutes(text: String): Int? = lengths(text.trim()).singleOrNull()?.takeIf { it.words.length == text.trim().length }?.value
-        ?: number(text)
+    /** "半小时" is 1800, "一个半小时" is 5400. A number alone counts minutes, as people do for a timer. */
+    fun seconds(text: String): Int? = lengths(text.trim()).singleOrNull()?.takeIf { it.words.length == text.trim().length }?.value
+        ?: number(text)?.let { it * 60 }
+
+    /** Null for "30秒": half a minute is not a number of minutes. */
+    fun minutes(text: String): Int? = seconds(text)?.takeIf { it % 60 == 0 }?.let { it / 60 }
+
+    /** Lengths of time in seconds. */
 
     fun lengths(text: String): List<Found<Int>> = length.findAll(text).filter { alone(text, it) }.mapNotNull { m ->
         val (n, half, unit) = m.destructured
-        val hours = unit.startsWith("小") || unit.startsWith("钟") || unit.startsWith("h", true)
-        val each = if (hours) 60 else 1
+        val each = when (unit[0].lowercaseChar()) { '小', '钟', 'h' -> 3600; '分', 'm' -> 60; else -> 1 }
+        if (each == 1 && (half.isNotEmpty() || n == "半" || n.endsWith(".5"))) return@mapNotNull null
         val whole = when {
-            n == "半" -> if (hours) 30 else return@mapNotNull null
-            n.endsWith(".5") -> if (hours) n.dropLast(2).toInt() * 60 + 30 else return@mapNotNull null
+            n == "半" -> each / 2
+            n.endsWith(".5") -> n.dropLast(2).toInt() * each + each / 2
             else -> (number(n) ?: return@mapNotNull null) * each
         }
         Found(m.value, m.range.first, whole + if (half.isNotEmpty()) each / 2 else 0)

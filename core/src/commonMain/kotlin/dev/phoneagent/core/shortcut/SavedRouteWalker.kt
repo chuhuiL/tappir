@@ -77,7 +77,9 @@ class SavedRouteWalker(
             var i = 0
             var missed = 0
             while (i < steps.size) {
-                if (steps[i].move == Move.ReadList) return lost(i, say.readFirst())
+                val next = steps[i].move
+                if (next == Move.ReadList) return lost(i, say.readFirst())
+                if (next is Move.Wait) { delay(next.ms.coerceIn(0, 10_000)); i++; continue }
                 val at = when (val a = arrive(i)) {
                     is Arrival.At -> a
                     is Arrival.Nowhere -> return lost(i, a.why)
@@ -97,8 +99,14 @@ class SavedRouteWalker(
         /** If the last step left no trace on the screen, that is where it stopped, not at the step after it. */
         fun lost(at: Int, why: String) = Walk.Lost(task, doubt?.step ?: at, why)
 
-        /** A page that the phone opens by itself needs no mark: it is enough that something came up. */
-        fun reachedByItself() = steps.lastOrNull()?.let { Detours.fromAnywhere(it.move) } == true && task.log.lastOrNull()?.worked == true
+        /**
+         * "Open the settings" needs no mark: it is enough that something came up. A page that was given values is only
+         * filled in, and nobody has pressed its last button yet.
+         */
+        fun reachedByItself(): Boolean {
+            val last = steps.lastOrNull()?.move ?: return false
+            return Detours.fromAnywhere(last) && (last as? Move.OpenPage)?.values.isNullOrEmpty() && task.log.lastOrNull()?.worked == true
+        }
 
         /** The next page came, so the step before did land. */
         fun settleDoubt(screen: Screen) {
@@ -128,10 +136,12 @@ class SavedRouteWalker(
                 for (j in goal downTo first) {
                     // Give a list one more look before scrolling it: the rows may only be late.
                     if (j < goal && steps[j].move is Move.Scroll && turn == 0) continue
+                    // Going back is left out only where the page can be told from the one before it.
+                    if (j > first && steps.subList(first, j).any { it.move == Move.Back && (steps[j].on.title.isEmpty() || it.on.title == steps[j].on.title) }) continue
                     val fit = fit(screen, steps[j]) as? Fit.Yes ?: continue
                     return if (needsTwinCheck(steps[j], screen)) withoutTwin(j, screen, fit.element!!) else Arrival.At(j, screen, fit.element)
                 }
-                val no = fit(screen, steps[goal]) as Fit.No
+                val no = fit(screen, steps[goal]) as? Fit.No ?: Fit.No(say.otherPage("", screen.title))
                 why = no.why
                 if (popUpClosed(screen) { return Arrival.Over(it) }) continue
                 // A list is longer on another day. Looking further down is harmless.
@@ -157,8 +167,8 @@ class SavedRouteWalker(
         fun fit(screen: Screen, step: RouteStep): Fit {
             if (Detours.fromAnywhere(step.move)) return Fit.Yes(null)
             if (screen.blind || !isPage(screen, step.on)) return Fit.No(say.otherPage(filled(step.on.title), screen.title))
-            val saved = step.selector
-            if (saved == null || step.move is Move.Scroll) return Fit.Yes(null)
+            if (step.move !is Move.Tap && step.move !is Move.Hold && step.move !is Move.Type) return Fit.Yes(null)
+            val saved = step.selector ?: return Fit.No(say.readFirst())
             val s = saved.copy(text = filled(saved.text), near = filled(saved.near))
             val name = s.text.ifEmpty { s.near.ifEmpty { Say.role(s.role, task.lang) } }
             fun one(found: List<Element>, whose: String = name): Fit = when (found.size) {
@@ -250,7 +260,7 @@ class SavedRouteWalker(
             val selector = (move as? Move.Tap)?.let { screen.element(it.element) }?.let { reader.selector(screen, it) }
             pass(move, screen)?.let(over)
             val after = see()
-            log(line(move, say.closedPopUp(), say.nowOn(after.title), screen, trace = Trace(before, selector, reader.mark(after))))
+            log(line(move, say.closedPopUp(), say.nowOn(after.title), screen, trace = Trace(before, selector, reader.mark(after))).copy(worked = after.fingerprint != screen.fingerprint))
             return true
         }
 
@@ -322,12 +332,16 @@ class SavedRouteWalker(
             val serious = pending.risk >= Risk.ReachOut && touch == Touch.Unsure && change.submitted == null && !change.pageChanged
             val sure = !serious && (seen || (quiet && touch == Touch.Sent))
             keepTyped(at, move, change, pending.step)
+            val held = (move as? Move.Type)?.let { t -> after.elements.firstOrNull { it.role == Role.Input && it.text == at.element?.text && it.viewId == at.element.viewId }?.content?.takeIf { isOther(it, t.text) } }
             log(pending.copy(
-                result = change.line.ifBlank { if (seen) say.nowOn(after.title) else say.noChange() },
+                app = if (Detours.fromAnywhere(move)) after.app else pending.app,
+                result = held?.let(say::holds) ?: change.line.ifBlank { if (seen) say.nowOn(after.title) else say.noChange() },
                 sure = sure && touch == Touch.Sent, worked = seen,
                 trace = pending.trace?.copy(after = reader.mark(after)),
             ))
             if (!sure || touch == Touch.Unsure) doubt = Doubt(at.index, task.log.lastIndex)
+            // The keyboard put something else there. Nobody should send that.
+            if (held != null) return Done.Over(lost(at.index, say.holds(held)))
             if (serious || (!sure && pending.risk > Risk.Look)) return Done.Over(lost(at.index, say.unsure(pending.did)))
             if (change.pageChanged) task = task.copy(pages = task.pages + after.title)
             return Done.Yes
@@ -375,6 +389,12 @@ class SavedRouteWalker(
         private const val TWIN_SCREENS = 3
         /** How the reader marks a page that has a dialog open. */
         private const val DIALOG = "dialog"
+
+        /** Phones regroup numbers and trim spaces. Anything beyond that is another text. */
+        private fun isOther(content: String, typed: String): Boolean {
+            fun core(s: String) = s.filter { it.isLetterOrDigit() }.lowercase()
+            return content.isNotBlank() && core(content) != core(typed)
+        }
 
         /** "李娜" is the row "李娜，138…" but not "李娜娜". A number has to be the whole text. */
         internal fun isCalled(text: String, name: String): Boolean {

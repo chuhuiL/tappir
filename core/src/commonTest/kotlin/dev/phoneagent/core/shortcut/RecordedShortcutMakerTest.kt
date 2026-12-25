@@ -36,6 +36,7 @@ class RecordedShortcutMakerTest {
         assertEquals(listOf(BlankKind.Person to "李娜", BlankKind.Text to "我到楼下了"), s.blanks.map { it.kind to it.usual })
         assertEquals("发短信", s.name)
         assertEquals("💬", s.icon)
+        assertEquals(listOf("给{谁}发短信说{内容}，已经发出"), s.goals)
         assertEquals(Risk.ReachOut, s.risk)
         val steps = s.routes.single().steps
         // The number of that one contact is not part of the way.
@@ -135,11 +136,37 @@ class RecordedShortcutMakerTest {
     }
 
     @Test
+    fun goalsFollowTheBlanks() {
+        fun goals(said: String, vararg goals: String, line: dev.phoneagent.core.contract.LogLine) =
+            draft(taskOf(said, line).let { t -> t.copy(goals = goals.mapIndexed { i, g -> dev.phoneagent.core.contract.Goal(i + 1, g) }) })!!.shortcut.goals
+        val clock = page("clock", "闹钟")
+        assertEquals(
+            listOf("有一个{几点}的闹钟，是开的", "标签是起床"),
+            goals("明天早上七点半叫我起床", "有一个 7:30的闹钟，是开的".replace(" ", ""), "标签是起床", "闹钟在 12 月 26 日响", "下一次响是星期六",
+                line = did(Move.OpenPage("时钟/新建闹钟", mapOf("小时" to "7", "分钟" to "30")), home, clock)),
+        )
+        assertEquals(
+            listOf("一个{多久}的倒计时正在走"),
+            goals("倒计时五分钟", "一个5分钟的倒计时正在走", line = did(Move.OpenPage("时钟/计时器", mapOf("分钟" to "5")), home, clock)),
+        )
+    }
+
+    @Test
     fun aTimerTakesMinutesFromWords() {
         val s = draft(taskOf("倒计时五分钟", did(Move.OpenPage("时钟/计时器", mapOf("分钟" to "5")), home, page("clock", "计时器"))), Ending.Done("5 分钟的倒计时开始了"))!!.shortcut
         assertEquals("倒计时{多久}", s.sentence)
         assertEquals(mapOf("分钟" to "{多久:min}"), (s.routes.single().steps.single().move as Move.OpenPage).values)
         assertEquals("倒计时", s.name)
+        // The clock counts in seconds.
+        val t = draft(taskOf("倒计时五分钟", did(Move.OpenPage("时钟/计时器", mapOf("seconds" to "300")), home, page("clock", "计时器"))))!!.shortcut
+        assertEquals(mapOf("seconds" to "{多久:sec}"), (t.routes.single().steps.single().move as Move.OpenPage).values)
+    }
+
+    @Test
+    fun anAlarmForWorkdaysKeepsItsDays() {
+        val s = draft(taskOf("工作日早上七点叫我", did(Move.OpenPage("时钟/新建闹钟", mapOf("hour" to "7", "minute" to "0", "days" to "1,2,3,4,5")), home, page("clock", "闹钟"))))!!.shortcut
+        assertEquals("工作日{几点}叫我", s.sentence)
+        assertEquals(mapOf("hour" to "{几点:h}", "minute" to "{几点:m}", "days" to "1,2,3,4,5"), (s.routes.single().steps.single().move as Move.OpenPage).values)
     }
 
     @Test
@@ -264,6 +291,32 @@ class RecordedShortcutMakerTest {
         assertEquals(0, saved.nth)
         assertNull(saved.at)
         assertEquals("打电话", s.name)
+    }
+
+    /** Any mixture of steps: no crash, the sentence says what was said, and nothing private in the way it went. */
+    @Test
+    fun randomTasksKeepTheSentenceWhole() {
+        val random = kotlin.random.Random(11)
+        val pages = listOf(home, settings, display, page("sms", "李娜", "button:发送"), page("sms", "对话"), page("", ""))
+        val selectors = listOf(item("李娜，138 0013 8000"), item("李娜"), button("发送"), button(""), input("收件人"), input("短信"), switch("蓝牙"), item("26"), item("7"), null)
+        val texts = listOf("李娜", "我到楼下了", "7", "30", "07:30", "5-2-1180", "", "{谁}", "完全没说过的话")
+        fun <T> List<T>.any() = this[random.nextInt(size)]
+        repeat(3_000) {
+            val said = listOf("给李娜发短信说我到楼下了", "七点半提醒李娜", "打开蓝牙{真的}", "Text 李娜 at 7:30").any()
+            val log = List(random.nextInt(1, 9)) {
+                val move = listOf(Move.Tap(1), Move.Type(1, texts.any()), Move.Back, Move.Home, Move.Enter, Move.OpenApp("信息"), Move.Scroll(), Move.Wait(), Move.ReadList,
+                    Move.OpenPage("时钟/新建闹钟", mapOf("时" to texts.any())), Move.HandOver("x"), Move.Ask("?")).any()
+                did(move, pages.any(), pages.any(), selectors.any(), listOf("", "蓝牙: 关 → 开", "现在是 李娜").any(), Risk.entries.any(), worked = random.nextInt(5) > 0)
+            }
+            val task = taskOf(said, *log.toTypedArray())
+            val s = draft(task)?.shortcut ?: return@repeat
+            val filled = Blanks.fill(s.sentence, Blanks.values(s.blanks))!!
+            assertTrue(filled.startsWith(said), "$filled / $said")
+            assertTrue(s.risk >= task.log.filter { it.worked }.maxOf { it.risk })
+            val route = s.routes.singleOrNull() ?: return@repeat
+            assertTrue(route.steps.dropLast(1).none { it.move == Move.ReadList })
+            assertFalse(route.steps.any { st -> st.templates().any { "138" in it || "1180" in it } }, route.toString())
+        }
     }
 
     @Test

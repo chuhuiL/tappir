@@ -42,7 +42,7 @@ internal object StepRisk {
     fun of(steps: List<RouteStep>, index: Int): Risk {
         val step = steps[index]
         // Without a label the id has to say it: "send_button" is a send too.
-        val label = step.selector?.let { s -> s.text.ifBlank { s.viewId.substringAfterLast('/').replace(Regex("[_.:-]|(?<=[a-z])(?=[A-Z])"), " ") } }.orEmpty()
+        val label = step.selector?.let { s -> s.text.ifBlank { s.viewId.substringAfterLast('/').replace(Regex("([a-z])([A-Z])"), "$1 $2").replace(Regex("[_.:-]"), " ") } }.orEmpty()
         val words = notPaying.fold(plainText(label)) { s, w -> s.replace(w, "") }.trim()
         return when (val m = step.move) {
             is Move.Tap, is Move.Hold -> {

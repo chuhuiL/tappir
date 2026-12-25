@@ -8,6 +8,7 @@ import dev.phoneagent.core.contract.Move
 import dev.phoneagent.core.contract.Origin
 import dev.phoneagent.core.contract.PageMark
 import dev.phoneagent.core.contract.Platform
+import dev.phoneagent.core.contract.Point
 import dev.phoneagent.core.contract.Risk
 import dev.phoneagent.core.contract.Role
 import dev.phoneagent.core.contract.Route
@@ -24,6 +25,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import kotlin.math.roundToInt
 
 /**
  * Writes a shortcut for other people and reads one from other people.
@@ -91,7 +93,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
         if (s.icon.isBlank() || s.icon.length > 16 || s.icon.any { it.isLetterOrDigit() } || s.about.length > 1000 || s.author.length > 60) return bad("icon, about, author")
         if (s.goals.size > 12 || s.goals.any { it.isBlank() || it.length > 200 }) return bad("goals")
         if (s.blanks.size > 8 || s.blanks.map { it.name }.toSet().size != s.blanks.size) return bad("blanks")
-        if (s.blanks.any { !Blanks.valid(it.name) || it.choices.size > 20 || it.choices.any { c -> c.isBlank() || c.length > 60 } }) return bad("blanks")
+        if (s.blanks.any { !Blanks.valid(it.name) || it.choices.size > 20 || it.choices.any { c -> c.isBlank() || c.length > 60 } || (it.kind == BlankKind.Choice && it.choices.size < 2) }) return bad("blanks")
         if (s.triggers.size > 10 || s.triggers.any { it is Trigger.AtTime && !NextRun.isValid(it) }) return bad("triggers")
         if (s.routes.size > Platform.entries.size || s.routes.map { it.platform }.toSet().size != s.routes.size) return bad("routes")
 
@@ -125,7 +127,7 @@ class SharedShortcutFiles(private val newId: () -> String = RecordedShortcutMake
             texts.any { it.length > 300 } -> "text"
             (step.on.landmarks.size + (step.then?.landmarks?.size ?: 0)) > 40 -> "landmarks"
             !(anywhere || m == Move.ReadList) && !isAppId(step.on.app) -> "on"
-            step.then != null && !isAppId(step.then!!.app) -> "then"
+            step.then != null && !isAppId(step.then.app) -> "then"
             m is Move.OpenApp && (m.name.isBlank() || m.name.length > 60) -> "open_app"
             m is Move.OpenPage && (m.name.isBlank() || m.name.length > 60 || m.values.size > 10) -> "open_page"
             m is Move.Wait && m.ms !in 0..10_000 -> "wait"
@@ -318,10 +320,12 @@ private class Cleaner(private val from: Shortcut) {
             val id = sel.viewId.takeIf { viewId.matches(it) }.orEmpty()
             val text = sel.text.takeIf(::isPublic).orEmpty()
             if (text.isEmpty() && id.isEmpty() && move !is Move.Scroll) return null
-            Selector(sel.role, text, id, sel.near.takeIf(::isPublic).orEmpty(), sel.nth, sel.at)
+            Selector(sel.role, text, id, sel.near.takeIf(::isPublic).orEmpty(), sel.nth, sel.at?.let { Point(short(it.x), short(it.y)) })
         }
         return RouteStep(mark(step.on), move, selector, step.then?.let(::mark))
     }
+
+    private fun short(share: Double) = (share * 1000).roundToInt() / 1000.0
 
     /** The walker compares only what is left: a page without a saved title may have any. */
     private fun mark(m: PageMark) = PageMark(m.app, m.title.takeIf(::isPublic).orEmpty(), m.landmarks.filter {

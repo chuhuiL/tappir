@@ -17,6 +17,7 @@ import dev.phoneagent.core.contract.TaskRecord
 import dev.phoneagent.core.contract.Trigger
 import dev.phoneagent.core.contract.Walk
 import kotlinx.coroutines.test.runTest
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -223,6 +224,28 @@ class SharedShortcutFilesTest {
         bad(send.replace("给{谁}", "给{谁:xx}"))
         bad(send.replace("\"kind\":\"Person\"}", "\"kind\":\"Person\"},{\"name\":\"谁\"}"))
         bad(send.replace("\"risk\"", "\"triggers\":[{\"do\":\"time\",\"hour\":25,\"minute\":0}],\"risk\""))
+    }
+
+    /** Whatever arrives, the answer is yes or no and never a crash. A yes never carries a live trigger or a value. */
+    @Test
+    fun aDamagedFileNeverCrashesTheApp() {
+        val random = Random(7)
+        val pieces = listOf("{", "}", "[", "]", "\"", ",", ":", "null", "-1", "1e999", "\\u0000", "\\", "true", "{谁}", "\"do\":\"tap\"", "9999999999999999999", "")
+        var fine = 0
+        repeat(20_000) {
+            var text = send
+            repeat(1 + random.nextInt(3)) {
+                val at = random.nextInt(text.length)
+                text = text.replaceRange(at, minOf(text.length, at + random.nextInt(6)), pieces[random.nextInt(pieces.size)])
+            }
+            val check = files.check(text, Lang.En)
+            if (check is ImportCheck.Ok) {
+                fine++
+                assertTrue(check.shortcut.origin == Origin.Imported && check.shortcut.blanks.all { it.usual.isEmpty() && it.ask })
+                assertTrue(check.shortcut.risk >= Risk.ReachOut || check.shortcut.routes.none { r -> r.steps.any { it.selector?.text == "发送" } }, text)
+            }
+        }
+        assertTrue(fine in 1..19_000, "$fine")
     }
 
     @Test
