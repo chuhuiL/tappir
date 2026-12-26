@@ -9,7 +9,7 @@
 An open-source phone agent. Say one sentence and it taps its way through your apps.<br>
 What worked becomes a shortcut that you change in two words and run again.
 
-[![Tests](https://github.com/chuhuiL/phone-skydive/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/phone-skydive/actions/workflows/core.yml)
+[![Tests](https://github.com/chuhuiL/tappir/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/tappir/actions/workflows/core.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2148C9)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-2148C9)
 
@@ -54,7 +54,7 @@ What worked becomes a shortcut that you change in two words and run again.
 There is no release yet, so you build it once (JDK 17, Android SDK 37.1):
 
 ```bash
-git clone https://github.com/chuhuiL/phone-skydive.git && cd phone-skydive
+git clone https://github.com/chuhuiL/tappir.git && cd tappir
 ./gradlew :androidApp:assembleDebug
 adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```

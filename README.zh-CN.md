@@ -9,7 +9,7 @@
 开源的手机智能体。说一句话，它就在各个 App 里替你点完。<br>
 做成一次就能存成快捷指令，下次改两个词，再来一遍。
 
-[![测试](https://github.com/chuhuiL/phone-skydive/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/phone-skydive/actions/workflows/core.yml)
+[![测试](https://github.com/chuhuiL/tappir/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/tappir/actions/workflows/core.yml)
 [![许可](https://img.shields.io/badge/license-Apache--2.0-2148C9)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-2148C9)
 
@@ -54,7 +54,7 @@
 还没有发布安装包，要自己编译一次（JDK 17，Android SDK 37.1）：
 
 ```bash
-git clone https://github.com/chuhuiL/phone-skydive.git && cd phone-skydive
+git clone https://github.com/chuhuiL/tappir.git && cd tappir
 ./gradlew :androidApp:assembleDebug
 adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
