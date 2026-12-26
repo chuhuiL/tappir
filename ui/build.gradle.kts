@@ -62,3 +62,13 @@ compose.resources { packageOfResClass = "app.tappir.ui.resources" }
 
 // The picture tests take most of the time, and there are four classes of them.
 tasks.withType<Test>().configureEach { maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4) }
+
+// GitHub gives each of them a computer of its own: -Ptappir.pictures=Large draws only LargePicturesTest, and
+// -Ptappir.withoutPictures=Large runs everything else. So a new class is never forgotten, it runs with the rest.
+fun classes(name: String) = providers.gradleProperty(name).orNull.orEmpty().split(",").filter { it.isNotBlank() }.map { "*.${it}PicturesTest" }
+val only = classes("tappir.pictures")
+val without = classes("tappir.withoutPictures")
+tasks.withType<Test>().configureEach {
+    only.forEach { filter.includeTestsMatching(it) }
+    without.forEach { filter.excludeTestsMatching(it) }
+}
