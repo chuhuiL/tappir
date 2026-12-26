@@ -12,6 +12,7 @@ What worked becomes a shortcut that you change in two words and run again.
 [![Tests](https://github.com/chuhuiL/tappir/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/tappir/actions/workflows/core.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-2148C9)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-2148C9)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-2148C9?logo=discord&logoColor=white)](https://discord.gg/qn9a4Gh5k7)
 
 [中文](README.zh-CN.md) · [Quick start](#quick-start) · [Results](#how-well-does-it-work) · [How it works](#how-it-works) · [Shortcuts](shortcuts/README.md)
 
@@ -144,6 +145,8 @@ A shortcut can be exported as a file. It holds no contacts, no messages and no p
 - **A real iPhone.** The App Store allows no app that operates others. The iPhone version works on a practice phone inside the simulator; an experimental way to a real one is described in [ios](ios/README.md), and nobody has tried it yet.
 
 ## Join in
+
+Questions, ideas, or a video of what it did for you: come to the [Tappir Community on Discord](https://discord.gg/qn9a4Gh5k7).
 
 The most useful thing right now is a run on a **real phone**: tell us the model, the sentence and what happened. After that: shortcuts for the gallery, and tasks for the exam that Tappir fails. [CONTRIBUTING.md](CONTRIBUTING.md) says how.
 

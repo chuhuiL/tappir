@@ -12,6 +12,7 @@
 [![测试](https://github.com/chuhuiL/tappir/actions/workflows/core.yml/badge.svg)](https://github.com/chuhuiL/tappir/actions/workflows/core.yml)
 [![许可](https://img.shields.io/badge/license-Apache--2.0-2148C9)](LICENSE)
 ![Android 11+](https://img.shields.io/badge/Android-11%2B-2148C9)
+[![Discord](https://img.shields.io/badge/Discord-%E5%8A%A0%E5%85%A5%E7%A4%BE%E5%8C%BA-2148C9?logo=discord&logoColor=white)](https://discord.gg/qn9a4Gh5k7)
 
 [English](README.md) · [装上试试](#装上试试) · [测出来的成绩](#到底行不行) · [怎么做到的](#怎么做到的) · [快捷库](shortcuts/README.md)
 
@@ -144,6 +145,8 @@ flowchart LR
 - **真 iPhone。** 应用商店不允许一个 App 去操作别的 App。iPhone 版在模拟器里操作一部练习手机；通往真机的实验办法写在 [ios](ios/README.md)，还没有人试过。
 
 ## 一起做
+
+有问题、有想法，或者想晒晒它替你干了什么，来 [Discord 上的 Tappir 社区](https://discord.gg/qn9a4Gh5k7)，说中文就行。
 
 现在最有用的，是在**真手机**上跑一次：告诉我们手机型号、那句话、结果怎样。其次是给快捷库添好用的快捷指令，或者出一道小貘做不成的题。办法见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

@@ -1,6 +1,6 @@
 # Join in
 
-Issues and pull requests are welcome in English or Chinese. 中文也可以。
+Issues and pull requests are welcome in English or Chinese. 中文也可以。 To talk first, come to the [Discord](https://discord.gg/qn9a4Gh5k7).
 
 ## What helps most
 
