@@ -198,7 +198,7 @@ abstract class Pictures {
         val only = System.getenv("SHOTS")?.split(",") ?: if (glass) listOf("01", "06", "10", "13", "16") else some
         for (shot in shots.filter { only == null || it.name.take(2) in only }) {
             val ports = shot.ports(lang)
-            onStage(ports, clock, shot.past(ports), width, height, scale, dark, glass) {
+            onStage(ports, clock, shot.past(ports), width, height, scale, dark, glass, still = true) {
                 try {
                     shot.act(this, ports)
                 } catch (e: AssertionError) {

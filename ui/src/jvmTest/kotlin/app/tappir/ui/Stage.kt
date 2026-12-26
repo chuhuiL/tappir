@@ -1,6 +1,7 @@
 package app.tappir.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,6 +23,7 @@ import dev.chrisbanes.haze.glass.LocalGlassAccessibilitySettings
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlin.coroutines.EmptyCoroutineContext
 
 class MemoryFiles(val files: MutableMap<String, String> = mutableMapOf()) : TextFiles {
     override suspend fun read(name: String) = files[name]
@@ -44,6 +46,9 @@ private fun pictureFont(lang: Lang): FontFamily {
 
 class HandClock(var now: Long = 0) : Clock { override fun nowMs() = now }
 
+/** As on a phone with "Remove animations": the test draws the whole screen again for every frame of an animation. */
+private object Still : MotionDurationScale { override val scaleFactor = 0f }
+
 @OptIn(ExperimentalTestApi::class)
 fun onStage(
     ports: FakePorts,
@@ -54,8 +59,9 @@ fun onStage(
     fontScale: Float = 1f,
     dark: Boolean = false,
     glass: Boolean = false,
+    still: Boolean = false,
     act: suspend SkikoComposeUiTest.() -> Unit,
-) = runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f, fontScale)) {
+) = runSkikoComposeUiTest(Size(width * 2f, height * 2f), Density(2f, fontScale), if (still) Still else EmptyCoroutineContext) {
     stage = this
     GlassCare.always = glass
     val files = MemoryFiles(mutableMapOf(PastTasks.FILE to PastTasks.encode(past)))
