@@ -71,7 +71,9 @@ adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ./gradlew :androidApp:assembleDebug -Ptappir.voice=true
 ```
 
-The first such build fetches 207 MB of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) models and checks every file; the app grows by about 200 MB. Listening for the wake word is off until you turn it on: while the screen is on, or always. The microphone then stays open, Android shows its green dot, and “always” costs a lot of battery. So far it was tested with synthetic voices only, not with people.
+The first such build fetches 207 MB of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) models and checks every file; the app grows by about 200 MB. Listening for the wake word is off until you turn it on: while the screen is on, or always. The microphone then stays open, Android shows its green dot, and “always” costs a lot of battery.
+
+So far it was tested with synthetic voices only, not with people and not on a real phone: “Hey Tappir”, said TAP-eer, was caught 109 times out of 111 when it was quiet, but only 34 times from across a room. Ten hours of other people's speech started nothing. [All the numbers](docs/ARCHITECTURE.md#voice)
 
 > With a cloud model, what is on the screen during a task goes to the provider you chose. What you store under “My details” is hidden first.
 

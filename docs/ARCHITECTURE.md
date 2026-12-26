@@ -101,7 +101,20 @@ microphone ─► loudness gate ─► keyword model, 5 MB ─► "Hey Tappir" �
 
 Android 14 and later let a microphone service start from the background only in a few cases. An accessibility service with its binding is one of them; that is why listening comes back by itself after a restart. Where a phone does not allow it, the notification says so and a tap brings it back.
 
-`androidApp/src/voiceTest` runs the same code and models over WAV files on a PC.
+`androidApp/src/voiceTest` runs the same code and models over WAV files on a PC. Measured there on 25 December 2026, with synthetic voices only:
+
+| Wake word caught | Quiet | Music, 10 dB below the voice | Music, 5 dB below | From across a room |
+|---|---|---|---|---|
+| 小貘小貘 | 119 / 120 | 118 / 120 | 117 / 120 | 111 / 120 |
+| “Hey Tappir”, Chinese voices | 117 / 120 | 113 / 120 | 105 / 120 | 87 / 120 |
+| “Hey Tappir”, English voices | 109 / 111 | 92 / 111 | 71 / 111 | 34 / 111 |
+| “Hey Tapir”, said TAY-per like the animal, all voices | 75 / 90 | 49 / 90 | 37 / 90 | 17 / 90 |
+| 停下, while a task runs | 23 / 24 | 22 / 24 | – | 18 / 24 |
+| “Hey Tappir stop”, while a task runs | 33 / 43 | 28 / 43 | – | 5 / 43 |
+| “Stop”, while a task runs | 24 / 43 | 18 / 43 | – | 1 / 43 |
+| “Stop stop”, while a task runs | 18 / 18 | 17 / 18 | – | 7 / 18 |
+
+So in English the Stop button is the sure way to stop, not the voice; say it twice if you have to. Something else that was said stopped a task 3 times in 1,092. 9.93 hours of real speech that was never used for tuning (FLEURS, AliMeeting, LibriSpeech) started no task and brought up "Was that for me?" five times. 小磨小磨 and 小莫小莫 sound the same as the name, so they do start one.
 
 ## Safety
 

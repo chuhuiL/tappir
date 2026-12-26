@@ -71,7 +71,9 @@ adb install androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ./gradlew :androidApp:assembleDebug -Ptappir.voice=true
 ```
 
-第一次会下载 207 MB 的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 模型并逐个校验，App 会大 200 MB 左右。唤醒默认是关的，在设置里可以选「亮屏时」或「一直」。打开以后麦克风一直开着，安卓会亮着绿点；选「一直」很费电。目前只用合成的人声测过，还没请真人试过。
+第一次会下载 207 MB 的 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) 模型并逐个校验，App 会大 200 MB 左右。唤醒默认是关的，在设置里可以选「亮屏时」或「一直」。打开以后麦克风一直开着，安卓会亮着绿点；选「一直」很费电。
+
+目前只用合成的人声测过，没请真人试过，也没在真手机上试过：喊「小貘小貘」，安静时 120 次听到 119 次，隔着房间 111 次。放 10 小时别人说话的录音，一次都没误开工。[全部数字](docs/ARCHITECTURE.md#voice)
 
 > 用云端模型时，干活期间的屏幕内容会发给你选的那家服务商。“我的资料”里存的内容会先遮住。
 
