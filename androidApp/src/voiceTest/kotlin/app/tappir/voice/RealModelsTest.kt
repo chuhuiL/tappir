@@ -11,7 +11,7 @@ import kotlin.test.Test
 /**
  * The same code and models as on the phone, on a PC, over any number of WAV files. Does nothing unless it is asked to:
  *
- *     TAPPIR_WAVS=list.txt TAPPIR_OUT=heard.tsv ./gradlew :androidApp:testDebugUnitTest -Ptappir.voice=true \
+ *     TAPPIR_WAVS=list.txt TAPPIR_OUT=heard.tsv ./gradlew :androidApp:fetchVoiceModels :androidApp:testDebugUnitTest -Ptappir.voice=true \
  *         -Ptappir.voice.library=<folder with sherpa-onnx-jni for this PC> --tests '*RealModelsTest' --no-configuration-cache --no-build-cache
  *
  * Without the last two switches Gradle may hand over the list of an earlier run. So the answer begins with the list, the

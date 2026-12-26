@@ -33,10 +33,10 @@ class VoiceRulesTest {
 
     @Test fun onlyWhatSoundsLikeTheWakeWordStartsByItself() {
         for (yes in listOf("小莫小莫，打开手电筒", "小墨小末打开手电筒", "晓沫，小莫。打开勿扰", "小摸小摸，打开勿扰", "好吧小莫小莫，打开勿扰", "小貘小貘给妈妈打电话", "小莫小莫莫名其妙",
-            "Hey Tappir, call Mom", "Hey tapper call Mom", "Hey tap here, call Mom", "Hey tappy call Mom", "Hey topper, call Mom", "Hey taper call Mom", "黑塔皮尔打开勿扰", "嗨 Tapper 打开勿扰"))
+            "Hey Tappir, call Mom", "Hey tapper call Mom", "Hey tap here, call Mom", "Hey tap here tomorrow at seven wake me", "Hey tappy call Mom", "Hey topper, call Mom", "Hey taper call Mom", "黑塔皮尔打开勿扰", "嗨 Tapper 打开勿扰"))
             assertTrue(afterName(yes)?.sure == true, yes)
         for (no in listOf("消磨消磨时间吧", "我想消磨消磨时间", "消磨消磨", "小魔小魔女来了", "小莫小陌生人", "小摩小摩托", "小磨小蘑菇", "想不想去看电影", "项目小木", "向末向末日", "笑默笑默默",
-            "On a tablet, turn off Wi-Fi", "He tapped her on the arm", "a table for two", "He took a taper", "Pay tap here", "I hate tamper", "黑塔本来了", "嘿他不是走了吗", "可以踏平它", "Hey table", "Hey tap the door"))
+            "On a tablet, turn off Wi-Fi", "Hey, tap here to continue", "Hey tap here for more", "He tapped her on the arm", "a table for two", "He took a taper", "Pay tap here", "I hate tamper", "黑塔本来了", "嘿他不是走了吗", "可以踏平它", "Hey table", "Hey tap the door"))
             assertFalse(afterName(no)?.sure == true, no)
     }
 

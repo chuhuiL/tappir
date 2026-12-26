@@ -21,12 +21,13 @@ private val alike = Regex(
 /*
  * What really can be the wake word: every character reads xiao or mo, and none belongs to a common word such as 消磨 or
  * 小魔女. In English the "hey" has to be there, and the name has to sound like Tappir: not "he tapped", not "a table".
+ * "Hey tap here" is how half of the voices are written; "Hey, tap here to continue" is something else.
  */
 private const val XIAO_ONLY = "[小晓笑肖萧校啸潇孝宵效]"
 private const val MO_ONLY = "(?:魔(?![女头王鬼法术方])|陌(?!生)|模(?![型样特式])|摩(?!托)|蘑(?!菇)|末(?![日尾班])|默(?![默认])|沫(?!沫)|磨(?![坊刀蹭])|莫(?!名其|斯科)|[貘墨漠寞摸膜抹嬷茉])"
 private val certain = Regex(
     "$XIAO_ONLY$GAP$MO_ONLY$GAP$XIAO_ONLY$GAP$MO_ONLY|" +
-        "(?<![a-z])(?:hey|hay|嘿|嗨|黑)$GAP(?:t[aou]i?[pb]{1,2}(?:y|i|i?a|i?er|[aieo]r|eer)s?(?![a-z])|t[ao]p$GAP(?:(?:here|hear|ear|year)(?![a-z])|[尔儿而])|[塔踏][皮比屁批]$GAP[尔儿而])",
+        "(?<![a-z])(?:hey|hay|嘿|嗨|黑)$GAP(?:t[aou]i?[pb]{1,2}(?:y|i|i?a|i?er|[aieo]r|eer)s?(?![a-z])|t[ao]p$GAP(?:(?:here|hear|ear|year)(?![a-z])(?!$GAP(?:to|for|if|and|or|when|now)(?![a-z]))|[尔儿而])|[塔踏][皮比屁批]$GAP[尔儿而])",
     RegexOption.IGNORE_CASE,
 )
 
