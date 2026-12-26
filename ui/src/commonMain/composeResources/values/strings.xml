@@ -191,7 +191,7 @@
     <string name="wake_before">Before you turn it on</string>
     <string name="wake_open_screen">While the screen is on, the microphone stays open. Android shows its green dot the whole time.</string>
     <string name="wake_open_always">The microphone stays open, also while the phone is locked. Android shows its green dot the whole time.</string>
-    <string name="wake_private">The sound stays on this phone. Nothing is recorded or sent.</string>
+    <string name="wake_private">The sound stays on this phone. It is never kept and never sent. A sentence that starts a task is treated like one you typed: it is kept under “Recent tasks” and goes to the model you chose.</string>
     <string name="wake_battery_screen">It uses some more battery.</string>
     <string name="wake_battery_always">It uses a lot of battery, because the phone can’t rest even when it is locked. If you only call it while you use the phone, “while the screen is on” is enough.</string>
     <string name="wake_anyone">It answers to anybody’s voice. But it does nothing while the phone is locked, and whatever needs your yes still needs your finger.</string>

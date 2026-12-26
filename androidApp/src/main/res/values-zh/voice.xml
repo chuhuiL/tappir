@@ -8,17 +8,19 @@
     <!-- It may have been the television -->
     <string name="voice_unsure">是在叫我吗？</string>
     <string name="voice_not_you">不是</string>
+    <string name="voice_broke_off">麦克风中途断了，再说一遍吧</string>
+    <string name="voice_not_ready">我还没准备好，再说一遍吧</string>
     <string name="voice_cancel">取消</string>
 
     <string name="voice_allow_title">用说的更快</string>
-    <string name="voice_allow_text">你说的话在这台手机上变成文字，不录音，也不上传。接下来安卓会问你，要不要让小貘用麦克风。</string>
+    <string name="voice_allow_text">你说的话在这台手机上变成文字，声音不保存，也不上传。变成的那句话和你打的字一样：会留在「最近任务」里，也会发给你选的模型。接下来安卓会问你，要不要让小貘用麦克风。</string>
     <string name="voice_allow_no">我打字就好</string>
     <string name="voice_allow_yes">好，去允许</string>
     <string name="voice_allow_in_settings">点「权限」，把麦克风打开</string>
 
     <string name="voice_channel">语音唤醒</string>
     <string name="voice_note_title">在等你叫「小貘小貘」</string>
-    <string name="voice_note_private">声音只在这台手机上听，不录音，不上传。</string>
+    <string name="voice_note_private">声音只在这台手机上听，不保存，不上传。用来开始任务的那句话和打字一样，会留在记录里，也会发给你选的模型。</string>
     <string name="voice_note_resting">先歇着，麦克风没开。</string>
     <string name="voice_note_deaf">现在听不到了</string>
     <string name="voice_note_taken">电话或别的应用正在用麦克风，或者麦克风的总开关关着。之后会自己接着听。</string>

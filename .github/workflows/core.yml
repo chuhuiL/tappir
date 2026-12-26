@@ -48,6 +48,11 @@ jobs:
         run: sh gradlew :androidApp:assembleDebug :androidApp:processReleaseMainManifest --console=plain
       - name: The release manifest keeps its promises
         run: python3 .github/workflows/check_manifest.py androidApp
+      # Needs the speech engine, 40 MB, but not the models. Gradle's cache keeps it from one run to the next.
+      - name: The voice code and its tests
+        run: sh gradlew :androidApp:testDebugUnitTest :androidApp:processReleaseMainManifest -Ptappir.voice=true --console=plain
+      - name: The release manifest with voice keeps them too
+        run: python3 .github/workflows/check_manifest.py androidApp voice
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-debug

@@ -9,11 +9,13 @@
     <!-- It may have been the television -->
     <string name="voice_unsure">Was that for me?</string>
     <string name="voice_not_you">No</string>
+    <string name="voice_broke_off">The microphone stopped in the middle. Please say it again</string>
+    <string name="voice_not_ready">I wasn’t ready yet. Please say it again</string>
     <string name="voice_cancel">Cancel</string>
 
     <!-- Before Android asks for the microphone -->
     <string name="voice_allow_title">Talking is faster</string>
-    <string name="voice_allow_text">What you say becomes text on this phone. Nothing is recorded or sent. Next, Android asks whether Tappir may use the microphone.</string>
+    <string name="voice_allow_text">What you say becomes text on this phone. The sound is never kept and never sent. The sentence itself is treated like one you typed: it is kept under “Recent tasks” and goes to the model you chose. Next, Android asks whether Tappir may use the microphone.</string>
     <string name="voice_allow_no">I’ll type</string>
     <string name="voice_allow_yes">OK, ask me</string>
     <string name="voice_allow_in_settings">Open “Permissions” and allow the microphone</string>
@@ -21,7 +23,7 @@
     <!-- The notification while it waits for the wake word -->
     <string name="voice_channel">Wake word</string>
     <string name="voice_note_title">Waiting for “Hey Tappir”</string>
-    <string name="voice_note_private">The sound stays on this phone. Nothing is recorded or sent.</string>
+    <string name="voice_note_private">The sound stays on this phone and is not kept. A sentence that starts a task is kept and goes to your model, like a typed one.</string>
     <string name="voice_note_resting">Resting. The microphone is closed.</string>
     <string name="voice_note_deaf">I can’t hear you right now</string>
     <string name="voice_note_taken">A call or another app has the microphone, or it is switched off for all apps. I’ll go on by myself.</string>

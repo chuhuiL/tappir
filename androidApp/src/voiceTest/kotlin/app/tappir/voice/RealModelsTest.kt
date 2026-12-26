@@ -11,10 +11,11 @@ import kotlin.test.Test
 /**
  * The same code and models as on the phone, on a PC, over any number of WAV files. Does nothing unless it is asked to:
  *
- *     TAPPIR_WAVS=list.txt TAPPIR_OUT=heard.tsv ./gradlew :androidApp:testDebugUnitTest -Ptappir.voice=true \
- *         -Ptappir.voice.library=<folder with sherpa-onnx-jni for this PC> --tests '*RealModelsTest' --no-configuration-cache
+ *     TAPPIR_WAVS=list.txt TAPPIR_OUT=heard.tsv ./gradlew :androidApp:fetchVoiceModels :androidApp:testDebugUnitTest -Ptappir.voice=true \
+ *         -Ptappir.voice.library=<folder with sherpa-onnx-jni for this PC> --tests '*RealModelsTest' --no-configuration-cache --no-build-cache
  *
- * Without the last switch Gradle may hand over the list of an earlier run, and nothing says so.
+ * Without the last two switches Gradle may hand over the list of an earlier run. So the answer begins with the list, the
+ * search width (TAPPIR_WIDTH, else that of the app) and the time, and has a line "heard" for every file: compare them.
  *
  * The library is in sherpa-onnx-native-lib-<system>-2.0.3.jar of the same release as the AAR. Every line of the list is a
  * duty (Name or Stop), a tab and a path. A line that starts with "+" goes on in the same running sound as the line before.
@@ -26,7 +27,9 @@ class RealModelsTest {
         val out = File(System.getenv("TAPPIR_OUT") ?: "${list.path}.tsv")
         // Windows has an older onnxruntime.dll of its own and would take that one.
         System.getenv("PATH").split(File.pathSeparator).map { File(it, "onnxruntime.dll") }.firstOrNull { it.exists() }?.let { System.load(it.absolutePath) }
-        val engine = SherpaEngine(null, File("build/voice-test").apply { gather(this) }.path)
+        val folder = File("build/voice-test").apply { gather(this) }.path
+        val width = System.getenv("TAPPIR_WIDTH")?.toInt()
+        val engine = if (width == null) SherpaEngine(null, folder) else SherpaEngine(null, folder, width)
         val scribes = engine.scribes()
         val runs = mutableListOf<MutableList<Pair<Duty, File>>>()
         for (line in list.readLines().filter { it.isNotBlank() }) {
@@ -40,7 +43,7 @@ class RealModelsTest {
         val before = cpu.processCpuTime
         val answers: List<Future<Pair<List<String>, Double>>> = runs.map { run -> pool.submit<Pair<List<String>, Double>> { hear(run, spotters.get()?.apply { forget() } ?: engine.spotter().also(spotters::set), scribes) } }
         var seconds = 0.0
-        out.printWriter().use { w -> for (a in answers) a.get().let { (lines, s) -> lines.forEach(w::println); seconds += s } }
+        out.printWriter().use { w -> w.println("list ${list.path}\twidth ${width ?: "of the app"}\t${java.time.LocalDateTime.now()}"); for (a in answers) a.get().let { (lines, s) -> lines.forEach(w::println); seconds += s } }
         pool.shutdown()
         println("%.1f hours of sound, %.0f seconds of computing".format(seconds / 3600, (cpu.processCpuTime - before) / 1e9))
     }
@@ -52,10 +55,11 @@ class RealModelsTest {
         for ((duty, file) in run) {
             val sound = samples(file)
             for (at in 0 until sound.size / BLOCK) {
-                val caught = listener.hear(FloatArray(BLOCK) { sound[at * BLOCK + it] / 32768f }, duty)
+                val caught = listener.hear(FloatArray(BLOCK) { sound[at * BLOCK + it] / 32768f }, Order(0, duty))
                 if (caught != null && caught !is Caught.Words) lines += "${file.path}\t${(at + 1) / 10f}\t$caught"
             }
             blocks += sound.size / BLOCK
+            lines += "${file.path}\t${sound.size / RATE}\theard"
         }
         listener.close()
         return lines to blocks / 10.0

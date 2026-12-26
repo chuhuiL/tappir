@@ -13,10 +13,18 @@ plugins {
  * checks them and puts them into the APK. Without it the app has no microphone permission and shows nothing about voice.
  */
 val withVoice = providers.gradleProperty("tappir.voice").map { it.toBoolean() }.getOrElse(false)
-val fetchVoice = tasks.register<FetchVoice>("fetchVoice") {
+fun FetchVoice.common() {
     cache = gradle.gradleUserHomeDir.resolve("caches/tappir-voice")
     offline = gradle.startParameter.isOffline
+}
+/** 40 MB. Enough to compile and test the voice code, which is all that the checks on GitHub need. */
+val fetchVoiceEngine = tasks.register<FetchVoiceEngine>("fetchVoiceEngine") {
+    common()
     engine = layout.buildDirectory.file("voice/sherpa-onnx.aar")
+}
+/** 167 MB more. Only an APK needs them. */
+val fetchVoiceModels = tasks.register<FetchVoiceModels>("fetchVoiceModels") {
+    common()
     models = layout.buildDirectory.dir("voice/models")
 }
 
@@ -76,14 +84,14 @@ dependencies {
     implementation(project(":ui"))
     implementation(libs.androidx.activity.compose)
 
-    if (withVoice) implementation(files(fetchVoice.map { it.engine }))
+    if (withVoice) implementation(files(fetchVoiceEngine.map { it.engine }))
 
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit:${libs.versions.kotlin.get()}")
     testImplementation(libs.coroutines.test)
 }
 
 if (withVoice) androidComponents.onVariants { variant ->
-    variant.sources.assets!!.addGeneratedSourceDirectory(fetchVoice) { it.models }
+    variant.sources.assets!!.addGeneratedSourceDirectory(fetchVoiceModels) { it.models }
     // The microphone and its service exist only in an app that can listen.
     variant.sources.manifests.addStaticManifestFile("src/voice/AndroidManifest.xml")
 }
@@ -94,16 +102,19 @@ class Fetched(val url: String, val sha256: String, val files: List<Wanted> = emp
 /** [from]: where it lies in the archive. [to]: its name in the APK. */
 class Wanted(val from: String, val to: String, val sha256: String)
 
-abstract class FetchVoice @Inject constructor(private val archives: ArchiveOperations) : DefaultTask() {
-    @get:Internal abstract val cache: DirectoryProperty
-    @get:Internal abstract val offline: Property<Boolean>
+abstract class FetchVoiceEngine @Inject constructor(archives: ArchiveOperations) : FetchVoice(archives) {
     @get:OutputFile abstract val engine: RegularFileProperty
-    @get:OutputDirectory abstract val models: DirectoryProperty
-
-    private val releases = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 
     // Apache-2.0, with ONNX Runtime (MIT) inside. Versions before 2.0 contained GPL code: never go back.
     private val library = Fetched("$releases/v2.0.3/sherpa-onnx-static-link-onnxruntime-2.0.3.aar", "7744a3a8f08f017d59c2d8ed8d9b700345561f5abe9f4e06dc6eaef3a0b977b4")
+
+    @TaskAction fun fetch() {
+        kept(library.sha256) { download(library, it) }.copyTo(engine.get().asFile, overwrite = true)
+    }
+}
+
+abstract class FetchVoiceModels @Inject constructor(archives: ArchiveOperations) : FetchVoice(archives) {
+    @get:OutputDirectory abstract val models: DirectoryProperty
 
     private val packs = listOf(
         // Waits for the wake word. Origin: modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20, Apache-2.0
@@ -129,15 +140,21 @@ abstract class FetchVoice @Inject constructor(private val archives: ArchiveOpera
     )
 
     @TaskAction fun fetch() {
-        kept(library.sha256) { download(library, it) }.copyTo(engine.get().asFile, overwrite = true)
         for (pack in packs) for (file in pack.files) {
             val here = kept(file.sha256) { unpack(pack) }
             here.copyTo(models.get().asFile.resolve(file.to), overwrite = true)
         }
     }
+}
+
+abstract class FetchVoice(private val archives: ArchiveOperations) : DefaultTask() {
+    @get:Internal abstract val cache: DirectoryProperty
+    @get:Internal abstract val offline: Property<Boolean>
+
+    @get:Internal protected val releases = "https://github.com/k2-fsa/sherpa-onnx/releases/download"
 
     /** The file with this hash. Named by it, so anyone without a way to GitHub can also put it there by hand. */
-    private fun kept(sha256: String, make: (File) -> Unit): File {
+    protected fun kept(sha256: String, make: (File) -> Unit): File {
         val file = cache.get().asFile.resolve(sha256)
         if (!file.exists()) {
             file.parentFile.mkdirs()
@@ -147,7 +164,7 @@ abstract class FetchVoice @Inject constructor(private val archives: ArchiveOpera
         return file
     }
 
-    private fun unpack(pack: Fetched) {
+    protected fun unpack(pack: Fetched) {
         val archive = cache.get().asFile.resolve("${pack.sha256}.part")
         download(pack, archive)
         val tree = archives.tarTree(archives.bzip2(archive))
@@ -155,7 +172,7 @@ abstract class FetchVoice @Inject constructor(private val archives: ArchiveOpera
         archive.delete()
     }
 
-    private fun download(what: Fetched, to: File) {
+    protected fun download(what: Fetched, to: File) {
         check(!offline.get()) { "Voice needs ${what.url}, and Gradle is offline. Build with -Ptappir.voice=false, or go online once." }
         logger.lifecycle("Fetching ${what.url}")
         val part = to.resolveSibling(to.name + ".tmp")

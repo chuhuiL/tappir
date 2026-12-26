@@ -16,7 +16,13 @@ data class Around(
     val taken: Boolean,
     /** A task runs. Then only "stop" counts, also while it asks something: words never answer a question. */
     val working: Boolean,
+    val locked: Boolean = false,
+    /** A question to the owner is open. */
+    val asking: Boolean = false,
 ) {
+    /** No sentence may begin or start a task now, however it began. */
+    val barred: Boolean get() = working || asking || locked || taken || !canAct
+
     val duty: Duty
         get() = when {
             wake == Wake.Off || !canAct || sounding || taken -> Duty.Nothing

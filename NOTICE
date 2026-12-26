@@ -29,7 +29,19 @@ Builds with voice also contain, unchanged:
 sherpa-onnx, by the Next-gen Kaldi team
 https://github.com/k2-fsa/sherpa-onnx
 Apache License, Version 2.0
-with ONNX Runtime, Copyright (c) Microsoft Corporation, MIT License.
+with these libraries linked in:
+  ONNX Runtime 1.28.2, Copyright (c) Microsoft Corporation, MIT License.
+  kaldi-native-fbank, kaldi_native_io, kaldi-hmm-gmm, kaldi-decoder, kaldifst,
+  OpenFst (Copyright 2005-2026 Google LLC) and simple-sentencepiece,
+  Apache License, Version 2.0.
+  JSON for Modern C++, Copyright (c) 2013-2026 Niels Lohmann, MIT License.
+  utf8proc, Copyright (c) 2014-2021 Steven G. Johnson, Jiahao Chen,
+  Tony Kelman, Jonas Fonseca and others, Copyright (c) 2009, 2013 Public
+  Software Group e. V., MIT License.
+  hclust-cpp, Copyright 2011 Daniel Muellner, 2018 Christoph Dalitz, BSD License.
+  KISS FFT, Copyright (c) 2003-2010 Mark Borgerding, BSD License.
+  Eigen 5.0.1, Mozilla Public License, Version 2.0, unchanged. Source:
+  https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz
 
 icefall-kws-zipformer-zh-en-3M-2025-12-20, by pkufool
 https://www.modelscope.cn/models/pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20
